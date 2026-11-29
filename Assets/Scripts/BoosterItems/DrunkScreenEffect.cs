@@ -213,6 +213,7 @@ public class DrunkScreenEffect : MonoBehaviour
         }
 
         if (overlayImage != null) overlayImage.texture = currentFrameRT;
+        hasInitializedCameraPose = false;
     }
 
     private RenderTexture CreateRT(int w, int h, string rtName)
@@ -224,6 +225,12 @@ public class DrunkScreenEffect : MonoBehaviour
             wrapMode = TextureWrapMode.Clamp
         };
         rt.Create();
+
+        RenderTexture prevActive = RenderTexture.active;
+        RenderTexture.active = rt;
+        GL.Clear(true, true, Color.black);
+        RenderTexture.active = prevActive;
+
         return rt;
     }
 
@@ -310,12 +317,9 @@ public class DrunkScreenEffect : MonoBehaviour
             targetCamera.transform.localRotation *= Quaternion.Euler(0f, 0f, appliedRollAngle);
         }
 
-        EnsureRenderTextures(Screen.width, Screen.height);
-
-        RenderTexture prevTarget = targetCamera.targetTexture;
-        targetCamera.targetTexture = currentFrameRT;
-        targetCamera.Render();
-        targetCamera.targetTexture = prevTarget;
+        GlobalQualitySettings.GetScaledScreenDimensions(out int rtW, out int rtH);
+        EnsureRenderTextures(rtW, rtH);
+        GlobalQualitySettings.RenderCameraToTexture(targetCamera, currentFrameRT);
 
         if (!hasInitializedCameraPose)
         {

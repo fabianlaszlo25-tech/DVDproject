@@ -47,9 +47,11 @@ public class MainMenuController : MonoBehaviour
     public Slider musicVolumeSlider;
     public Slider sfxVolumeSlider;
     public Slider sensitivitySlider;
+    public Slider qualitySlider;
     public TextMeshProUGUI musicValueText;
     public TextMeshProUGUI sfxValueText;
     public TextMeshProUGUI sensitivityValueText;
+    public TextMeshProUGUI qualityValueText;
     public Button backFromSettingsButton;
 
     [Header("Visual & Transition Settings")]
@@ -438,6 +440,19 @@ public class MainMenuController : MonoBehaviour
         UpdateSliderLabels();
     }
 
+    public void OnQualitySliderChanged(float value)
+    {
+        if (isUpdatingSlidersInternally) return;
+
+        int step = Mathf.Clamp(Mathf.RoundToInt(value), GlobalQualitySettings.MinQualityLevel, GlobalQualitySettings.MaxQualityLevel);
+        if (qualitySlider != null && Mathf.Abs(qualitySlider.value - step) > 0.01f)
+        {
+            qualitySlider.SetValueWithoutNotify(step);
+        }
+        GlobalQualitySettings.SetQualityLevel(step);
+        UpdateSliderLabels();
+    }
+
     private void SyncSlidersToGlobalAudio()
     {
         isUpdatingSlidersInternally = true;
@@ -456,6 +471,13 @@ public class MainMenuController : MonoBehaviour
                 sensitivitySlider.minValue = GlobalAudioSettings.MinMouseSensitivity;
                 sensitivitySlider.maxValue = GlobalAudioSettings.MaxMouseSensitivity;
                 sensitivitySlider.SetValueWithoutNotify(GlobalAudioSettings.MouseSensitivity);
+            }
+            if (qualitySlider != null)
+            {
+                qualitySlider.minValue = GlobalQualitySettings.MinQualityLevel;
+                qualitySlider.maxValue = GlobalQualitySettings.MaxQualityLevel;
+                qualitySlider.wholeNumbers = true;
+                qualitySlider.SetValueWithoutNotify(GlobalQualitySettings.QualityLevel);
             }
             UpdateSliderLabels();
         }
@@ -478,6 +500,11 @@ public class MainMenuController : MonoBehaviour
         if (sensitivityValueText != null && sensitivitySlider != null)
         {
             sensitivityValueText.text = Mathf.RoundToInt(sensitivitySlider.value * 100f) + "%";
+        }
+        if (qualityValueText != null && qualitySlider != null)
+        {
+            int step = Mathf.Clamp(Mathf.RoundToInt(qualitySlider.value), GlobalQualitySettings.MinQualityLevel, GlobalQualitySettings.MaxQualityLevel);
+            qualityValueText.text = GlobalQualitySettings.GetQualityTierName(step);
         }
     }
 
@@ -656,6 +683,8 @@ public class MainMenuController : MonoBehaviour
                     }
                 }
             }
+
+            EnsureQualitySliderUI();
         }
 
         EnsureTutorialPromptPanel();
@@ -799,6 +828,118 @@ public class MainMenuController : MonoBehaviour
         return btn;
     }
 
+    private void EnsureQualitySliderUI()
+    {
+        if (settingsPanel == null) return;
+
+        Transform rootTr = settingsPanel.transform;
+
+        if (qualitySlider == null)
+        {
+            Slider[] sliders = settingsPanel.GetComponentsInChildren<Slider>(true);
+            for (int i = 0; i < sliders.Length; i++)
+            {
+                if (sliders[i] != null && sliders[i].name.IndexOf("Quality", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    qualitySlider = sliders[i];
+                    break;
+                }
+            }
+        }
+
+        if (qualityValueText == null)
+        {
+            TextMeshProUGUI[] tmps = settingsPanel.GetComponentsInChildren<TextMeshProUGUI>(true);
+            for (int i = 0; i < tmps.Length; i++)
+            {
+                if (tmps[i] != null && tmps[i].name.IndexOf("QualityValue", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    qualityValueText = tmps[i];
+                    break;
+                }
+            }
+        }
+
+        if (qualitySlider == null && sensitivitySlider != null)
+        {
+            Transform settingsTitle = rootTr.Find("SettingsTitle");
+            Transform musicLabel = rootTr.Find("MusicLabel");
+            Transform sfxLabel = rootTr.Find("SfxLabel");
+            Transform sensLabel = rootTr.Find("SensitivityLabel");
+
+            RectTransform settingsRT = settingsPanel.GetComponent<RectTransform>();
+            if (settingsRT != null && settingsRT.sizeDelta.y < 196f)
+            {
+                settingsRT.sizeDelta = new Vector2(settingsRT.sizeDelta.x, 196f);
+            }
+
+            if (sensLabel != null)
+            {
+                GameObject qLabelObj = Instantiate(sensLabel.gameObject, rootTr);
+                qLabelObj.name = "QualityLabel";
+                TextMeshProUGUI qLabelTmp = qLabelObj.GetComponent<TextMeshProUGUI>();
+                if (qLabelTmp != null) qLabelTmp.text = "QUALITY";
+                SetAnchoredPosIfRect(qLabelObj.transform, new Vector2(-50f, -32f));
+            }
+
+            if (sensitivityValueText != null)
+            {
+                GameObject qValObj = Instantiate(sensitivityValueText.gameObject, rootTr);
+                qValObj.name = "QualityValue";
+                qualityValueText = qValObj.GetComponent<TextMeshProUGUI>();
+                RectTransform qValRT = qValObj.GetComponent<RectTransform>();
+                if (qValRT != null)
+                {
+                    qValRT.anchoredPosition = new Vector2(40f, -32f);
+                    qValRT.sizeDelta = new Vector2(86f, 16f);
+                }
+            }
+
+            GameObject qSliderObj = Instantiate(sensitivitySlider.gameObject, rootTr);
+            qSliderObj.name = "QualitySlider";
+            qualitySlider = qSliderObj.GetComponent<Slider>();
+            if (qualitySlider != null)
+            {
+                qualitySlider.onValueChanged = new Slider.SliderEvent();
+            }
+            SetAnchoredPosIfRect(qSliderObj.transform, new Vector2(0f, -46f));
+
+            // Space all 4 rows cleanly inside SettingsPanel
+            SetAnchoredPosIfRect(settingsTitle, new Vector2(0f, 80f));
+            SetAnchoredPosIfRect(musicLabel, new Vector2(-46f, 58f));
+            if (musicValueText != null) SetAnchoredPosIfRect(musicValueText.transform, new Vector2(50f, 58f));
+            if (musicVolumeSlider != null) SetAnchoredPosIfRect(musicVolumeSlider.transform, new Vector2(0f, 44f));
+
+            SetAnchoredPosIfRect(sfxLabel, new Vector2(-46f, 28f));
+            if (sfxValueText != null) SetAnchoredPosIfRect(sfxValueText.transform, new Vector2(50f, 28f));
+            if (sfxVolumeSlider != null) SetAnchoredPosIfRect(sfxVolumeSlider.transform, new Vector2(0f, 14f));
+
+            SetAnchoredPosIfRect(sensLabel, new Vector2(-46f, -2f));
+            if (sensitivityValueText != null) SetAnchoredPosIfRect(sensitivityValueText.transform, new Vector2(50f, -2f));
+            if (sensitivitySlider != null) SetAnchoredPosIfRect(sensitivitySlider.transform, new Vector2(0f, -16f));
+
+            if (backFromSettingsButton != null)
+            {
+                SetAnchoredPosIfRect(backFromSettingsButton.transform, new Vector2(0f, -74f));
+            }
+        }
+
+        if (qualitySlider != null)
+        {
+            qualitySlider.minValue = GlobalQualitySettings.MinQualityLevel;
+            qualitySlider.maxValue = GlobalQualitySettings.MaxQualityLevel;
+            qualitySlider.wholeNumbers = true;
+        }
+    }
+
+    private static void SetAnchoredPosIfRect(Transform t, Vector2 anchoredPos)
+    {
+        if (t is RectTransform rt)
+        {
+            rt.anchoredPosition = anchoredPos;
+        }
+    }
+
     private Button FindButtonByNameOrIndex(Transform parent, string match1, string match2, int fallbackIdx)
     {
         for (int i = 0; i < parent.childCount; i++)
@@ -882,6 +1023,14 @@ public class MainMenuController : MonoBehaviour
             sensitivitySlider.onValueChanged.RemoveListener(OnSensitivitySliderChanged);
             sensitivitySlider.onValueChanged.AddListener(OnSensitivitySliderChanged);
         }
+        if (qualitySlider != null)
+        {
+            qualitySlider.minValue = GlobalQualitySettings.MinQualityLevel;
+            qualitySlider.maxValue = GlobalQualitySettings.MaxQualityLevel;
+            qualitySlider.wholeNumbers = true;
+            qualitySlider.onValueChanged.RemoveListener(OnQualitySliderChanged);
+            qualitySlider.onValueChanged.AddListener(OnQualitySliderChanged);
+        }
     }
 
     // =========================================================================
@@ -935,6 +1084,10 @@ public class MainMenuController : MonoBehaviour
                 else if (IsScreenPointNearSlider(sensitivitySlider, mouseScreenPos, uiCam, 16f))
                 {
                     activeDraggedSlider = sensitivitySlider;
+                }
+                else if (IsScreenPointNearSlider(qualitySlider, mouseScreenPos, uiCam, 16f))
+                {
+                    activeDraggedSlider = qualitySlider;
                 }
                 else if (IsScreenPointOverButton(backFromSettingsButton, mouseScreenPos, uiCam, 6f))
                 {
@@ -1049,7 +1202,8 @@ public class MainMenuController : MonoBehaviour
             if (width > 0.01f)
             {
                 float normalized = Mathf.Clamp01((localPoint.x - rt.rect.xMin) / width);
-                slider.value = Mathf.Lerp(slider.minValue, slider.maxValue, normalized);
+                float raw = Mathf.Lerp(slider.minValue, slider.maxValue, normalized);
+                slider.value = slider.wholeNumbers ? Mathf.Round(raw) : raw;
             }
         }
     }

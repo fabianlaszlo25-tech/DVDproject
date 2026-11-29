@@ -31,6 +31,7 @@ Shader "Hidden/Custom/URP_CRT"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 
             TEXTURE2D_X(_BlitTexture);
+            float4 _BlitScaleBias;
 
             float _Curvature;
             float _Vignette;
@@ -57,7 +58,9 @@ Shader "Hidden/Custom/URP_CRT"
                 Varyings output;
                 // Generates a perfect full-screen triangle without relying on external macros
                 output.positionCS = GetFullScreenTriangleVertexPosition(input.vertexID);
-                output.uv = GetFullScreenTriangleTexCoord(input.vertexID);
+                float2 rawUV = GetFullScreenTriangleTexCoord(input.vertexID);
+                float2 scale = (abs(_BlitScaleBias.x) + abs(_BlitScaleBias.y) > 0.0001) ? _BlitScaleBias.xy : float2(1.0, 1.0);
+                output.uv = rawUV * scale + _BlitScaleBias.zw;
                 return output;
             }
 

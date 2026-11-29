@@ -191,6 +191,11 @@ public class CaffeineScreenEffect : MonoBehaviour
         };
         currentFrameRT.Create();
 
+        RenderTexture prevActive = RenderTexture.active;
+        RenderTexture.active = currentFrameRT;
+        GL.Clear(true, true, Color.black);
+        RenderTexture.active = prevActive;
+
         if (overlayImage != null) overlayImage.texture = currentFrameRT;
     }
 
@@ -285,11 +290,9 @@ public class CaffeineScreenEffect : MonoBehaviour
             : Vector2.zero;
         smoothedCamVel = Vector2.Lerp(smoothedCamVel, Vector2.ClampMagnitude(rawVel, 0.05f), 1f - Mathf.Exp(-14f * Time.unscaledDeltaTime));
 
-        EnsureRT(Screen.width, Screen.height);
-        RenderTexture prev = targetCamera.targetTexture;
-        targetCamera.targetTexture = currentFrameRT;
-        targetCamera.Render();
-        targetCamera.targetTexture = prev;
+        GlobalQualitySettings.GetScaledScreenDimensions(out int rtW, out int rtH);
+        EnsureRT(rtW, rtH);
+        GlobalQualitySettings.RenderCameraToTexture(targetCamera, currentFrameRT);
 
         caffeineMaterial.SetTexture(MainTexId, currentFrameRT);
         caffeineMaterial.SetFloat(IntensityId, currentIntensity);

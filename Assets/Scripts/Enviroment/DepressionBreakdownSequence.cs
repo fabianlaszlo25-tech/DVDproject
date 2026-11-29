@@ -89,6 +89,7 @@ public class DepressionBreakdownSequence : MonoBehaviour
     private RenderTexture echoRT2;
     private float echoTimer;
     private bool echoToggle;
+    private bool needsEchoSeed = true;
 
     private GameObject isolatedAudioObject;
     private AudioListener isolatedEndingListener;
@@ -721,9 +722,7 @@ public class DepressionBreakdownSequence : MonoBehaviour
         echoRT1 = CreateRT(Mathf.Max(64, width / 2), Mathf.Max(64, height / 2), 0, "Breakdown_EchoRT1");
         echoRT2 = CreateRT(Mathf.Max(64, width / 2), Mathf.Max(64, height / 2), 0, "Breakdown_EchoRT2");
 
-        Graphics.Blit(currentFrameRT, echoRT1);
-        Graphics.Blit(currentFrameRT, echoRT2);
-
+        needsEchoSeed = true;
         if (overlayImage != null) overlayImage.texture = currentFrameRT;
     }
 
@@ -736,6 +735,12 @@ public class DepressionBreakdownSequence : MonoBehaviour
             wrapMode = TextureWrapMode.Clamp
         };
         rt.Create();
+
+        RenderTexture prevActive = RenderTexture.active;
+        RenderTexture.active = rt;
+        GL.Clear(depth > 0, true, Color.black);
+        RenderTexture.active = prevActive;
+
         return rt;
     }
 
@@ -771,19 +776,26 @@ public class DepressionBreakdownSequence : MonoBehaviour
                 );
                 targetCamera.transform.localRotation *= Quaternion.Euler(appliedCameraEuler);
 
-                EnsureRTs(Screen.width, Screen.height);
+                GlobalQualitySettings.GetScaledScreenDimensions(out int rtW, out int rtH);
+                EnsureRTs(rtW, rtH);
+                GlobalQualitySettings.RenderCameraToTexture(targetCamera, currentFrameRT);
 
-                RenderTexture prev = targetCamera.targetTexture;
-                targetCamera.targetTexture = currentFrameRT;
-                targetCamera.Render();
-                targetCamera.targetTexture = prev;
-
-                echoTimer += Time.unscaledDeltaTime;
-                if (echoTimer >= 0.045f)
+                if (needsEchoSeed)
                 {
+                    Graphics.Blit(currentFrameRT, echoRT1);
+                    Graphics.Blit(currentFrameRT, echoRT2);
+                    needsEchoSeed = false;
                     echoTimer = 0f;
-                    echoToggle = !echoToggle;
-                    Graphics.Blit(currentFrameRT, echoToggle ? echoRT1 : echoRT2);
+                }
+                else
+                {
+                    echoTimer += Time.unscaledDeltaTime;
+                    if (echoTimer >= 0.045f)
+                    {
+                        echoTimer = 0f;
+                        echoToggle = !echoToggle;
+                        Graphics.Blit(currentFrameRT, echoToggle ? echoRT1 : echoRT2);
+                    }
                 }
             }
         }

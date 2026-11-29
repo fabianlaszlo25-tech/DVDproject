@@ -80,6 +80,10 @@ public class PauseManager : MonoBehaviour
     public Slider sfxVolumeSlider;
     [Tooltip("Controls mouse sensitivity for crosshair and camera look.")]
     public Slider sensitivitySlider;
+    [Tooltip("Incremental Quality tier slider controlling render scale, resolution, shadows, and AA.")]
+    public Slider qualitySlider;
+    [Tooltip("Optional label displaying the current Quality tier name.")]
+    public TextMeshProUGUI qualityLabelText;
 
     [Header("Paused Audio (Only Sound Playing While Paused)")]
     [Tooltip("Dedicated AudioSource on PauseManager that plays the paused sound while everything else is muted.")]
@@ -415,6 +419,7 @@ public class PauseManager : MonoBehaviour
         NormalizeSliderVisualAlignment(musicVolumeSlider);
         NormalizeSliderVisualAlignment(sfxVolumeSlider);
         NormalizeSliderVisualAlignment(sensitivitySlider);
+        NormalizeSliderVisualAlignment(qualitySlider);
         ResetButtonHoverScales();
 
         if (mainButtonsPanel != null && settingsPanel != null && mainButtonsPanel != settingsPanel)
@@ -541,6 +546,10 @@ public class PauseManager : MonoBehaviour
                 else if (IsScreenPointNearSlider(sensitivitySlider, mouseScreenPos, uiCam, 24f))
                 {
                     activeDraggedSlider = sensitivitySlider;
+                }
+                else if (IsScreenPointNearSlider(qualitySlider, mouseScreenPos, uiCam, 24f))
+                {
+                    activeDraggedSlider = qualitySlider;
                 }
             }
 
@@ -669,6 +678,10 @@ public class PauseManager : MonoBehaviour
         }
 
         float newValue = Mathf.Lerp(slider.minValue, slider.maxValue, Mathf.Clamp01(normalized));
+        if (slider.wholeNumbers)
+        {
+            newValue = Mathf.Round(newValue);
+        }
         slider.value = newValue;
 
         if (slider == musicVolumeSlider)
@@ -682,6 +695,10 @@ public class PauseManager : MonoBehaviour
         else if (slider == sensitivitySlider)
         {
             OnSensitivityChanged(newValue);
+        }
+        else if (slider == qualitySlider)
+        {
+            OnQualityChanged(newValue);
         }
     }
 
@@ -780,6 +797,27 @@ public class PauseManager : MonoBehaviour
         GlobalAudioSettings.SetMouseSensitivity(clamped);
     }
 
+    public void OnQualityChanged(float value)
+    {
+        if (isUpdatingSlidersInternally) return;
+
+        int step = Mathf.Clamp(Mathf.RoundToInt(value), GlobalQualitySettings.MinQualityLevel, GlobalQualitySettings.MaxQualityLevel);
+        if (qualitySlider != null && Mathf.Abs(qualitySlider.value - step) > 0.01f)
+        {
+            qualitySlider.SetValueWithoutNotify(step);
+        }
+        GlobalQualitySettings.SetQualityLevel(step);
+        UpdateQualityLabelText(step);
+    }
+
+    private void UpdateQualityLabelText(int step)
+    {
+        if (qualityLabelText != null)
+        {
+            qualityLabelText.text = $"QUALITY: {GlobalQualitySettings.GetQualityTierName(step)}";
+        }
+    }
+
     private void ApplyAudioSettings(float musicVol, float sfxVol)
     {
         AudioListener.volume = Mathf.Clamp01(sfxVol);
@@ -799,6 +837,7 @@ public class PauseManager : MonoBehaviour
         float currentMusic = GlobalAudioSettings.MusicVolume;
         float currentSfx = GlobalAudioSettings.SfxVolume;
         float currentSens = GlobalAudioSettings.MouseSensitivity;
+        int currentQuality = GlobalQualitySettings.QualityLevel;
 
         if (musicVolumeSlider != null)
         {
@@ -814,6 +853,14 @@ public class PauseManager : MonoBehaviour
             sensitivitySlider.maxValue = GlobalAudioSettings.MaxMouseSensitivity;
             sensitivitySlider.SetValueWithoutNotify(Mathf.Clamp(currentSens, GlobalAudioSettings.MinMouseSensitivity, GlobalAudioSettings.MaxMouseSensitivity));
         }
+        if (qualitySlider != null)
+        {
+            qualitySlider.minValue = GlobalQualitySettings.MinQualityLevel;
+            qualitySlider.maxValue = GlobalQualitySettings.MaxQualityLevel;
+            qualitySlider.wholeNumbers = true;
+            qualitySlider.SetValueWithoutNotify(currentQuality);
+        }
+        UpdateQualityLabelText(currentQuality);
 
         isUpdatingSlidersInternally = false;
     }
@@ -1047,6 +1094,7 @@ public class PauseManager : MonoBehaviour
         NormalizeSliderVisualAlignment(musicVolumeSlider);
         NormalizeSliderVisualAlignment(sfxVolumeSlider);
         NormalizeSliderVisualAlignment(sensitivitySlider);
+        NormalizeSliderVisualAlignment(qualitySlider);
 
         GraphicRaycaster raycaster = pauseCanvas.GetComponent<GraphicRaycaster>();
         if (raycaster == null)
@@ -1295,20 +1343,109 @@ public class PauseManager : MonoBehaviour
                 }
             }
 
-            if (musicVolumeSlider == null || sfxVolumeSlider == null || sensitivitySlider == null)
+            if (musicVolumeSlider == null || sfxVolumeSlider == null || sensitivitySlider == null || qualitySlider == null)
             {
                 Slider[] sliders = pauseCanvas.GetComponentsInChildren<Slider>(true);
                 for (int i = 0; i < sliders.Length; i++)
                 {
                     string n = sliders[i].name.ToLowerInvariant();
-                    if (sensitivitySlider == null && (n.Contains("sens") || n.Contains("mouse"))) sensitivitySlider = sliders[i];
+                    if (qualitySlider == null && n.Contains("quality")) qualitySlider = sliders[i];
+                    else if (sensitivitySlider == null && (n.Contains("sens") || n.Contains("mouse"))) sensitivitySlider = sliders[i];
                     else if (musicVolumeSlider == null && n.Contains("music")) musicVolumeSlider = sliders[i];
                     else if (sfxVolumeSlider == null && (n.Contains("sfx") || n.Contains("sound"))) sfxVolumeSlider = sliders[i];
                 }
             }
+
+            EnsureQualitySliderInExistingSettingsPanel();
         }
 
         EnsureHudPauseButtonSetup();
+    }
+
+    private void EnsureQualitySliderInExistingSettingsPanel()
+    {
+        if (settingsPanel == null) return;
+
+        Transform rootTr = settingsPanel.transform;
+
+        if (qualityLabelText == null)
+        {
+            TextMeshProUGUI[] tmps = settingsPanel.GetComponentsInChildren<TextMeshProUGUI>(true);
+            for (int i = 0; i < tmps.Length; i++)
+            {
+                if (tmps[i] != null && tmps[i].name.IndexOf("Quality", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    qualityLabelText = tmps[i];
+                    break;
+                }
+            }
+        }
+
+        if (qualitySlider == null && sensitivitySlider != null)
+        {
+            if (rootTr is RectTransform settingsRT)
+            {
+                settingsRT.sizeDelta = new Vector2(Mathf.Max(settingsRT.sizeDelta.x, 660f), Mathf.Max(settingsRT.sizeDelta.y, 580f));
+            }
+
+            Transform settingsTitle = rootTr.Find("SettingsTitle");
+            Transform musicLabel = rootTr.Find("MusicLabel");
+            Transform sfxLabel = rootTr.Find("SfxLabel");
+            Transform sensLabel = rootTr.Find("SensitivityLabel");
+
+            Transform labelTemplate = sensLabel != null ? sensLabel : musicLabel;
+            if (labelTemplate != null)
+            {
+                GameObject qLabelObj = Instantiate(labelTemplate.gameObject, rootTr);
+                qLabelObj.name = "QualityLabel";
+                qualityLabelText = qLabelObj.GetComponent<TextMeshProUGUI>();
+                if (qLabelObj.transform is RectTransform qlRT)
+                {
+                    qlRT.anchoredPosition = new Vector2(0f, -74f);
+                    qlRT.sizeDelta = new Vector2(480f, 40f);
+                }
+            }
+            else
+            {
+                qualityLabelText = CreateRuntimeText("QualityLabel", rootTr, "QUALITY: ULTRA", TMP_Settings.defaultFontAsset, 30f, new Vector2(0f, -74f), new Vector2(480f, 40f), Color.white);
+            }
+
+            GameObject qSliderObj = Instantiate(sensitivitySlider.gameObject, rootTr);
+            qSliderObj.name = "QualitySlider";
+            qualitySlider = qSliderObj.GetComponent<Slider>();
+            if (qualitySlider != null)
+            {
+                qualitySlider.onValueChanged = new Slider.SliderEvent();
+            }
+            if (qSliderObj.transform is RectTransform qsRT)
+            {
+                qsRT.anchoredPosition = new Vector2(0f, -110f);
+            }
+
+            // Re-space all 4 rows cleanly inside SettingsPanel
+            if (settingsTitle is RectTransform stRT) stRT.anchoredPosition = new Vector2(0f, 228f);
+            if (musicLabel is RectTransform mlRT) mlRT.anchoredPosition = new Vector2(0f, 172f);
+            if (musicVolumeSlider != null && musicVolumeSlider.transform is RectTransform msRT) msRT.anchoredPosition = new Vector2(0f, 136f);
+
+            if (sfxLabel is RectTransform sflRT) sflRT.anchoredPosition = new Vector2(0f, 90f);
+            if (sfxVolumeSlider != null && sfxVolumeSlider.transform is RectTransform sfsRT) sfsRT.anchoredPosition = new Vector2(0f, 54f);
+
+            if (sensLabel is RectTransform selRT) selRT.anchoredPosition = new Vector2(0f, 8f);
+            if (sensitivitySlider != null && sensitivitySlider.transform is RectTransform sesRT) sesRT.anchoredPosition = new Vector2(0f, -28f);
+
+            if (backFromSettingsButton != null && backFromSettingsButton.transform is RectTransform bkRT)
+            {
+                bkRT.anchoredPosition = new Vector2(0f, -198f);
+            }
+        }
+
+        if (qualitySlider != null)
+        {
+            qualitySlider.minValue = GlobalQualitySettings.MinQualityLevel;
+            qualitySlider.maxValue = GlobalQualitySettings.MaxQualityLevel;
+            qualitySlider.wholeNumbers = true;
+        }
+        UpdateQualityLabelText(GlobalQualitySettings.QualityLevel);
     }
 
     public void EnsureHudPauseButtonSetup()
@@ -1453,6 +1590,14 @@ public class PauseManager : MonoBehaviour
             sensitivitySlider.onValueChanged.RemoveListener(OnSensitivityChanged);
             sensitivitySlider.onValueChanged.AddListener(OnSensitivityChanged);
         }
+        if (qualitySlider != null)
+        {
+            qualitySlider.minValue = GlobalQualitySettings.MinQualityLevel;
+            qualitySlider.maxValue = GlobalQualitySettings.MaxQualityLevel;
+            qualitySlider.wholeNumbers = true;
+            qualitySlider.onValueChanged.RemoveListener(OnQualityChanged);
+            qualitySlider.onValueChanged.AddListener(OnQualityChanged);
+        }
     }
 
     private void EnsureRuntimeFallbackUIIfMissing()
@@ -1523,23 +1668,29 @@ public class PauseManager : MonoBehaviour
         settingsPanel.layer = 5;
         settingsPanel.transform.SetParent(canvasObj.transform, false);
         RectTransform settingsRT = settingsPanel.GetComponent<RectTransform>();
-        settingsRT.sizeDelta = new Vector2(660f, 540f);
+        settingsRT.sizeDelta = new Vector2(660f, 580f);
         Image settingsBg = settingsPanel.AddComponent<Image>();
         settingsBg.color = new Color(0.08f, 0.08f, 0.10f, 0.92f);
 
-        CreateRuntimeText("SettingsTitle", settingsPanel.transform, "SETTINGS", fontAsset, 50f, new Vector2(0f, 205f), new Vector2(500f, 75f), Color.white);
-        CreateRuntimeText("MusicLabel", settingsPanel.transform, "MUSIC", fontAsset, 30f, new Vector2(0f, 145f), new Vector2(460f, 40f), Color.white);
-        musicVolumeSlider = CreateRuntimeSlider("MusicVolumeSlider", settingsPanel.transform, new Vector2(0f, 105f), new Vector2(440f, 34f));
+        CreateRuntimeText("SettingsTitle", settingsPanel.transform, "SETTINGS", fontAsset, 50f, new Vector2(0f, 228f), new Vector2(500f, 75f), Color.white);
+        CreateRuntimeText("MusicLabel", settingsPanel.transform, "MUSIC", fontAsset, 30f, new Vector2(0f, 172f), new Vector2(460f, 40f), Color.white);
+        musicVolumeSlider = CreateRuntimeSlider("MusicVolumeSlider", settingsPanel.transform, new Vector2(0f, 136f), new Vector2(440f, 34f));
 
-        CreateRuntimeText("SfxLabel", settingsPanel.transform, "SFX / OTHER SOUNDS", fontAsset, 30f, new Vector2(0f, 50f), new Vector2(460f, 40f), Color.white);
-        sfxVolumeSlider = CreateRuntimeSlider("SfxVolumeSlider", settingsPanel.transform, new Vector2(0f, 10f), new Vector2(440f, 34f));
+        CreateRuntimeText("SfxLabel", settingsPanel.transform, "SFX / OTHER SOUNDS", fontAsset, 30f, new Vector2(0f, 90f), new Vector2(460f, 40f), Color.white);
+        sfxVolumeSlider = CreateRuntimeSlider("SfxVolumeSlider", settingsPanel.transform, new Vector2(0f, 54f), new Vector2(440f, 34f));
 
-        CreateRuntimeText("SensitivityLabel", settingsPanel.transform, "MOUSE SENSITIVITY", fontAsset, 30f, new Vector2(0f, -45f), new Vector2(460f, 40f), Color.white);
-        sensitivitySlider = CreateRuntimeSlider("SensitivitySlider", settingsPanel.transform, new Vector2(0f, -85f), new Vector2(440f, 34f));
+        CreateRuntimeText("SensitivityLabel", settingsPanel.transform, "MOUSE SENSITIVITY", fontAsset, 30f, new Vector2(0f, 8f), new Vector2(460f, 40f), Color.white);
+        sensitivitySlider = CreateRuntimeSlider("SensitivitySlider", settingsPanel.transform, new Vector2(0f, -28f), new Vector2(440f, 34f));
         sensitivitySlider.minValue = GlobalAudioSettings.MinMouseSensitivity;
         sensitivitySlider.maxValue = GlobalAudioSettings.MaxMouseSensitivity;
 
-        backFromSettingsButton = CreateRuntimeButton("BackButton", settingsPanel.transform, "BACK", fontAsset, new Vector2(0f, -185f), new Vector2(280f, 62f), new Color(0.92f, 0.92f, 0.92f, 1f));
+        qualityLabelText = CreateRuntimeText("QualityLabel", settingsPanel.transform, $"QUALITY: {GlobalQualitySettings.GetQualityTierName(GlobalQualitySettings.QualityLevel)}", fontAsset, 30f, new Vector2(0f, -74f), new Vector2(480f, 40f), Color.white);
+        qualitySlider = CreateRuntimeSlider("QualitySlider", settingsPanel.transform, new Vector2(0f, -110f), new Vector2(440f, 34f));
+        qualitySlider.minValue = GlobalQualitySettings.MinQualityLevel;
+        qualitySlider.maxValue = GlobalQualitySettings.MaxQualityLevel;
+        qualitySlider.wholeNumbers = true;
+
+        backFromSettingsButton = CreateRuntimeButton("BackButton", settingsPanel.transform, "BACK", fontAsset, new Vector2(0f, -198f), new Vector2(280f, 62f), new Color(0.92f, 0.92f, 0.92f, 1f));
     }
 
     private static TextMeshProUGUI CreateRuntimeText(string name, Transform parent, string text, TMP_FontAsset font, float size, Vector2 pos, Vector2 sizeDelta, Color color)

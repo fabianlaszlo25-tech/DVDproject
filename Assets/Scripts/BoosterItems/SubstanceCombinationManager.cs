@@ -581,7 +581,8 @@ public class SubstanceCombinationManager : MonoBehaviour
 
         ApplyComboStateAndBoosters(ActiveSubstanceComboState.SuperOverdose_ThreeEffects, keepIndividualBoosters: false, threeEffectOverdoseBooster);
 
-        EnsureRTs(Screen.width, Screen.height);
+        GlobalQualitySettings.GetScaledScreenDimensions(out int rtW, out int rtH);
+        EnsureRTs(rtW, rtH);
         bool hasVideo = StartHallucinationVideoPlayback();
 
         float fadeInDur = Mathf.Max(0.1f, superOverdoseSettings.smearAndVideoFadeInDuration);
@@ -857,6 +858,12 @@ public class SubstanceCombinationManager : MonoBehaviour
             wrapMode = TextureWrapMode.Clamp
         };
         rt.Create();
+
+        RenderTexture prevActive = RenderTexture.active;
+        RenderTexture.active = rt;
+        GL.Clear(depth > 0, true, Color.black);
+        RenderTexture.active = prevActive;
+
         return rt;
     }
 
@@ -942,7 +949,8 @@ public class SubstanceCombinationManager : MonoBehaviour
                 if (livePreviewComboDropdown == ActiveSubstanceComboState.SuperOverdose_ThreeEffects &&
                     (superOverdoseSettings.hallucinationVideoClip != null || !string.IsNullOrEmpty(superOverdoseSettings.streamingAssetsVideoFileName)))
                 {
-                    EnsureRTs(Screen.width, Screen.height);
+                    GlobalQualitySettings.GetScaledScreenDimensions(out int rtW, out int rtH);
+                    EnsureRTs(rtW, rtH);
                     if (videoPlayer != null && !videoPlayer.isPlaying)
                     {
                         StartHallucinationVideoPlayback();
@@ -1032,12 +1040,9 @@ public class SubstanceCombinationManager : MonoBehaviour
         RemoveCameraShake();
         ApplyComboCameraMotion(activeState);
 
-        EnsureRTs(Screen.width, Screen.height);
-
-        RenderTexture prev = targetCamera.targetTexture;
-        targetCamera.targetTexture = screenCaptureRT;
-        targetCamera.Render();
-        targetCamera.targetTexture = prev;
+        GlobalQualitySettings.GetScaledScreenDimensions(out int rtW, out int rtH);
+        EnsureRTs(rtW, rtH);
+        GlobalQualitySettings.RenderCameraToTexture(targetCamera, screenCaptureRT);
 
         if (!hasInitializedBuffers)
         {

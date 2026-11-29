@@ -121,8 +121,11 @@ Shader "Custom/AdjustableACESShader"
                 acesLinear = lerp(float3(luma, luma, luma), acesLinear, _Saturation);
                 acesLinear = saturate((acesLinear - 0.5) * _Contrast + 0.5);
 
-                // Smoothly blend between ungraded original and full ACES tonemapped color!
-                float3 blendedLinear = lerp(linearCol, acesLinear, saturate(_ACESAmount));
+                // Match previous alpha-composite over the LDR backbuffer, then output opaque alpha = 1.0
+                // so captureRT and backbuffer can never ghost/double-vision at any renderScale.
+                float amount = saturate(_ACESAmount);
+                float3 gradedLinear = saturate(lerp(linearCol, acesLinear, amount));
+                float3 blendedLinear = lerp(saturate(linearCol), gradedLinear, amount);
 
                 #if defined(UNITY_COLORSPACE_GAMMA)
                     float3 finalOut = LinearToSRGB(blendedLinear);
@@ -130,7 +133,7 @@ Shader "Custom/AdjustableACESShader"
                     float3 finalOut = blendedLinear;
                 #endif
 
-                return float4(saturate(finalOut), saturate(_ACESAmount));
+                return float4(saturate(finalOut), 1.0);
             }
             ENDCG
         }

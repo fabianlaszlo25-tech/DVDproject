@@ -51,6 +51,7 @@ public class HighScreenEffect : MonoBehaviour
     private float remainingTimer;
     private float currentIntensity;
     private float trailCaptureTimer;
+    private bool needsTrailSeed = true;
     private Vector3 appliedDriftEuler;
 
     public float CurrentIntensity => currentIntensity;
@@ -197,8 +198,15 @@ public class HighScreenEffect : MonoBehaviour
             wrapMode = TextureWrapMode.Clamp
         };
         dreamTrailRT.Create();
-        Graphics.Blit(currentFrameRT, dreamTrailRT);
 
+        RenderTexture prevActive = RenderTexture.active;
+        RenderTexture.active = currentFrameRT;
+        GL.Clear(true, true, Color.black);
+        RenderTexture.active = dreamTrailRT;
+        GL.Clear(false, true, Color.black);
+        RenderTexture.active = prevActive;
+
+        needsTrailSeed = true;
         if (overlayImage != null) overlayImage.texture = currentFrameRT;
     }
 
@@ -272,18 +280,24 @@ public class HighScreenEffect : MonoBehaviour
             targetCamera.transform.localRotation *= Quaternion.Euler(appliedDriftEuler);
         }
 
-        EnsureRTs(Screen.width, Screen.height);
+        GlobalQualitySettings.GetScaledScreenDimensions(out int rtW, out int rtH);
+        EnsureRTs(rtW, rtH);
+        GlobalQualitySettings.RenderCameraToTexture(targetCamera, currentFrameRT);
 
-        RenderTexture prev = targetCamera.targetTexture;
-        targetCamera.targetTexture = currentFrameRT;
-        targetCamera.Render();
-        targetCamera.targetTexture = prev;
-
-        trailCaptureTimer += Time.unscaledDeltaTime;
-        if (trailCaptureTimer >= 0.06f)
+        if (needsTrailSeed)
         {
-            trailCaptureTimer = 0f;
             Graphics.Blit(currentFrameRT, dreamTrailRT);
+            needsTrailSeed = false;
+            trailCaptureTimer = 0f;
+        }
+        else
+        {
+            trailCaptureTimer += Time.unscaledDeltaTime;
+            if (trailCaptureTimer >= 0.06f)
+            {
+                trailCaptureTimer = 0f;
+                Graphics.Blit(currentFrameRT, dreamTrailRT);
+            }
         }
 
         highMaterial.SetTexture(MainTexId, currentFrameRT);

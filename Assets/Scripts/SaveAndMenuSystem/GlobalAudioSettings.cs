@@ -211,5 +211,8 @@ public static class GlobalAudioSettings
 
         // Apply mouse sensitivity
         SetMouseSensitivity(sens);
+
+        // Apply quality tier
+        GlobalQualitySettings.ApplyLoadedSettings();
     }
 }

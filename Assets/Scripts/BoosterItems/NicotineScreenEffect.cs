@@ -55,6 +55,7 @@ public class NicotineScreenEffect : MonoBehaviour
     private bool hasInitializedCam;
     private Vector2 smoothedEchoOffset;
     private float echoCaptureTimer;
+    private bool needsEchoSeed = true;
     private Vector3 appliedSwayEuler;
 
     public float CurrentIntensity => currentIntensity;
@@ -201,8 +202,15 @@ public class NicotineScreenEffect : MonoBehaviour
             wrapMode = TextureWrapMode.Clamp
         };
         echoFrameRT.Create();
-        Graphics.Blit(currentFrameRT, echoFrameRT);
 
+        RenderTexture prevActive = RenderTexture.active;
+        RenderTexture.active = currentFrameRT;
+        GL.Clear(true, true, Color.black);
+        RenderTexture.active = echoFrameRT;
+        GL.Clear(false, true, Color.black);
+        RenderTexture.active = prevActive;
+
+        needsEchoSeed = true;
         if (overlayImage != null) overlayImage.texture = currentFrameRT;
     }
 
@@ -298,18 +306,24 @@ public class NicotineScreenEffect : MonoBehaviour
             Vector2.ClampMagnitude(rawDelta, 0.045f),
             1f - Mathf.Exp(-10f * Time.unscaledDeltaTime));
 
-        EnsureRTs(Screen.width, Screen.height);
+        GlobalQualitySettings.GetScaledScreenDimensions(out int rtW, out int rtH);
+        EnsureRTs(rtW, rtH);
+        GlobalQualitySettings.RenderCameraToTexture(targetCamera, currentFrameRT);
 
-        RenderTexture prev = targetCamera.targetTexture;
-        targetCamera.targetTexture = currentFrameRT;
-        targetCamera.Render();
-        targetCamera.targetTexture = prev;
-
-        echoCaptureTimer += Time.unscaledDeltaTime;
-        if (echoCaptureTimer >= 0.04f)
+        if (needsEchoSeed)
         {
-            echoCaptureTimer = 0f;
             Graphics.Blit(currentFrameRT, echoFrameRT);
+            needsEchoSeed = false;
+            echoCaptureTimer = 0f;
+        }
+        else
+        {
+            echoCaptureTimer += Time.unscaledDeltaTime;
+            if (echoCaptureTimer >= 0.04f)
+            {
+                echoCaptureTimer = 0f;
+                Graphics.Blit(currentFrameRT, echoFrameRT);
+            }
         }
 
         float motionWeight = Mathf.Lerp(0.25f, 1.0f, Mathf.Clamp01(smoothedEchoOffset.magnitude / 0.025f));

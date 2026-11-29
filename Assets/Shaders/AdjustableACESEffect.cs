@@ -146,6 +146,11 @@ public class AdjustableACESEffect : MonoBehaviour
         };
         captureRT.Create();
 
+        RenderTexture prevActive = RenderTexture.active;
+        RenderTexture.active = captureRT;
+        GL.Clear(true, true, Color.black);
+        RenderTexture.active = prevActive;
+
         if (overlayImage != null) overlayImage.texture = captureRT;
     }
 
@@ -179,12 +184,9 @@ public class AdjustableACESEffect : MonoBehaviour
     {
         if (acesAmount <= 0.0001f || targetCamera == null || acesMaterial == null) return;
 
-        EnsureRT(Screen.width, Screen.height);
-
-        RenderTexture prev = targetCamera.targetTexture;
-        targetCamera.targetTexture = captureRT;
-        targetCamera.Render();
-        targetCamera.targetTexture = prev;
+        GlobalQualitySettings.GetScaledScreenDimensions(out int rtW, out int rtH);
+        EnsureRT(rtW, rtH);
+        GlobalQualitySettings.RenderCameraToTexture(targetCamera, captureRT);
 
         acesMaterial.SetTexture(MainTexId, captureRT);
         acesMaterial.SetFloat(ACESAmountId, acesAmount);

@@ -1,4 +1,5 @@
 using System.Collections;
+using Unity.Collections;
 using UnityEngine;
 
 /// <summary>
@@ -66,12 +67,12 @@ public class TVScreenCleaner : MonoBehaviour
     // High-res texture mask state
     private int activeResolution = 512;
     private Texture2D dustTexture;
-    private Color32[] pixelBuffer;
     private float[] pixelDustLevels;
     private byte[] grainR;
     private byte[] grainG;
     private byte[] grainB;
     private float[] grainAlphaVar;
+    private float pendingVisualDustDelta = 0f;
 
     private Material dustMaterial;
     private double totalDustSum = 0.0;
@@ -188,7 +189,6 @@ public class TVScreenCleaner : MonoBehaviour
         dustTexture.wrapMode = TextureWrapMode.Clamp;
         dustTexture.filterMode = FilterMode.Bilinear;
 
-        pixelBuffer = new Color32[totalPixels];
         pixelDustLevels = new float[totalPixels];
         grainR = new byte[totalPixels];
         grainG = new byte[totalPixels];
@@ -293,6 +293,7 @@ public class TVScreenCleaner : MonoBehaviour
     private void InitializeDustState(float startRatio)
     {
         startRatio = Mathf.Clamp01(startRatio);
+        pendingVisualDustDelta = 0f;
         int totalPixels = activeResolution * activeResolution;
         for (int i = 0; i < totalPixels; i++)
         {
@@ -355,25 +356,84 @@ public class TVScreenCleaner : MonoBehaviour
     private void AddUniformDust(float delta)
     {
         if (pixelDustLevels == null) return;
+
+        pendingVisualDustDelta += delta;
+        float maxPossibleAlphaStep = pendingVisualDustDelta * Mathf.Max(0.05f, maxDustVisualAlpha) * 255f;
+        if (maxPossibleAlphaStep < 0.5f)
+        {
+            // No 8-bit alpha channel byte can have incremented yet; skip 262k pixel loop & GPU upload cleanly.
+            currentDustRatio = Mathf.Clamp01(currentDustRatio + delta * 0.5f);
+            if (currentDustRatio > dirtySessionPeakDust)
+            {
+                dirtySessionPeakDust = currentDustRatio;
+            }
+            DVDLogoBouncer.GlobalDustSpeedMultiplier = Mathf.Lerp(1.0f, minSpeedMultiplierAtFullDust, currentDustRatio);
+            return;
+        }
+
+        FlushPendingUniformDustToPixels(applyTexture: true);
+    }
+
+    private void FlushPendingUniformDustToPixels(bool applyTexture)
+    {
+        if (pendingVisualDustDelta <= 0f || pixelDustLevels == null || dustTexture == null)
+            return;
+
+        float delta = pendingVisualDustDelta;
+        pendingVisualDustDelta = 0f;
+
+        NativeArray<Color32> rawPixels = dustTexture.GetRawTextureData<Color32>();
         int totalPixels = pixelDustLevels.Length;
+        double sumDust = 0.0;
+        int dirtyCount = 0;
+        bool anyVisualChanged = false;
+        float alphaScale = maxDustVisualAlpha * 255f;
+
         for (int i = 0; i < totalPixels; i++)
         {
-            pixelDustLevels[i] = Mathf.Clamp01(pixelDustLevels[i] + delta);
+            float d = Mathf.Clamp01(pixelDustLevels[i] + delta);
+            pixelDustLevels[i] = d;
+            sumDust += d;
+            if (d > 0.05f) dirtyCount++;
+
+            byte newAlpha = (byte)Mathf.Clamp(Mathf.RoundToInt(d * grainAlphaVar[i] * alphaScale), 0, 255);
+            if (rawPixels[i].a != newAlpha)
+            {
+                rawPixels[i] = new Color32(grainR[i], grainG[i], grainB[i], newAlpha);
+                anyVisualChanged = true;
+            }
         }
-        RebuildFullTextureAndStats();
+
+        totalDustSum = sumDust;
+        dirtyPixelCount = dirtyCount;
+
+        if (applyTexture && anyVisualChanged)
+        {
+            dustTexture.Apply(false);
+        }
+
+        float meanDust = (float)(sumDust / totalPixels);
+        float coverage = (float)dirtyCount / totalPixels;
+        currentDustRatio = Mathf.Clamp01(meanDust * 0.5f + coverage * 0.5f);
         if (currentDustRatio > dirtySessionPeakDust)
         {
             dirtySessionPeakDust = currentDustRatio;
         }
+        DVDLogoBouncer.GlobalDustSpeedMultiplier = Mathf.Lerp(1.0f, minSpeedMultiplierAtFullDust, currentDustRatio);
     }
 
     /// <summary>
     /// Erases dust along a UV stroke segment when the player wipes the screen with the towel.
-    /// Uses fast bounding-box pixel updates so 512x512+ wiping is instant.
+    /// Uses fast bounding-box pixel updates into NativeArray raw texture data so 512x512+ wiping is instant.
     /// </summary>
     public void WipeStrokeUV(Vector2 fromUV, Vector2 toUV)
     {
-        if (pixelDustLevels == null || isPlayingPayoffFlash) return;
+        if (pixelDustLevels == null || dustTexture == null || isPlayingPayoffFlash) return;
+
+        if (pendingVisualDustDelta > 0f)
+        {
+            FlushPendingUniformDustToPixels(applyTexture: false);
+        }
 
         float dist = Vector2.Distance(fromUV, toUV);
         int steps = Mathf.Max(1, Mathf.CeilToInt(dist / (wipeBrushRadiusUV * 0.28f)));
@@ -384,11 +444,13 @@ public class TVScreenCleaner : MonoBehaviour
         int minModY = activeResolution;
         int maxModY = -1;
 
+        NativeArray<Color32> rawPixels = dustTexture.GetRawTextureData<Color32>();
+
         for (int s = 0; s <= steps; s++)
         {
             float t = steps == 0 ? 1f : (float)s / steps;
             Vector2 uv = Vector2.Lerp(fromUV, toUV, t);
-            if (EraseCircleAtUV(uv, wipeBrushRadiusUV, ref minModX, ref maxModX, ref minModY, ref maxModY))
+            if (EraseCircleAtUV(uv, wipeBrushRadiusUV, rawPixels, ref minModX, ref maxModX, ref minModY, ref maxModY))
             {
                 erasedAny = true;
             }
@@ -410,6 +472,7 @@ public class TVScreenCleaner : MonoBehaviour
     private bool EraseCircleAtUV(
         Vector2 uv,
         float radiusUV,
+        NativeArray<Color32> rawPixels,
         ref int minModX,
         ref int maxModX,
         ref int minModY,
@@ -464,7 +527,7 @@ public class TVScreenCleaner : MonoBehaviour
                                 Mathf.RoundToInt(newDust * grainAlphaVar[idx] * maxDustVisualAlpha * 255f),
                                 0,
                                 255);
-                            pixelBuffer[idx] = new Color32(grainR[idx], grainG[idx], grainB[idx], alpha);
+                            rawPixels[idx] = new Color32(grainR[idx], grainG[idx], grainB[idx], alpha);
                             modified = true;
                         }
                     }
@@ -484,9 +547,8 @@ public class TVScreenCleaner : MonoBehaviour
 
     private void ApplyModifiedPixelsAndStats(int minX, int maxX, int minY, int maxY)
     {
-        if (dustTexture == null || pixelBuffer == null) return;
+        if (dustTexture == null) return;
 
-        dustTexture.SetPixels32(pixelBuffer);
         dustTexture.Apply(false);
 
         int totalPixels = pixelDustLevels.Length;
@@ -506,6 +568,8 @@ public class TVScreenCleaner : MonoBehaviour
     {
         if (pixelDustLevels == null || dustTexture == null) return;
 
+        pendingVisualDustDelta = 0f;
+        NativeArray<Color32> rawPixels = dustTexture.GetRawTextureData<Color32>();
         int totalPixels = pixelDustLevels.Length;
         double sumDust = 0.0;
         int dirtyCount = 0;
@@ -520,13 +584,12 @@ public class TVScreenCleaner : MonoBehaviour
                 Mathf.RoundToInt(d * grainAlphaVar[i] * maxDustVisualAlpha * 255f),
                 0,
                 255);
-            pixelBuffer[i] = new Color32(grainR[i], grainG[i], grainB[i], alpha);
+            rawPixels[i] = new Color32(grainR[i], grainG[i], grainB[i], alpha);
         }
 
         totalDustSum = sumDust;
         dirtyPixelCount = dirtyCount;
 
-        dustTexture.SetPixels32(pixelBuffer);
         dustTexture.Apply(false);
 
         float meanDust = (float)(sumDust / totalPixels);
@@ -559,6 +622,7 @@ public class TVScreenCleaner : MonoBehaviour
     {
         hasWipedInCurrentSession = false;
         dirtySessionPeakDust = 0f;
+        pendingVisualDustDelta = 0f;
 
         int totalPixels = pixelDustLevels.Length;
         for (int i = 0; i < totalPixels; i++)
@@ -596,7 +660,7 @@ public class TVScreenCleaner : MonoBehaviour
         // Flash the screen overlay with a clean white-gold sheen that fades out smoothly (particles removed)
         float duration = 0.42f;
         float elapsed = 0f;
-        int totalPixels = pixelBuffer.Length;
+        int totalPixels = activeResolution * activeResolution;
 
         while (elapsed < duration)
         {
@@ -606,11 +670,11 @@ public class TVScreenCleaner : MonoBehaviour
             byte a = (byte)Mathf.Clamp(Mathf.RoundToInt(flashAlpha * 255f), 0, 255);
             Color32 flashCol = new Color32(235, 250, 255, a);
 
+            NativeArray<Color32> rawPixels = dustTexture.GetRawTextureData<Color32>();
             for (int i = 0; i < totalPixels; i++)
             {
-                pixelBuffer[i] = flashCol;
+                rawPixels[i] = flashCol;
             }
-            dustTexture.SetPixels32(pixelBuffer);
             dustTexture.Apply(false);
             yield return null;
         }

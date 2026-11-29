@@ -333,7 +333,6 @@ public class TVMinigameController : MonoBehaviour
         {
             public MeshFilter meshFilter;
             public Mesh meshInstance;
-            public Vector3[] originalLocalVerts;
             public Vector3[] rootSpaceVerts;
             public Vector3[] deformedLocalVerts;
             public Matrix4x4 rootToPartMatrix;
@@ -344,6 +343,45 @@ public class TVMinigameController : MonoBehaviour
         public readonly List<Renderer> secondaryRenderers = new List<Renderer>();
         private float minRootY = -0.25f;
         private float maxRootY = 0.25f;
+
+        public TVMinigameController owner;
+        public bool forceTransparentMaterial;
+
+        private bool hasAssignedColors = false;
+        private bool hasBakedVertices = false;
+        private float lastBakedDeform = float.NaN;
+        private Vector2 lastBakedSquashNormal;
+        private float lastBakedShapeWidth = float.NaN;
+        private float lastBakedShapeHeight = float.NaN;
+        private float lastBakedShapeTopTaper = float.NaN;
+        private float lastBakedShapeSkewX = float.NaN;
+        private bool lastBakedCircularWheel = false;
+        private Vector3 lastAppliedRootScale = new Vector3(-1f, -1f, -1f);
+
+        public void MarkVerticesDirty()
+        {
+            hasBakedVertices = false;
+        }
+
+        public void MarkTransformScaleDirty()
+        {
+            lastAppliedRootScale = new Vector3(-1f, -1f, -1f);
+        }
+
+        public void ResetForPool()
+        {
+            squashTimer = -1f;
+            popTimer = -1f;
+            isCircularWheel = false;
+            forceTransparentMaterial = false;
+            hasAssignedColors = false;
+            shapeWidthScale = 1f;
+            shapeHeightScale = 1f;
+            shapeTopTaper = 1f;
+            shapeSkewX = 0f;
+            overallScaleFactor = 1f;
+            lastAppliedRootScale = new Vector3(-1f, -1f, -1f);
+        }
 
         public void TriggerSquash(Vector2 normal, float intensity = 0.22f, float duration = 0.46f)
         {
@@ -415,10 +453,15 @@ public class TVMinigameController : MonoBehaviour
                 }
             }
 
-            rootObj.transform.localScale = new Vector3(
+            Vector3 targetScale = new Vector3(
                 baseTransformScale.x * overallScaleFactor * popMult,
                 baseTransformScale.y * overallScaleFactor * popMult,
                 baseTransformScale.z * overallScaleFactor);
+            if ((targetScale - lastAppliedRootScale).sqrMagnitude > 1e-10f)
+            {
+                rootObj.transform.localScale = targetScale;
+                lastAppliedRootScale = targetScale;
+            }
 
             float deform = 0f;
             if (squashTimer >= 0f)
@@ -437,10 +480,28 @@ public class TVMinigameController : MonoBehaviour
                 }
             }
 
+            float effectiveDeform = isCircularWheel ? 0f : deform;
+            Vector2 n = squashNormal.sqrMagnitude > 0.0001f ? squashNormal.normalized : Vector2.up;
+
+            bool shapeSame =
+                hasBakedVertices &&
+                isCircularWheel == lastBakedCircularWheel &&
+                Mathf.Abs(effectiveDeform - lastBakedDeform) <= 1e-6f &&
+                (Mathf.Abs(effectiveDeform) <= 1e-6f ||
+                    (Mathf.Abs(n.x - lastBakedSquashNormal.x) <= 1e-4f && Mathf.Abs(n.y - lastBakedSquashNormal.y) <= 1e-4f)) &&
+                Mathf.Abs(shapeWidthScale - lastBakedShapeWidth) <= 1e-5f &&
+                Mathf.Abs(shapeHeightScale - lastBakedShapeHeight) <= 1e-5f &&
+                Mathf.Abs(shapeTopTaper - lastBakedShapeTopTaper) <= 1e-5f &&
+                Mathf.Abs(shapeSkewX - lastBakedShapeSkewX) <= 1e-5f;
+
+            if (shapeSame)
+            {
+                return;
+            }
+
             float parallelScale = isCircularWheel ? 1f : Mathf.Clamp(1f - deform, 0.45f, 1.65f);
             float perpScale = isCircularWheel ? 1f : (1f / parallelScale);
 
-            Vector2 n = squashNormal.sqrMagnitude > 0.0001f ? squashNormal.normalized : Vector2.up;
             Vector2 t = new Vector2(-n.y, n.x);
             float spanY = Mathf.Max(0.01f, maxRootY - minRootY);
 
@@ -501,12 +562,51 @@ public class TVMinigameController : MonoBehaviour
                 part.meshInstance.vertices = defVerts;
                 part.meshInstance.RecalculateBounds();
             }
+
+            hasBakedVertices = true;
+            lastBakedDeform = effectiveDeform;
+            lastBakedSquashNormal = n;
+            lastBakedShapeWidth = shapeWidthScale;
+            lastBakedShapeHeight = shapeHeightScale;
+            lastBakedShapeTopTaper = shapeTopTaper;
+            lastBakedShapeSkewX = shapeSkewX;
+            lastBakedCircularWheel = isCircularWheel;
         }
 
         public void SetColorsAndAlpha(Color colA, Color colB, float alpha = 1f)
         {
-            primaryColor = new Color(colA.r, colA.g, colA.b, alpha);
-            secondaryColor = new Color(colB.r, colB.g, colB.b, alpha);
+            SetColorsWithMode(
+                new Color(colA.r, colA.g, colA.b, alpha),
+                new Color(colB.r, colB.g, colB.b, alpha),
+                forceTransparentMaterial || alpha < 0.99f);
+        }
+
+        public void SetColorsWithMode(Color colA, Color colB, bool useTransparent)
+        {
+            if (hasAssignedColors && colA == primaryColor && colB == secondaryColor && useTransparent == forceTransparentMaterial)
+                return;
+
+            primaryColor = colA;
+            secondaryColor = colB;
+            forceTransparentMaterial = useTransparent;
+            hasAssignedColors = true;
+
+            if (owner != null)
+            {
+                Material pMat = owner.GetSharedUnlitColorMaterial(primaryColor, useTransparent);
+                Material sMat = owner.GetSharedUnlitColorMaterial(secondaryColor, useTransparent);
+                for (int i = 0; i < primaryRenderers.Count; i++)
+                {
+                    Renderer r = primaryRenderers[i];
+                    if (r != null && r.sharedMaterial != pMat) r.sharedMaterial = pMat;
+                }
+                for (int i = 0; i < secondaryRenderers.Count; i++)
+                {
+                    Renderer r = secondaryRenderers[i];
+                    if (r != null && r.sharedMaterial != sMat) r.sharedMaterial = sMat;
+                }
+                return;
+            }
 
             for (int i = 0; i < primaryRenderers.Count; i++)
             {
@@ -530,6 +630,16 @@ public class TVMinigameController : MonoBehaviour
         }
 
         public void DestroyPiece()
+        {
+            if (owner != null && !owner.isBeingDestroyed)
+            {
+                owner.ReleaseDeformableLogoPiece(this);
+                return;
+            }
+            DestroyPieceImmediate();
+        }
+
+        public void DestroyPieceImmediate()
         {
             for (int i = 0; i < parts.Count; i++)
             {
@@ -881,6 +991,18 @@ public class TVMinigameController : MonoBehaviour
 
     private Material sharedUnlitTemplate;
 
+    private Shader cachedUrpUnlitShader;
+    private Shader cachedSpritesDefaultShader;
+    private Shader cachedUnlitColorShader;
+    private Shader cachedStandardShader;
+    private readonly Dictionary<ulong, Material> sharedColorMaterialCache = new Dictionary<ulong, Material>();
+    private readonly List<Material> ownedMutableMaterials = new List<Material>();
+    private readonly Stack<DeformableLogoPiece> piecePool = new Stack<DeformableLogoPiece>();
+    private Transform piecePoolRoot;
+    private const int MaxPooledLogoPieces = 128;
+    private bool isBeingDestroyed = false;
+    private static readonly Dictionary<PrimitiveType, Mesh> cachedPrimitiveMeshes = new Dictionary<PrimitiveType, Mesh>();
+
     // Converge animation tracking
     private Coroutine activeConvergeCoroutine = null;
     private readonly List<DeformableLogoPiece> currentlyConvergingPieces = new List<DeformableLogoPiece>();
@@ -907,6 +1029,30 @@ public class TVMinigameController : MonoBehaviour
     {
         Instance = this;
         AutoResolveReferences();
+    }
+
+    private void OnDestroy()
+    {
+        isBeingDestroyed = true;
+        if (Instance == this) Instance = null;
+
+        while (piecePool.Count > 0)
+        {
+            DeformableLogoPiece p = piecePool.Pop();
+            if (p != null) p.DestroyPieceImmediate();
+        }
+
+        foreach (var kvp in sharedColorMaterialCache)
+        {
+            if (kvp.Value != null) Destroy(kvp.Value);
+        }
+        sharedColorMaterialCache.Clear();
+
+        for (int i = 0; i < ownedMutableMaterials.Count; i++)
+        {
+            if (ownedMutableMaterials[i] != null) Destroy(ownedMutableMaterials[i]);
+        }
+        ownedMutableMaterials.Clear();
     }
 
     private void AutoResolveReferences()
@@ -1446,31 +1592,19 @@ public class TVMinigameController : MonoBehaviour
 
         Material mat = CreateUnlitColorMaterial(groundObstacleColor);
 
-        GameObject trunk = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        trunk.name = "Trunk";
-        trunk.layer = layer;
-        Collider tc = trunk.GetComponent<Collider>();
-        if (tc != null) Destroy(tc);
+        GameObject trunk = CreateVisualPrimitive(PrimitiveType.Cube, "Trunk", layer);
         trunk.transform.SetParent(root.transform, false);
         trunk.transform.localPosition = Vector3.zero;
         trunk.transform.localScale = new Vector3(groundObstacleScale.x * 0.55f, groundObstacleScale.y, groundObstacleScale.z);
         trunk.GetComponent<Renderer>().sharedMaterial = mat;
 
-        GameObject leftArm = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        leftArm.name = "LeftArm";
-        leftArm.layer = layer;
-        Collider lc = leftArm.GetComponent<Collider>();
-        if (lc != null) Destroy(lc);
+        GameObject leftArm = CreateVisualPrimitive(PrimitiveType.Cube, "LeftArm", layer);
         leftArm.transform.SetParent(root.transform, false);
         leftArm.transform.localPosition = new Vector3(-groundObstacleScale.x * 0.38f, groundObstacleScale.y * 0.1f, 0f);
         leftArm.transform.localScale = new Vector3(groundObstacleScale.x * 0.35f, groundObstacleScale.y * 0.45f, groundObstacleScale.z * 0.8f);
         leftArm.GetComponent<Renderer>().sharedMaterial = mat;
 
-        GameObject rightArm = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        rightArm.name = "RightArm";
-        rightArm.layer = layer;
-        Collider rc = rightArm.GetComponent<Collider>();
-        if (rc != null) Destroy(rc);
+        GameObject rightArm = CreateVisualPrimitive(PrimitiveType.Cube, "RightArm", layer);
         rightArm.transform.SetParent(root.transform, false);
         rightArm.transform.localPosition = new Vector3(groundObstacleScale.x * 0.38f, groundObstacleScale.y * 0.2f, 0f);
         rightArm.transform.localScale = new Vector3(groundObstacleScale.x * 0.35f, groundObstacleScale.y * 0.4f, groundObstacleScale.z * 0.8f);
@@ -1491,32 +1625,20 @@ public class TVMinigameController : MonoBehaviour
 
         Material mat = CreateUnlitColorMaterial(birdObstacleColor);
 
-        GameObject body = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        body.name = "BirdBody";
-        body.layer = layer;
-        Collider bc = body.GetComponent<Collider>();
-        if (bc != null) Destroy(bc);
+        GameObject body = CreateVisualPrimitive(PrimitiveType.Cube, "BirdBody", layer);
         body.transform.SetParent(root.transform, false);
         body.transform.localPosition = Vector3.zero;
         body.transform.localScale = new Vector3(birdObstacleScale.x, birdObstacleScale.y * 0.65f, birdObstacleScale.z);
         body.GetComponent<Renderer>().sharedMaterial = mat;
 
-        GameObject lw = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        lw.name = "Wing_A";
-        lw.layer = layer;
-        Collider lwc = lw.GetComponent<Collider>();
-        if (lwc != null) Destroy(lwc);
+        GameObject lw = CreateVisualPrimitive(PrimitiveType.Cube, "Wing_A", layer);
         lw.transform.SetParent(root.transform, false);
         lw.transform.localPosition = new Vector3(0f, birdObstacleScale.y * 0.35f, -0.05f);
         lw.transform.localScale = new Vector3(birdObstacleScale.x * 0.55f, birdObstacleScale.y * 0.85f, birdObstacleScale.z * 0.5f);
         lw.GetComponent<Renderer>().sharedMaterial = mat;
         leftWing = lw.transform;
 
-        GameObject rw = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        rw.name = "Wing_B";
-        rw.layer = layer;
-        Collider rwc = rw.GetComponent<Collider>();
-        if (rwc != null) Destroy(rwc);
+        GameObject rw = CreateVisualPrimitive(PrimitiveType.Cube, "Wing_B", layer);
         rw.transform.SetParent(root.transform, false);
         rw.transform.localPosition = new Vector3(0.08f, -birdObstacleScale.y * 0.35f, 0.05f);
         rw.transform.localScale = new Vector3(birdObstacleScale.x * 0.5f, birdObstacleScale.y * 0.75f, birdObstacleScale.z * 0.5f);
@@ -1533,11 +1655,7 @@ public class TVMinigameController : MonoBehaviour
         int layer = mainBouncer != null ? mainBouncer.gameObject.layer : 0;
         float zPlane = mainBouncer != null ? mainBouncer.transform.position.z + 0.05f : 5f;
 
-        dinoGroundLineObj = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        dinoGroundLineObj.name = "DinoRunner_GroundLine";
-        dinoGroundLineObj.layer = layer;
-        Collider c = dinoGroundLineObj.GetComponent<Collider>();
-        if (c != null) Destroy(c);
+        dinoGroundLineObj = CreateVisualPrimitive(PrimitiveType.Cube, "DinoRunner_GroundLine", layer);
 
         if (orthoCamera != null && orthoCamera.transform.parent != null)
         {
@@ -1593,11 +1711,7 @@ public class TVMinigameController : MonoBehaviour
         }
         else
         {
-            pongPaddleObj = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            pongPaddleObj.name = "PongPaddle_InScreen";
-            pongPaddleObj.layer = layer;
-            Collider c = pongPaddleObj.GetComponent<Collider>();
-            if (c != null) Destroy(c);
+            pongPaddleObj = CreateVisualPrimitive(PrimitiveType.Cube, "PongPaddle_InScreen", layer);
 
             if (orthoCamera.transform.parent != null)
             {
@@ -2287,11 +2401,7 @@ public class TVMinigameController : MonoBehaviour
         int layer = mainBouncer != null ? mainBouncer.gameObject.layer : 0;
         float zPlane = mainBouncer != null ? mainBouncer.transform.position.z + 0.06f : 5f;
 
-        suikaOverflowLineObj = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        suikaOverflowLineObj.name = "Suika_TopOverflowLine";
-        suikaOverflowLineObj.layer = layer;
-        Collider c = suikaOverflowLineObj.GetComponent<Collider>();
-        if (c != null) Destroy(c);
+        suikaOverflowLineObj = CreateVisualPrimitive(PrimitiveType.Cube, "Suika_TopOverflowLine", layer);
 
         if (orthoCamera != null && orthoCamera.transform.parent != null)
         {
@@ -3615,11 +3725,7 @@ public class TVMinigameController : MonoBehaviour
         {
             for (int y = 0; y < rows; y++)
             {
-                GameObject cellQuad = GameObject.CreatePrimitive(PrimitiveType.Quad);
-                cellQuad.name = $"Cell_{x}_{y}";
-                cellQuad.layer = layer;
-                Collider c = cellQuad.GetComponent<Collider>();
-                if (c != null) Destroy(c);
+                GameObject cellQuad = CreateVisualPrimitive(PrimitiveType.Quad, $"Cell_{x}_{y}", layer);
 
                 cellQuad.transform.SetParent(blockBlastBoardBgRoot.transform, true);
                 Vector2 center = GetBlockBlastCellCenter(x, y, cellSize, origin);
@@ -4159,18 +4265,14 @@ public class TVMinigameController : MonoBehaviour
         if (orthoCamera == null) return;
 
         int layer = mainBouncer != null ? mainBouncer.gameObject.layer : 0;
-        redFlashQuadObj = GameObject.CreatePrimitive(PrimitiveType.Quad);
-        redFlashQuadObj.name = "TVMinigame_RedScreenFlash";
-        redFlashQuadObj.layer = layer;
-        Collider c = redFlashQuadObj.GetComponent<Collider>();
-        if (c != null) Destroy(c);
+        redFlashQuadObj = CreateVisualPrimitive(PrimitiveType.Quad, "TVMinigame_RedScreenFlash", layer);
 
         if (orthoCamera.transform.parent != null)
         {
             redFlashQuadObj.transform.SetParent(orthoCamera.transform.parent, true);
         }
 
-        redFlashMaterial = CreateUnlitColorMaterial(new Color(screenRedFlashColor.r, screenRedFlashColor.g, screenRedFlashColor.b, 0f), true);
+        redFlashMaterial = CreateMutableUnlitColorMaterial(new Color(screenRedFlashColor.r, screenRedFlashColor.g, screenRedFlashColor.b, 0f), true);
         redFlashMaterial.renderQueue = 3250;
         redFlashQuadObj.GetComponent<Renderer>().sharedMaterial = redFlashMaterial;
         redFlashQuadObj.SetActive(false);
@@ -4217,6 +4319,29 @@ public class TVMinigameController : MonoBehaviour
     // FACTORY FOR DEFORMABLE TWO-COLOR DVD LOGO CLONES
     // =========================================================================
 
+    private void ReleaseDeformableLogoPiece(DeformableLogoPiece piece)
+    {
+        if (piece == null) return;
+        if (isBeingDestroyed || piece.rootObj == null || piecePool.Count >= MaxPooledLogoPieces)
+        {
+            piece.DestroyPieceImmediate();
+            return;
+        }
+
+        if (piecePoolRoot == null)
+        {
+            GameObject poolGo = new GameObject("TVMinigame_LogoPiecePool");
+            poolGo.transform.SetParent(transform, false);
+            poolGo.SetActive(false);
+            piecePoolRoot = poolGo.transform;
+        }
+
+        piece.ResetForPool();
+        piece.rootObj.SetActive(false);
+        piece.rootObj.transform.SetParent(piecePoolRoot, false);
+        piecePool.Push(piece);
+    }
+
     private DeformableLogoPiece CreateDeformableLogoClone(
         string cloneName,
         float scaleMultiplier,
@@ -4230,11 +4355,61 @@ public class TVMinigameController : MonoBehaviour
     {
         if (mainBouncer == null) return null;
 
-        List<DVDLogoBouncer.DeformableMeshPart> sourceParts = mainBouncer.GetDeformableParts();
         Vector3 baseScale = mainBouncer.GetInitialLocalScale();
+        int layer = mainBouncer.gameObject.layer;
+
+        while (piecePool.Count > 0)
+        {
+            DeformableLogoPiece pooled = piecePool.Pop();
+            if (pooled == null || pooled.rootObj == null || pooled.parts.Count == 0)
+                continue;
+
+            bool partsValid = true;
+            for (int p = 0; p < pooled.parts.Count; p++)
+            {
+                if (pooled.parts[p] == null || pooled.parts[p].meshInstance == null)
+                {
+                    partsValid = false;
+                    break;
+                }
+            }
+            if (!partsValid)
+            {
+                pooled.DestroyPieceImmediate();
+                continue;
+            }
+
+            pooled.owner = this;
+            pooled.rootObj.name = cloneName;
+            SetLayerRecursively(pooled.rootObj, layer);
+            if (pooled.rootObj.transform.parent != mainBouncer.transform.parent)
+            {
+                pooled.rootObj.transform.SetParent(mainBouncer.transform.parent, false);
+            }
+            pooled.rootObj.transform.localRotation = mainBouncer.transform.localRotation;
+            pooled.rootObj.transform.localScale = baseScale * scaleMultiplier;
+
+            pooled.rootDeformCenter = mainBouncer.GetRootDeformCenter();
+            pooled.baseTransformScale = baseScale;
+            pooled.baseHalfSize = mainBouncer.GetBaseHalfSize();
+            pooled.baseCenterOffset = mainBouncer.GetBaseCenterOffset();
+            pooled.shapeWidthScale = shapeWidth;
+            pooled.shapeHeightScale = shapeHeight;
+            pooled.shapeTopTaper = shapeTopTaper;
+            pooled.shapeSkewX = shapeSkewX;
+            pooled.overallScaleFactor = scaleMultiplier;
+            pooled.isCircularWheel = false;
+            pooled.squashTimer = -1f;
+            pooled.popTimer = -1f;
+            pooled.MarkTransformScaleDirty();
+            pooled.SetColorsWithMode(primaryColor, secondaryColor, useTransparentMaterial);
+            pooled.rootObj.SetActive(true);
+            return pooled;
+        }
+
+        List<DVDLogoBouncer.DeformableMeshPart> sourceParts = mainBouncer.GetDeformableParts();
 
         GameObject rootObj = new GameObject(cloneName);
-        int layer = mainBouncer.gameObject.layer;
         rootObj.layer = layer;
         if (mainBouncer.transform.parent != null)
         {
@@ -4245,13 +4420,12 @@ public class TVMinigameController : MonoBehaviour
 
         DeformableLogoPiece piece = new DeformableLogoPiece
         {
+            owner = this,
             rootObj = rootObj,
             rootDeformCenter = mainBouncer.GetRootDeformCenter(),
             baseTransformScale = baseScale,
             baseHalfSize = mainBouncer.GetBaseHalfSize(),
             baseCenterOffset = mainBouncer.GetBaseCenterOffset(),
-            primaryColor = primaryColor,
-            secondaryColor = secondaryColor,
             shapeWidthScale = shapeWidth,
             shapeHeightScale = shapeHeight,
             shapeTopTaper = shapeTopTaper,
@@ -4277,12 +4451,11 @@ public class TVMinigameController : MonoBehaviour
                 if (cols[i] != null) Destroy(cols[i]);
             }
 
-            // Assign two-tone materials ('dvd' letters = primaryColor, 'dvd/Torus' ring = secondaryColor)
+            // Collect renderers & assign two-tone shared materials ('dvd' letters = primaryColor, 'dvd/Torus' ring = secondaryColor)
             Renderer primaryRend = dvdClone.GetComponent<Renderer>();
             if (primaryRend != null)
             {
                 primaryRend.enabled = true;
-                primaryRend.sharedMaterial = CreateUnlitColorMaterial(primaryColor, useTransparentMaterial);
                 piece.primaryRenderers.Add(primaryRend);
             }
 
@@ -4293,10 +4466,11 @@ public class TVMinigameController : MonoBehaviour
                 if (secondaryRend != null)
                 {
                     secondaryRend.enabled = true;
-                    secondaryRend.sharedMaterial = CreateUnlitColorMaterial(secondaryColor, useTransparentMaterial);
                     piece.secondaryRenderers.Add(secondaryRend);
                 }
             }
+
+            piece.SetColorsWithMode(primaryColor, secondaryColor, useTransparentMaterial);
 
             // Bind pristine deformable vertex buffers from sourceParts
             MeshFilter[] cloneFilters = dvdClone.GetComponentsInChildren<MeshFilter>(false);
@@ -4311,11 +4485,9 @@ public class TVMinigameController : MonoBehaviour
                 meshInst.MarkDynamic();
 
                 int count = srcPart.originalLocalVerts.Length;
-                Vector3[] origCopy = new Vector3[count];
                 Vector3[] rootCopy = new Vector3[count];
                 Vector3[] defCopy = new Vector3[count];
 
-                System.Array.Copy(srcPart.originalLocalVerts, origCopy, count);
                 System.Array.Copy(srcPart.rootSpaceVerts, rootCopy, count);
                 System.Array.Copy(srcPart.originalLocalVerts, defCopy, count);
 
@@ -4327,7 +4499,6 @@ public class TVMinigameController : MonoBehaviour
                 {
                     meshFilter = mf,
                     meshInstance = meshInst,
-                    originalLocalVerts = origCopy,
                     rootSpaceVerts = rootCopy,
                     deformedLocalVerts = defCopy,
                     rootToPartMatrix = srcPart.rootToPartMatrix
@@ -4423,11 +4594,7 @@ public class TVMinigameController : MonoBehaviour
 
         BuildSubwayTrackVisuals();
 
-        subwayPlayerShadowObj = GameObject.CreatePrimitive(PrimitiveType.Quad);
-        subwayPlayerShadowObj.name = "SubwayPlayerShadow";
-        subwayPlayerShadowObj.layer = mainBouncer.gameObject.layer;
-        Collider pShadowCol = subwayPlayerShadowObj.GetComponent<Collider>();
-        if (pShadowCol != null) Destroy(pShadowCol);
+        subwayPlayerShadowObj = CreateVisualPrimitive(PrimitiveType.Quad, "SubwayPlayerShadow", mainBouncer.gameObject.layer);
         Renderer pShadowRend = subwayPlayerShadowObj.GetComponent<Renderer>();
         if (pShadowRend != null) pShadowRend.sharedMaterial = CreateUnlitColorMaterial(new Color(0f, 0f, 0f, 0.45f), true);
         if (subwayTrackRoot != null) subwayPlayerShadowObj.transform.SetParent(subwayTrackRoot.transform, false);
@@ -4490,12 +4657,8 @@ public class TVMinigameController : MonoBehaviour
         {
             for (int s = 0; s < segsPerRail; s++)
             {
-                GameObject seg = GameObject.CreatePrimitive(PrimitiveType.Quad);
-                seg.name = $"SubwayRail_{r}_{s}";
-                seg.layer = layer;
+                GameObject seg = CreateVisualPrimitive(PrimitiveType.Quad, $"SubwayRail_{r}_{s}", layer);
                 seg.transform.SetParent(subwayTrackRoot.transform, false);
-                Collider col = seg.GetComponent<Collider>();
-                if (col != null) Destroy(col);
                 Renderer rend = seg.GetComponent<Renderer>();
                 if (rend != null) rend.sharedMaterial = railMat;
                 subwayRailSegments.Add(seg.transform);
@@ -4507,12 +4670,8 @@ public class TVMinigameController : MonoBehaviour
         {
             for (int k = 0; k < 10; k++)
             {
-                GameObject tie = GameObject.CreatePrimitive(PrimitiveType.Quad);
-                tie.name = $"SubwayTie_{lane}_{k}";
-                tie.layer = layer;
+                GameObject tie = CreateVisualPrimitive(PrimitiveType.Quad, $"SubwayTie_{lane}_{k}", layer);
                 tie.transform.SetParent(subwayTrackRoot.transform, false);
-                Collider col = tie.GetComponent<Collider>();
-                if (col != null) Destroy(col);
                 Renderer rend = tie.GetComponent<Renderer>();
                 if (rend != null) rend.sharedMaterial = sleeperMat;
                 subwaySleeperSegments.Add(tie.transform);
@@ -4992,15 +5151,11 @@ public class TVMinigameController : MonoBehaviour
 
     private GameObject CreateSubwayBoxPart(string name, Transform parent, int layer, Vector3 localPos, Vector3 localScale, Color color, Vector3 localEuler = default)
     {
-        GameObject part = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        part.name = name;
-        part.layer = layer;
+        GameObject part = CreateVisualPrimitive(PrimitiveType.Cube, name, layer);
         part.transform.SetParent(parent, false);
         part.transform.localPosition = localPos;
         part.transform.localRotation = Quaternion.Euler(localEuler);
         part.transform.localScale = localScale;
-        Collider col = part.GetComponent<Collider>();
-        if (col != null) Destroy(col);
         Renderer r = part.GetComponent<Renderer>();
         if (r != null) r.sharedMaterial = CreateUnlitColorMaterial(color);
         return part;
@@ -5025,14 +5180,10 @@ public class TVMinigameController : MonoBehaviour
             heightOrtho = 0.55f;
             baseScale = 0.45f;
             // Thick 3D golden coin with outer rim + brighter inner emblem
-            GameObject disc = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            disc.name = "CoinRim";
-            disc.layer = layer;
+            GameObject disc = CreateVisualPrimitive(PrimitiveType.Cylinder, "CoinRim", layer);
             disc.transform.SetParent(root.transform, false);
             disc.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
             disc.transform.localScale = new Vector3(0.64f, 0.12f, 0.64f);
-            Collider col = disc.GetComponent<Collider>();
-            if (col != null) Destroy(col);
             Renderer r = disc.GetComponent<Renderer>();
             if (r != null) r.sharedMaterial = CreateUnlitColorMaterial(new Color(1.0f, 0.84f, 0.12f, 1f));
 
@@ -5071,11 +5222,7 @@ public class TVMinigameController : MonoBehaviour
         GameObject obsShadow = null;
         if (type == SubwayEntityType.SmallObstacle || type == SubwayEntityType.Train)
         {
-            obsShadow = GameObject.CreatePrimitive(PrimitiveType.Quad);
-            obsShadow.name = "SubwayObstacleShadow";
-            obsShadow.layer = layer;
-            Collider sc = obsShadow.GetComponent<Collider>();
-            if (sc != null) Destroy(sc);
+            obsShadow = CreateVisualPrimitive(PrimitiveType.Quad, "SubwayObstacleShadow", layer);
             Renderer sr = obsShadow.GetComponent<Renderer>();
             if (sr != null) sr.sharedMaterial = CreateUnlitColorMaterial(new Color(0f, 0f, 0f, 0.40f), true);
             if (subwayTrackRoot != null) obsShadow.transform.SetParent(subwayTrackRoot.transform, false);
@@ -5255,24 +5402,16 @@ public class TVMinigameController : MonoBehaviour
         const int segCount = 48;
         for (int i = 0; i < segCount; i++)
         {
-            GameObject seg = GameObject.CreatePrimitive(PrimitiveType.Quad);
-            seg.name = $"HillLineSeg_{i}";
-            seg.layer = layer;
+            GameObject seg = CreateVisualPrimitive(PrimitiveType.Quad, $"HillLineSeg_{i}", layer);
             seg.transform.SetParent(hillRootObj.transform, false);
-            Collider col = seg.GetComponent<Collider>();
-            if (col != null) Destroy(col);
             Renderer r = seg.GetComponent<Renderer>();
             if (r != null) r.sharedMaterial = lineMat;
             hillLineSegments.Add(seg.transform);
 
             if (i % 2 == 0)
             {
-                GameObject strut = GameObject.CreatePrimitive(PrimitiveType.Quad);
-                strut.name = $"HillStrut_{i}";
-                strut.layer = layer;
+                GameObject strut = CreateVisualPrimitive(PrimitiveType.Quad, $"HillStrut_{i}", layer);
                 strut.transform.SetParent(hillRootObj.transform, false);
-                Collider c2 = strut.GetComponent<Collider>();
-                if (c2 != null) Destroy(c2);
                 Renderer r2 = strut.GetComponent<Renderer>();
                 if (r2 != null) r2.sharedMaterial = strutMat;
                 hillStrutSegments.Add(strut.transform);
@@ -5310,24 +5449,16 @@ public class TVMinigameController : MonoBehaviour
         }
 
         // Visual Left (Brake) and Right (Gas) Pedal Indicators at bottom corners of the TV screen
-        GameObject brakeObj = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        brakeObj.name = "HillLeftBrakePedal";
-        brakeObj.layer = layer;
+        GameObject brakeObj = CreateVisualPrimitive(PrimitiveType.Cube, "HillLeftBrakePedal", layer);
         brakeObj.transform.SetParent(hillRootObj.transform, false);
-        Collider bc = brakeObj.GetComponent<Collider>();
-        if (bc != null) Destroy(bc);
         hillBrakePedalRend = brakeObj.GetComponent<Renderer>();
-        if (hillBrakePedalRend != null) hillBrakePedalRend.sharedMaterial = CreateUnlitColorMaterial(new Color(0.95f, 0.28f, 0.28f, 0.45f), true);
+        if (hillBrakePedalRend != null) hillBrakePedalRend.sharedMaterial = CreateMutableUnlitColorMaterial(new Color(0.95f, 0.28f, 0.28f, 0.45f), true);
         hillBrakePedalBar = brakeObj.transform;
 
-        GameObject gasObj = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        gasObj.name = "HillRightGasPedal";
-        gasObj.layer = layer;
+        GameObject gasObj = CreateVisualPrimitive(PrimitiveType.Cube, "HillRightGasPedal", layer);
         gasObj.transform.SetParent(hillRootObj.transform, false);
-        Collider gc = gasObj.GetComponent<Collider>();
-        if (gc != null) Destroy(gc);
         hillGasPedalRend = gasObj.GetComponent<Renderer>();
-        if (hillGasPedalRend != null) hillGasPedalRend.sharedMaterial = CreateUnlitColorMaterial(new Color(0.25f, 0.96f, 0.48f, 0.45f), true);
+        if (hillGasPedalRend != null) hillGasPedalRend.sharedMaterial = CreateMutableUnlitColorMaterial(new Color(0.25f, 0.96f, 0.48f, 0.45f), true);
         hillGasPedalBar = gasObj.transform;
     }
 
@@ -5883,13 +6014,9 @@ public class TVMinigameController : MonoBehaviour
         for (int i = 0; i < count; i++)
         {
             float tx = startTrackX + i * 0.95f;
-            GameObject cObj = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            cObj.name = "HillMoneyCoin";
-            cObj.layer = layer;
+            GameObject cObj = CreateVisualPrimitive(PrimitiveType.Cylinder, "HillMoneyCoin", layer);
             cObj.transform.SetParent(hillRootObj.transform, false);
             cObj.transform.localScale = new Vector3(0.55f, 0.07f, 0.55f);
-            Collider col = cObj.GetComponent<Collider>();
-            if (col != null) Destroy(col);
             Renderer r = cObj.GetComponent<Renderer>();
             if (r != null) r.sharedMaterial = coinMat;
 
@@ -6031,15 +6158,11 @@ public class TVMinigameController : MonoBehaviour
         slingshotAnchorPos = new Vector2((camMinX + camMaxX) * 0.5f, camMinY + (camMaxY - camMinY) * 0.18f);
 
         // Create aim line dots
-        shooterAimDotMaterial = CreateUnlitColorMaterial(new Color(1f, 1f, 1f, 0.85f), true);
+        shooterAimDotMaterial = CreateMutableUnlitColorMaterial(new Color(1f, 1f, 1f, 0.85f), true);
         for (int i = 0; i < 14; i++)
         {
-            GameObject dot = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            dot.name = $"SlingshotAimDot_{i}";
-            dot.layer = layer;
+            GameObject dot = CreateVisualPrimitive(PrimitiveType.Sphere, $"SlingshotAimDot_{i}", layer);
             dot.transform.SetParent(colorShooterRoot.transform, false);
-            Collider col = dot.GetComponent<Collider>();
-            if (col != null) Destroy(col);
             Renderer r = dot.GetComponent<Renderer>();
             if (r != null) r.sharedMaterial = shooterAimDotMaterial;
             dot.SetActive(false);
@@ -6091,6 +6214,7 @@ public class TVMinigameController : MonoBehaviour
 
         if (shooterAimDotMaterial != null)
         {
+            ownedMutableMaterials.Remove(shooterAimDotMaterial);
             Destroy(shooterAimDotMaterial);
             shooterAimDotMaterial = null;
         }
@@ -6625,7 +6749,67 @@ public class TVMinigameController : MonoBehaviour
         camMaxY = camPos.y + camHeight - offset.y;
     }
 
+    private GameObject CreateVisualPrimitive(PrimitiveType type, string name, int layer)
+    {
+        if (!cachedPrimitiveMeshes.TryGetValue(type, out Mesh mesh) || mesh == null)
+        {
+            GameObject temp = GameObject.CreatePrimitive(type);
+            temp.SetActive(false);
+            MeshFilter mfTemp = temp.GetComponent<MeshFilter>();
+            if (mfTemp != null)
+            {
+                mesh = mfTemp.sharedMesh;
+                cachedPrimitiveMeshes[type] = mesh;
+            }
+            Collider col = temp.GetComponent<Collider>();
+            if (col != null) Destroy(col);
+            Destroy(temp);
+        }
+
+        GameObject go = new GameObject(name);
+        go.layer = layer;
+        MeshFilter mf = go.AddComponent<MeshFilter>();
+        mf.sharedMesh = mesh;
+        go.AddComponent<MeshRenderer>();
+        return go;
+    }
+
+    private Material GetSharedUnlitColorMaterial(Color c, bool transparent = false)
+    {
+        bool useTransparent = transparent || c.a < 0.99f;
+        uint r = (uint)Mathf.Clamp(Mathf.RoundToInt(Mathf.Clamp01(c.r) * 4095f), 0, 4095);
+        uint g = (uint)Mathf.Clamp(Mathf.RoundToInt(Mathf.Clamp01(c.g) * 4095f), 0, 4095);
+        uint b = (uint)Mathf.Clamp(Mathf.RoundToInt(Mathf.Clamp01(c.b) * 4095f), 0, 4095);
+        uint a = (uint)Mathf.Clamp(Mathf.RoundToInt(Mathf.Clamp01(c.a) * 4095f), 0, 4095);
+        ulong key = ((ulong)(useTransparent ? 1u : 0u) << 48)
+            | ((ulong)r << 36)
+            | ((ulong)g << 24)
+            | ((ulong)b << 12)
+            | (ulong)a;
+
+        if (sharedColorMaterialCache.TryGetValue(key, out Material cached) && cached != null)
+        {
+            return cached;
+        }
+
+        Material built = BuildUnlitColorMaterial(c, transparent);
+        sharedColorMaterialCache[key] = built;
+        return built;
+    }
+
     private Material CreateUnlitColorMaterial(Color c, bool transparent = false)
+    {
+        return GetSharedUnlitColorMaterial(c, transparent);
+    }
+
+    private Material CreateMutableUnlitColorMaterial(Color c, bool transparent = false)
+    {
+        Material m = BuildUnlitColorMaterial(c, transparent);
+        ownedMutableMaterials.Add(m);
+        return m;
+    }
+
+    private Material BuildUnlitColorMaterial(Color c, bool transparent)
     {
         if (sharedUnlitTemplate == null && mainBouncer != null)
         {
@@ -6636,16 +6820,29 @@ public class TVMinigameController : MonoBehaviour
             }
         }
 
+        if (cachedUrpUnlitShader == null) cachedUrpUnlitShader = Shader.Find("Universal Render Pipeline/Unlit");
         Shader s = null;
         if (transparent)
         {
-            s = Shader.Find("Universal Render Pipeline/Unlit");
-            if (s == null) s = Shader.Find("Sprites/Default");
+            s = cachedUrpUnlitShader;
+            if (s == null)
+            {
+                if (cachedSpritesDefaultShader == null) cachedSpritesDefaultShader = Shader.Find("Sprites/Default");
+                s = cachedSpritesDefaultShader;
+            }
         }
-        if (s == null) s = Shader.Find("Universal Render Pipeline/Unlit");
+        if (s == null) s = cachedUrpUnlitShader;
         if (s == null && sharedUnlitTemplate != null) s = sharedUnlitTemplate.shader;
-        if (s == null) s = Shader.Find("Unlit/Color");
-        if (s == null) s = Shader.Find("Standard");
+        if (s == null)
+        {
+            if (cachedUnlitColorShader == null) cachedUnlitColorShader = Shader.Find("Unlit/Color");
+            s = cachedUnlitColorShader;
+        }
+        if (s == null)
+        {
+            if (cachedStandardShader == null) cachedStandardShader = Shader.Find("Standard");
+            s = cachedStandardShader;
+        }
 
         Material m = new Material(s);
         if (transparent || c.a < 0.99f)

@@ -34,6 +34,7 @@ Shader "Hidden/OverscanCrop"
             // URP automatically pushes the screen image into _BlitTexture during Full Screen passes
             TEXTURE2D_X(_BlitTexture);
             SAMPLER(sampler_BlitTexture);
+            float4 _BlitScaleBias;
 
             // CBUFFER is required in URP for properties to show in the Inspector and work with SRP
             CBUFFER_START(UnityPerMaterial)
@@ -45,7 +46,9 @@ Shader "Hidden/OverscanCrop"
                 Varyings output;
                 // Generate a full-screen triangle mathematically (no physical mesh required)
                 output.positionCS = GetFullScreenTriangleVertexPosition(input.vertexID);
-                output.uv = GetFullScreenTriangleTexCoord(input.vertexID);
+                float2 rawUV = GetFullScreenTriangleTexCoord(input.vertexID);
+                float2 scale = (abs(_BlitScaleBias.x) + abs(_BlitScaleBias.y) > 0.0001) ? _BlitScaleBias.xy : float2(1.0, 1.0);
+                output.uv = rawUV * scale + _BlitScaleBias.zw;
                 return output;
             }
 

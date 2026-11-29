@@ -217,7 +217,17 @@ public class DVDLogoBouncer : MonoBehaviour
     private bool wasDeformingLastFrame = false;
     private bool deformableMeshInitialized = false;
 
+    private float qualityResolutionMultiplier = 1f;
     private static Texture2D cachedCircleParticleTexture;
+    private static Material cachedCircleSparkMaterial;
+    private static Shader cachedSparkShader;
+    private static AnimationCurve cachedSparkShrinkCurve;
+    private static readonly Queue<ParticleSystem> pooledSparkSystems = new Queue<ParticleSystem>();
+    private static Gradient cachedSparkGradient;
+    private static readonly GradientColorKey[] cachedSparkColorKeys = new GradientColorKey[2];
+    private static readonly GradientAlphaKey[] cachedSparkAlphaKeys = new GradientAlphaKey[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(1f, 1f) };
+    private static readonly ParticleSystem.Burst[] cachedSparkBursts = new ParticleSystem.Burst[1];
+    private static readonly WaitForSeconds sparkReturnWait = new WaitForSeconds(0.75f);
 
     void Awake()
     {
@@ -726,6 +736,12 @@ public class DVDLogoBouncer : MonoBehaviour
         }
     }
 
+    public void SetQualityResolutionMultiplier(float mult)
+    {
+        qualityResolutionMultiplier = Mathf.Clamp(mult, 0.25f, 1f);
+        SyncCameraAndTextureAspect();
+    }
+
     private void SyncCameraAndTextureAspect()
     {
         if (displayQuad == null || renderCamera == null) return;
@@ -733,7 +749,7 @@ public class DVDLogoBouncer : MonoBehaviour
         float quadAspect = displayQuad.lossyScale.x / displayQuad.lossyScale.y;
         renderCamera.aspect = quadAspect;
 
-        int targetHeight = Mathf.RoundToInt(baseVerticalResolution * resolutionScale);
+        int targetHeight = Mathf.Max(128, Mathf.RoundToInt(baseVerticalResolution * resolutionScale * qualityResolutionMultiplier));
         int targetWidth = Mathf.RoundToInt(targetHeight * quadAspect);
 
         if (tvRenderTexture != null && (tvRenderTexture.width != targetWidth || tvRenderTexture.height != targetHeight))
@@ -1569,21 +1585,94 @@ public class DVDLogoBouncer : MonoBehaviour
         return cachedCircleParticleTexture;
     }
 
+    private static Material GetOrCreateCircleSparkMaterial()
+    {
+        if (cachedCircleSparkMaterial != null) return cachedCircleSparkMaterial;
+
+        if (cachedSparkShader == null)
+        {
+            cachedSparkShader = Shader.Find("Sprites/Default");
+            if (cachedSparkShader == null) cachedSparkShader = Shader.Find("Universal Render Pipeline/Particles/Unlit");
+            if (cachedSparkShader == null) cachedSparkShader = Shader.Find("Particles/Standard Unlit");
+        }
+
+        if (cachedSparkShader == null) return null;
+
+        Texture2D circleTex = GetOrCreateCircleParticleTexture();
+        cachedCircleSparkMaterial = new Material(cachedSparkShader);
+        cachedCircleSparkMaterial.color = Color.white;
+        cachedCircleSparkMaterial.mainTexture = circleTex;
+        if (cachedCircleSparkMaterial.HasProperty("_MainTex")) cachedCircleSparkMaterial.SetTexture("_MainTex", circleTex);
+        if (cachedCircleSparkMaterial.HasProperty("_BaseMap")) cachedCircleSparkMaterial.SetTexture("_BaseMap", circleTex);
+        if (cachedCircleSparkMaterial.HasProperty("_BaseColor")) cachedCircleSparkMaterial.SetColor("_BaseColor", Color.white);
+        return cachedCircleSparkMaterial;
+    }
+
     private void SpawnProceduralHitSparksInScreen(Vector3 inScreenWorldPos, Transform camParent, DVDLogoBouncer settingsSource, Color colorA, Color colorB)
     {
-        GameObject burstObj = new GameObject("DVDHitSparks_InScreen");
-        if (camParent != null)
+        ParticleSystem ps = null;
+        while (pooledSparkSystems.Count > 0)
+        {
+            ParticleSystem candidate = pooledSparkSystems.Dequeue();
+            if (candidate != null && candidate.gameObject != null)
+            {
+                ps = candidate;
+                break;
+            }
+        }
+
+        GameObject burstObj;
+        if (ps == null)
+        {
+            burstObj = new GameObject("DVDHitSparks_InScreen");
+            ps = burstObj.AddComponent<ParticleSystem>();
+
+            var initMain = ps.main;
+            initMain.loop = false;
+            initMain.playOnAwake = false;
+            initMain.startLifetime = new ParticleSystem.MinMaxCurve(0.22f, 0.42f);
+            initMain.gravityModifier = 0.6f;
+            initMain.simulationSpace = ParticleSystemSimulationSpace.World;
+
+            var initEmission = ps.emission;
+            initEmission.rateOverTime = 0f;
+
+            var initShape = ps.shape;
+            initShape.shapeType = ParticleSystemShapeType.Circle;
+            initShape.radius = 0.12f;
+
+            if (cachedSparkShrinkCurve == null)
+            {
+                cachedSparkShrinkCurve = new AnimationCurve(new Keyframe(0f, 1f), new Keyframe(1f, 0f));
+            }
+            var sizeOverLifetime = ps.sizeOverLifetime;
+            sizeOverLifetime.enabled = true;
+            sizeOverLifetime.size = new ParticleSystem.MinMaxCurve(1f, cachedSparkShrinkCurve);
+
+            var psRenderer = burstObj.GetComponent<ParticleSystemRenderer>();
+            if (psRenderer != null)
+            {
+                Material sparkMat = GetOrCreateCircleSparkMaterial();
+                if (sparkMat != null)
+                {
+                    psRenderer.sharedMaterial = sparkMat;
+                }
+            }
+        }
+        else
+        {
+            burstObj = ps.gameObject;
+        }
+
+        if (burstObj.transform.parent != camParent)
         {
             burstObj.transform.SetParent(camParent, true);
         }
         burstObj.transform.position = inScreenWorldPos;
         burstObj.layer = gameObject.layer;
+        burstObj.SetActive(true);
 
-        ParticleSystem ps = burstObj.AddComponent<ParticleSystem>();
         var main = ps.main;
-        main.loop = false;
-        main.playOnAwake = false;
-        main.startLifetime = new ParticleSystem.MinMaxCurve(0.22f, 0.42f);
         float baseSpd = Mathf.Max(0.5f, settingsSource.proceduralSparkSpeed);
         main.startSpeed = new ParticleSystem.MinMaxCurve(baseSpd * 0.55f, baseSpd * 1.35f);
         float baseSz = Mathf.Max(0.02f, settingsSource.proceduralSparkSize);
@@ -1592,54 +1681,55 @@ public class DVDLogoBouncer : MonoBehaviour
         // Use a Fixed 2-key gradient so each circular particle is distinctly either Color A (letters) or Color B (ring)
         Color cA = colorA; cA.a = 1f;
         Color cB = colorB; cB.a = 1f;
-        Gradient twoColorGrad = new Gradient();
-        twoColorGrad.mode = GradientMode.Fixed;
-        twoColorGrad.SetKeys(
-            new GradientColorKey[] { new GradientColorKey(cA, 0.49f), new GradientColorKey(cB, 1.0f) },
-            new GradientAlphaKey[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(1f, 1f) });
-        var minMaxGrad = new ParticleSystem.MinMaxGradient(twoColorGrad);
+        if (cachedSparkGradient == null)
+        {
+            cachedSparkGradient = new Gradient();
+            cachedSparkGradient.mode = GradientMode.Fixed;
+        }
+        cachedSparkColorKeys[0] = new GradientColorKey(cA, 0.49f);
+        cachedSparkColorKeys[1] = new GradientColorKey(cB, 1.0f);
+        cachedSparkGradient.SetKeys(cachedSparkColorKeys, cachedSparkAlphaKeys);
+        var minMaxGrad = new ParticleSystem.MinMaxGradient(cachedSparkGradient);
         minMaxGrad.mode = ParticleSystemGradientMode.RandomColor;
         main.startColor = minMaxGrad;
 
-        main.gravityModifier = 0.6f;
-        main.simulationSpace = ParticleSystemSimulationSpace.World;
-
         var emission = ps.emission;
-        emission.rateOverTime = 0f;
         short count = (short)Mathf.Clamp(settingsSource.proceduralSparkCount, 4, 60);
-        emission.SetBursts(new ParticleSystem.Burst[] { new ParticleSystem.Burst(0f, count) });
+        cachedSparkBursts[0] = new ParticleSystem.Burst(0f, count);
+        emission.SetBursts(cachedSparkBursts);
 
-        var shape = ps.shape;
-        shape.shapeType = ParticleSystemShapeType.Circle;
-        shape.radius = 0.12f;
-
-        var sizeOverLifetime = ps.sizeOverLifetime;
-        sizeOverLifetime.enabled = true;
-        AnimationCurve shrinkCurve = new AnimationCurve(new Keyframe(0f, 1f), new Keyframe(1f, 0f));
-        sizeOverLifetime.size = new ParticleSystem.MinMaxCurve(1f, shrinkCurve);
-
-        var psRenderer = burstObj.GetComponent<ParticleSystemRenderer>();
-        if (psRenderer != null)
-        {
-            Texture2D circleTex = GetOrCreateCircleParticleTexture();
-            // Sprites/Default natively multiplies ParticleSystem vertex colors (Color A / Color B) with our anti-aliased circle texture
-            Shader circleShader = Shader.Find("Sprites/Default");
-            if (circleShader == null) circleShader = Shader.Find("Universal Render Pipeline/Particles/Unlit");
-            if (circleShader == null) circleShader = Shader.Find("Particles/Standard Unlit");
-            if (circleShader != null)
-            {
-                Material sparkMat = new Material(circleShader);
-                sparkMat.color = Color.white;
-                sparkMat.mainTexture = circleTex;
-                if (sparkMat.HasProperty("_MainTex")) sparkMat.SetTexture("_MainTex", circleTex);
-                if (sparkMat.HasProperty("_BaseMap")) sparkMat.SetTexture("_BaseMap", circleTex);
-                if (sparkMat.HasProperty("_BaseColor")) sparkMat.SetColor("_BaseColor", Color.white);
-                psRenderer.material = sparkMat;
-            }
-        }
-
+        ps.Clear();
         ps.Play();
-        Destroy(burstObj, 0.75f);
+
+        DVDLogoBouncer host = settingsSource != null && settingsSource.gameObject.activeInHierarchy
+            ? settingsSource
+            : (Instance != null && Instance.gameObject.activeInHierarchy ? Instance : null);
+
+        if (host != null)
+        {
+            host.StartCoroutine(ReturnSparkSystemAfterDelay(ps));
+        }
+        else
+        {
+            Destroy(burstObj, 0.75f);
+        }
+    }
+
+    private static IEnumerator ReturnSparkSystemAfterDelay(ParticleSystem ps)
+    {
+        yield return sparkReturnWait;
+        if (ps == null || ps.gameObject == null) yield break;
+
+        ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+        if (pooledSparkSystems.Count < 24)
+        {
+            ps.gameObject.SetActive(false);
+            pooledSparkSystems.Enqueue(ps);
+        }
+        else
+        {
+            Destroy(ps.gameObject);
+        }
     }
 
     private static void SetLayerRecursively(GameObject obj, int layer)
