@@ -3099,6 +3099,15 @@
             "timestamp": "2026-11-29 16:06:13"
         },
         {
+            "key": "Assets/Scenes/01Day.unity::walls[1]/Cube[0]::MeshRenderer",
+            "globalObjectId": "",
+            "scenePath": "Assets/Scenes/01Day.unity",
+            "hierarchyPath": "walls[1]/Cube[0]",
+            "objectName": "Cube",
+            "originalMaterialCount": 1,
+            "timestamp": "2026-11-29 16:27:40"
+        },
+        {
             "key": "Assets/Scenes/01Day.unity::dvdPlayersandsuch[30]/playerbasic 2[2]/Object.006[5]::MeshRenderer",
             "globalObjectId": "",
             "scenePath": "Assets/Scenes/01Day.unity",
@@ -47368,15 +47377,6 @@
             "scenePath": "Assets/Scenes/01Day.unity",
             "hierarchyPath": "Props[0]/SM_Book_05 (1)[216]/SM_Book_05_LOD3[3]",
             "objectName": "SM_Book_05_LOD3",
-            "originalMaterialCount": 1,
-            "timestamp": "2026-11-29 16:06:13"
-        },
-        {
-            "key": "Assets/Scenes/01Day.unity::walls[1]/Cube[0]::MeshRenderer",
-            "globalObjectId": "",
-            "scenePath": "Assets/Scenes/01Day.unity",
-            "hierarchyPath": "walls[1]/Cube[0]",
-            "objectName": "Cube",
             "originalMaterialCount": 1,
             "timestamp": "2026-11-29 16:06:13"
         },
