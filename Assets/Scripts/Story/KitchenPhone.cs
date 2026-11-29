@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
@@ -69,6 +70,19 @@ namespace Story
         private StoryCardData activeTutorialCard = null;
         private Action activeTutorialCallback = null;
 
+        // Shady Unknown Number gradual upgrade-unlock call state
+        private float elapsedSinceLastUnlockWave = 0f;
+        private bool isCurrentRingUnknownUnlock = false;
+        private static int unlockWaveMessageIndex = 0;
+
+        private static readonly string[] UnlockCallOpeners = new string[]
+        {
+            "Got a fresh piece of gear off the back of a truck. Check your room:\n",
+            "Encrypted drop just cleared. Unlocked something new for you:\n",
+            "Saw that CRT humming. Opened up a new upgrade for you:\n",
+            "Don't ask where I got this. A new upgrade just went live:\n"
+        };
+
         public void StartTutorialCall(StoryCardData tutorialCard, Action onCallCompleted)
         {
             activeTutorialCard = tutorialCard;
@@ -108,14 +122,26 @@ namespace Story
             return new Bounds(transform.position, new Vector3(0.8f, 1.0f, 0.8f));
         }
 
-        // Auto-bootstrap in 01Day scene
+        private static bool IsArcadeSceneName(string sceneName)
+        {
+            return !string.IsNullOrEmpty(sceneName) && sceneName.IndexOf("Arcade", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        private static bool IsSupportedPhoneScene(string sceneName)
+        {
+            return sceneName == "01Day" || IsArcadeSceneName(sceneName);
+        }
+
+        public bool IsArcadeUnlockOnlyMode => IsArcadeSceneName(SceneManager.GetActiveScene().name);
+
+        // Auto-bootstrap in 01Day and 07Arcade scenes
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void InitSceneLoadedListener()
         {
             SceneManager.sceneLoaded -= OnAnySceneLoaded;
             SceneManager.sceneLoaded += OnAnySceneLoaded;
 
-            if (SceneManager.GetActiveScene().name == "01Day")
+            if (IsSupportedPhoneScene(SceneManager.GetActiveScene().name))
             {
                 EnsureInstanceInScene();
             }
@@ -123,7 +149,7 @@ namespace Story
 
         private static void OnAnySceneLoaded(Scene scene, LoadSceneMode mode)
         {
-            if (scene.name == "01Day")
+            if (IsSupportedPhoneScene(scene.name))
             {
                 EnsureInstanceInScene();
             }
@@ -166,7 +192,7 @@ namespace Story
                 return existing;
             }
 
-            // Fallback: spawn KitchenPhoneAnchor at known kitchen wall coordinates
+            // Fallback only if a scene has no KitchenPhone baked into the hierarchy
             GameObject anchor = new GameObject("KitchenPhoneAnchor");
             anchor.transform.position = new Vector3(-5.298f, 2.277f, -1.953f);
             existing = anchor.AddComponent<KitchenPhone>();
@@ -200,6 +226,13 @@ namespace Story
                 return;
             }
 
+            if (IsArcadeUnlockOnlyMode)
+            {
+                // Arcade mode only uses Phone calls for Unknown Number upgrade unlock waves.
+                nextRingCountdown = -1f;
+                return;
+            }
+
             if (pendingForceFinaleCall)
             {
                 ForceDay3FinaleForTesting = true;
@@ -230,7 +263,7 @@ namespace Story
 
 #if UNITY_EDITOR
             // In-Editor testing: Press 'P' or 'E' while ringing to answer; press 'P' while idle to ring
-            if (isRinging && (WasEditorPKeyPressed() || (Keyboard.current != null && Keyboard.current.eKey.wasPressedThisFrame) || Input.GetKeyDown(KeyCode.E)))
+            if (isRinging && (WasEditorPKeyPressed() || (Keyboard.current != null && Keyboard.current.eKey.wasPressedThisFrame)))
             {
                 Debug.Log("[KitchenPhone] Editor debug: Phone answered via shortcut key (P/E).");
                 OnPhoneInteracted();
@@ -238,7 +271,7 @@ namespace Story
             }
             if (!isRinging && WasEditorPKeyPressed())
             {
-                Debug.Log("[KitchenPhone] Editor debug: Telephone started ringing (P pressed). Walk up to the phone in the kitchen or press P/E again to answer.");
+                Debug.Log("[KitchenPhone] Editor debug: Telephone started ringing (P pressed). Walk up to the phone on the desk or press P/E again to answer.");
                 ForceRingPhoneInEditor();
                 return;
             }
@@ -252,8 +285,8 @@ namespace Story
                     interactable.hoverText = "Answer Phone";
                 }
 
-                bool isFinaleRing = ForceDay3FinaleForTesting || pendingForceFinaleCall || StoryCardController.ForceDay3FinaleForTesting ||
-                    (RunSaveManager.HasInstance && RunSaveManager.Instance.postMaxDaysSurvived >= 3 && !RunSaveManager.Instance.finalPhoneEncounterDone);
+                bool isFinaleRing = !IsArcadeUnlockOnlyMode && (ForceDay3FinaleForTesting || pendingForceFinaleCall || StoryCardController.ForceDay3FinaleForTesting ||
+                    (RunSaveManager.HasInstance && RunSaveManager.Instance.postMaxDaysSurvived >= 3 && !RunSaveManager.Instance.finalPhoneEncounterDone));
                 bool isTutorialRing = activeTutorialCard != null || TutorialManager.IsTutorialActive;
 
                 if (!isFinaleRing && !isTutorialRing)
@@ -274,14 +307,31 @@ namespace Story
             }
             else
             {
-                // Do not auto-ring random calls while the tutorial sequence is active
+                // Do not auto-ring random or unlock calls while the tutorial sequence is active
                 if (TutorialManager.IsTutorialActive) return;
+
+                elapsedSinceLastUnlockWave += Time.deltaTime;
+
+                if (UpgradeManager.Instance != null)
+                {
+                    decimal wallet = UpgradeManager.Instance.bouncer != null ? UpgradeManager.Instance.bouncer.currentMoney : 0m;
+                    if (UpgradeManager.Instance.ShouldTriggerNextUnknownUnlockCall(wallet, elapsedSinceLastUnlockWave))
+                    {
+                        isCurrentRingUnknownUnlock = true;
+                        StartRinging();
+                        return;
+                    }
+                }
+
+                // Arcade mode only rings for upgrade unlock waves (no story/choice calls)
+                if (IsArcadeUnlockOnlyMode) return;
 
                 if (nextRingCountdown > 0f)
                 {
                     nextRingCountdown -= Time.deltaTime;
                     if (nextRingCountdown <= 0f)
                     {
+                        isCurrentRingUnknownUnlock = false;
                         StartRinging();
                     }
                 }
@@ -304,19 +354,14 @@ namespace Story
                 visualizer.ResetGlow(keepPeriodicGlow: false);
             }
 
-            // Ensure generous root BoxCollider enclosing phone and receiver
+            // Respect an already-baked Collider so hitbox size/center stays aligned to the scene Inspector
             phoneCollider = GetComponent<Collider>();
             if (phoneCollider == null)
             {
                 BoxCollider box = gameObject.AddComponent<BoxCollider>();
-                box.size = new Vector3(1.1f, 1.3f, 0.9f);
-                box.center = new Vector3(0f, -0.22f, 0f);
+                box.size = new Vector3(0.36f, 0.76f, 0.56f);
+                box.center = new Vector3(0f, -0.225f, 0f);
                 phoneCollider = box;
-            }
-            else if (phoneCollider is BoxCollider existingBox)
-            {
-                existingBox.size = new Vector3(1.1f, 1.3f, 0.9f);
-                existingBox.center = new Vector3(0f, -0.22f, 0f);
             }
 
             // Root InteractableObject
@@ -367,8 +412,15 @@ namespace Story
 
         private void EnsureStoryCardCanvas()
         {
-            StoryCardController.EnsureInstance();
-            StoryManager.EnsureInstanceInScene();
+            StoryCardController sc = StoryCardController.EnsureInstance();
+            if (sc != null && !isInCall && sc.gameObject.activeSelf)
+            {
+                sc.gameObject.SetActive(false);
+            }
+            if (!IsArcadeUnlockOnlyMode)
+            {
+                StoryManager.EnsureInstanceInScene();
+            }
         }
 
         private void ScheduleNextRing(bool isInitialDelay = false)
@@ -455,11 +507,20 @@ namespace Story
 
         private void OnCallMissed()
         {
+            bool wasUnlockRing = isCurrentRingUnknownUnlock;
+            isCurrentRingUnknownUnlock = false;
             StopRinging();
 
             if (phoneAudio != null && hangupClip != null)
             {
                 phoneAudio.PlayOneShot(hangupClip, 0.6f);
+            }
+
+            if (wasUnlockRing || IsArcadeUnlockOnlyMode)
+            {
+                // Anti-softlock: retry Unknown Number unlock call shortly without penalizing missedStoryCounter
+                elapsedSinceLastUnlockWave = Mathf.Max(0f, elapsedSinceLastUnlockWave - 14f);
+                return;
             }
 
             if (RunSaveManager.HasInstance)
@@ -481,8 +542,8 @@ namespace Story
                 phoneAudio.PlayOneShot(pickupClip, 0.8f);
             }
 
-            // Forward editor debug Day 3 test flag
-            if (ForceDay3FinaleForTesting || pendingForceFinaleCall)
+            // Forward editor debug Day 3 test flag (not used in Arcade unlock-only mode)
+            if (!IsArcadeUnlockOnlyMode && (ForceDay3FinaleForTesting || pendingForceFinaleCall))
             {
                 StoryCardController.ForceDay3FinaleForTesting = true;
                 ForceDay3FinaleForTesting = false;
@@ -524,7 +585,7 @@ namespace Story
             GridCrawlerController crawler = FindObjectOfType<GridCrawlerController>();
             if (crawler != null) crawler.SetFocusCursorVisuals(false, false, "");
 
-            if (ForceDay3FinaleForTesting)
+            if (!IsArcadeUnlockOnlyMode && ForceDay3FinaleForTesting)
             {
                 StoryCardController.ForceDay3FinaleForTesting = true;
                 ForceDay3FinaleForTesting = false;
@@ -535,9 +596,16 @@ namespace Story
             {
                 if (activeTutorialCard != null)
                 {
+                    isCurrentRingUnknownUnlock = false;
                     StoryCardData tutCard = activeTutorialCard;
                     activeTutorialCard = null;
                     cardController.ShowCard(tutCard, OnEncounterFinished);
+                }
+                else if (isCurrentRingUnknownUnlock || IsArcadeUnlockOnlyMode)
+                {
+                    isCurrentRingUnknownUnlock = false;
+                    elapsedSinceLastUnlockWave = 0f;
+                    ShowUnknownUnlockCallCard(cardController);
                 }
                 else
                 {
@@ -546,9 +614,55 @@ namespace Story
             }
         }
 
+        private void ShowUnknownUnlockCallCard(StoryCardController cardController)
+        {
+            List<string> unlockedLines = UpgradeManager.Instance != null
+                ? UpgradeManager.Instance.UnlockNextUpgradeWave()
+                : new System.Collections.Generic.List<string>();
+
+            if (unlockedLines == null || unlockedLines.Count == 0)
+            {
+                if (IsArcadeUnlockOnlyMode)
+                {
+                    StoryCardData noDropCard = new StoryCardData
+                    {
+                        id = "arcade_unlock_idle_" + (++unlockWaveMessageIndex),
+                        contactName = "UNKNOWN NUMBER",
+                        contactRole = "ENCRYPTED LINE — HARDWARE DROP",
+                        narrativeText = "No new shipments cleared yet. Keep bouncing and stack up some cash — I'll ping you when the next crate drops.",
+                        isMessageOnly = true,
+                        messageDismissLabel = "HANG UP",
+                        messageDismissPrompt = "Click to end call"
+                    };
+                    cardController.ShowCard(noDropCard, OnEncounterFinished);
+                    return;
+                }
+
+                cardController.ShowNextEncounter(OnEncounterFinished);
+                return;
+            }
+
+            string opener = UnlockCallOpeners[unlockWaveMessageIndex % UnlockCallOpeners.Length];
+            unlockWaveMessageIndex++;
+
+            StoryCardData unlockCard = new StoryCardData
+            {
+                id = "unlock_wave_" + unlockWaveMessageIndex,
+                contactName = "UNKNOWN NUMBER",
+                contactRole = "ENCRYPTED LINE — NEW HARDWARE",
+                narrativeText = opener + string.Join("\n", unlockedLines),
+                isMessageOnly = true,
+                messageDismissLabel = "HANG UP",
+                messageDismissPrompt = "Click to end call"
+            };
+
+            cardController.ShowCard(unlockCard, OnEncounterFinished);
+        }
+
         private void OnEncounterFinished()
         {
             isInCall = false;
+            elapsedSinceLastUnlockWave = 0f;
 
             if (phoneAudio != null && hangupClip != null)
             {
@@ -574,6 +688,8 @@ namespace Story
                 cb.Invoke();
                 return;
             }
+
+            if (IsArcadeUnlockOnlyMode) return;
 
             // Schedule the next encounter call
             ScheduleNextRing();
@@ -712,6 +828,10 @@ namespace Story
         public void ForceRingPhoneInEditor()
         {
             if (isInCall) return;
+            if (IsArcadeUnlockOnlyMode)
+            {
+                isCurrentRingUnknownUnlock = true;
+            }
             if (isRinging)
             {
                 ringTimer = ringTimeoutSeconds;

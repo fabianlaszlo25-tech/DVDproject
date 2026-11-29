@@ -566,7 +566,7 @@ public class BarManager : MonoBehaviour
         morningNoticeRect.anchorMax = new Vector2(0.5f, 1f);
         morningNoticeRect.pivot = new Vector2(0.5f, 1f);
         morningNoticeRect.sizeDelta = new Vector2(960f, 92f);
-        morningNoticeRect.anchoredPosition = new Vector2(0f, -74f);
+        morningNoticeRect.anchoredPosition = new Vector2(0f, -172f);
 
         morningNoticeGroup = shadowObj.AddComponent<CanvasGroup>();
         morningNoticeGroup.blocksRaycasts = false;

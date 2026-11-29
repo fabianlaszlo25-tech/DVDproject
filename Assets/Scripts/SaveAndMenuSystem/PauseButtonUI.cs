@@ -40,6 +40,8 @@ public class PauseButtonUI : MonoBehaviour
     private float targetAlpha;
     private bool isCurrentlyHovered = false;
 
+    private bool hasAppliedTopRightHudPlacement = false;
+
     private void Awake()
     {
         _rect = GetComponent<RectTransform>();
@@ -51,8 +53,30 @@ public class PauseButtonUI : MonoBehaviour
         if (controller == null) controller = FindObjectOfType<GridCrawlerController>(true);
         if (pauseManager == null) pauseManager = FindObjectOfType<PauseManager>(true);
 
+        ApplyTopRightHudPlacement();
+
         targetAlpha = defaultAlpha;
         SetAlpha(targetAlpha);
+    }
+
+    private void Start()
+    {
+        ApplyTopRightHudPlacement();
+    }
+
+    private void ApplyTopRightHudPlacement()
+    {
+        if (hasAppliedTopRightHudPlacement || Rect == null) return;
+        bool isTopHudElement = Rect.anchorMin.y > 0.8f ||
+            (transform.parent != null && transform.parent.name.IndexOf("croper", System.StringComparison.OrdinalIgnoreCase) >= 0);
+        if (!isTopHudElement) return;
+
+        hasAppliedTopRightHudPlacement = true;
+
+        Rect.anchorMin = new Vector2(1f, 1f);
+        Rect.anchorMax = new Vector2(1f, 1f);
+        Rect.pivot = new Vector2(0.5f, 0.5f);
+        Rect.anchoredPosition = new Vector2(-28f, -28f);
     }
 
     private void Update()

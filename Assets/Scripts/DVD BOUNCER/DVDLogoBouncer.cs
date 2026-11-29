@@ -67,6 +67,8 @@ public class DVDLogoBouncer : MonoBehaviour
     public decimal allTimeMoneyEarned = 0m;
     public float moneyMultiplier = 1f;
     [HideInInspector] public float billSpeedMultiplier = 1f;
+    [Tooltip("Additive bonus that widens corner-snap margin (e.g. 1.0 = +100% corner hit chance, 2.0 = +200%).")]
+    public float cornerHitChanceBonus = 0f;
 
     public decimal AllTimeMoneyEarned => RunSaveManager.HasInstance ? RunSaveManager.Instance.TotalMoneyEarned : allTimeMoneyEarned;
 
@@ -860,6 +862,46 @@ public class DVDLogoBouncer : MonoBehaviour
             }
 
             hitY = true;
+        }
+
+        // Apply Corner Hit Chance bonus: widen corner-snap tolerance when hitting one wall near an adjacent perpendicular wall
+        float effectiveCornerBonus = (MainBouncer != null) ? MainBouncer.cornerHitChanceBonus : cornerHitChanceBonus;
+        if (effectiveCornerBonus > 0f && (hitX ^ hitY))
+        {
+            float spanMin = Mathf.Min(camMaxX - camMinX, camMaxY - camMinY);
+            float cornerMargin = spanMin * 0.045f * Mathf.Clamp(effectiveCornerBonus, 0f, 5f);
+            bool isPongMode = TVMinigameController.Instance != null && TVMinigameController.Instance.IsPongActive;
+
+            if (hitX && !hitY)
+            {
+                if (maxY >= camMaxY - cornerMargin && direction.y > 0f)
+                {
+                    correction.y = camMaxY - maxY;
+                    direction.y = -Mathf.Abs(direction.y);
+                    hitY = true;
+                }
+                else if (!isPongMode && minY <= camMinY + cornerMargin && direction.y < 0f)
+                {
+                    correction.y = camMinY - minY;
+                    direction.y = Mathf.Abs(direction.y);
+                    hitY = true;
+                }
+            }
+            else if (hitY && !hitX)
+            {
+                if (maxX >= camMaxX - cornerMargin && direction.x > 0f)
+                {
+                    correction.x = camMaxX - maxX;
+                    direction.x = -Mathf.Abs(direction.x);
+                    hitX = true;
+                }
+                else if (minX <= camMinX + cornerMargin && direction.x < 0f)
+                {
+                    correction.x = camMinX - minX;
+                    direction.x = Mathf.Abs(direction.x);
+                    hitX = true;
+                }
+            }
         }
 
         transform.position += correction;
@@ -1965,7 +2007,7 @@ public class DVDLogoBouncer : MonoBehaviour
     public void SpawnPopup(decimal amount, bool isNegative)
     {
         GameObject prefabToUse = isNegative ? negativeMoneyPopupPrefab : moneyPopupPrefab;
-        if (prefabToUse == null || popupCanvasParent == null) return;
+        if (prefabToUse == null || popupCanvasParent == null || !popupCanvasParent.gameObject.activeInHierarchy) return;
 
         GameObject popup = Instantiate(prefabToUse, popupCanvasParent);
         MoneyPopup popupScript = popup.GetComponent<MoneyPopup>();

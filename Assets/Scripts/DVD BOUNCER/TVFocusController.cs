@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
@@ -19,7 +20,8 @@ public class TVFocusController : MonoBehaviour
     {
         None = 0,
         Remote = 1,
-        Towel = 2
+        Towel = 2,
+        Hammer = 3
     }
 
     [Header("Core References")]
@@ -34,6 +36,7 @@ public class TVFocusController : MonoBehaviour
     [Header("Desk & Room Tool Interactables")]
     public InteractableObject remoteInteractable;
     public InteractableObject towelInteractable;
+    public InteractableObject hammerInteractable;
 
     [Header("Camera Focus Framing (~85-90% Viewport Fill)")]
     [Tooltip("When true, picking up/putting down the Remote or Towel never moves, rotates, or zooms the camera (used in 07Arcade).")]
@@ -82,11 +85,27 @@ public class TVFocusController : MonoBehaviour
     [Tooltip("By default false (Ultimate Remote combines Base + Mitosis + Bumpers). Enable if you also want Ultimate Remote to grab & shake on hold.")]
     public bool ultimateIncludesGrabShake = false;
 
+    [Header("3D Hovering Hammer Settings (Top of TV Strike)")]
+    [Tooltip("Optional custom 3D hammer model/prefab. If empty, clones the desk hammer model automatically.")]
+    public GameObject hammerHoverModelOverride;
+    [Tooltip("Height (in meters) above the top of the TV casing where the hammer hovers ready to strike.")]
+    public float hammerHoverHeightAboveTV = 0.28f;
+    [Tooltip("Scale of the hovering 3D hammer model while hitting the TV.")]
+    public Vector3 hammerHoverScale = new Vector3(1.0f, 1.0f, 1.0f);
+    [Tooltip("Additional Euler rotation offset for fine-tuning the hovering hammer pose.")]
+    public Vector3 hammerHoverRotationOffset = Vector3.zero;
+    [Tooltip("Speed at which the hovering 3D hammer tracks horizontally across the top of the TV.")]
+    public float hammerHoverFollowSpeed = 24f;
+
     [Header("UI Hover Prompts")]
-    public string pickUpRemoteText = "Pick Up Remote";
-    public string putDownRemoteText = "[Click] Put Down Remote";
+    public string useTvText = "Use TV";
+    public string pickUpRemoteText = "Remote Upgrades";
+    public string putDownRemoteText = "[Click] Step Back from TV";
     public string pickUpTowelText = "Pick Up Towel";
     public string putDownTowelText = "[Click] Put Down Towel";
+    public string pickUpHammerText = "Pick Up Hammer";
+    public string putDownHammerText = "[Click] Put Down Hammer";
+    public string hitTvWithHammerText = "[Click] Hit Top of TV";
 
     [Header("Audio")]
     public AudioSource focusAudioSource;
@@ -106,6 +125,12 @@ public class TVFocusController : MonoBehaviour
     private Transform towelHoverTransform;
     private Vector3 lastTowelWorldPos;
     private Vector2 smoothedTowelScrubVel;
+    private Transform hammerHoverTransform;
+    private Transform hammerSwingPivot;
+    private Coroutine hammerSwingCoroutine;
+    private bool isHammerSwinging = false;
+    private float hammerSwingPitchAdd = 0f;
+    private Vector3 hammerSwingOffsetAdd = Vector3.zero;
     private bool isCursorOnScreen = false;
     private Vector2 prevWipeUV = new Vector2(-1f, -1f);
     private DVDLogoBouncer grabbedLogo = null;
@@ -135,9 +160,11 @@ public class TVFocusController : MonoBehaviour
 
         EnsureScreenReticle();
         EnsureHoverTowelModel();
+        EnsureHoverHammerModel();
         EnsureMinigameController();
         SetScreenReticleVisible(false);
         SetHoverTowelVisible(false);
+        SetHoverHammerVisible(false);
 
         if (tvScreenCollider != null)
         {
@@ -183,6 +210,133 @@ public class TVFocusController : MonoBehaviour
                 tvScreenCollider = mc;
             }
         }
+
+        ResolveAndWireDeskHammer();
+        EnsureTVCasingFocusTrigger();
+    }
+
+    private void ResolveAndWireDeskHammer()
+    {
+        GameObject hammerObj = hammerInteractable != null ? hammerInteractable.gameObject : null;
+        if (hammerObj == null)
+        {
+            string activeScene = gameObject.scene.name;
+            Transform[] allTransforms = GameObject.FindObjectsByType<Transform>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            for (int i = 0; i < allTransforms.Length; i++)
+            {
+                Transform t = allTransforms[i];
+                if (t == null || (!string.IsNullOrEmpty(activeScene) && t.gameObject.scene.name != activeScene)) continue;
+                if (string.Equals(t.name, "hammer", System.StringComparison.OrdinalIgnoreCase))
+                {
+                    hammerObj = t.gameObject;
+                    break;
+                }
+            }
+        }
+
+        if (hammerObj == null) return;
+
+        // Respect already-baked colliders in the scene; only add a fallback BoxCollider if missing.
+        if (hammerObj.GetComponent<Collider>() == null)
+        {
+            BoxCollider box = hammerObj.AddComponent<BoxCollider>();
+            MeshFilter mf = hammerObj.GetComponentInChildren<MeshFilter>(true);
+            if (mf != null && mf.sharedMesh != null)
+            {
+                Bounds mb = mf.sharedMesh.bounds;
+                box.center = mb.center;
+                box.size = mb.size * 1.05f;
+            }
+            else
+            {
+                box.size = new Vector3(0.3616f, 0.0364f, 0.1631f);
+            }
+        }
+
+        if (hammerInteractable == null)
+        {
+            hammerInteractable = hammerObj.GetComponent<InteractableObject>();
+            if (hammerInteractable == null)
+            {
+                hammerInteractable = hammerObj.AddComponent<InteractableObject>();
+            }
+        }
+
+        hammerInteractable.hoverText = string.IsNullOrEmpty(pickUpHammerText) ? "Pick Up Hammer" : pickUpHammerText;
+        hammerInteractable.onClick = new UnityEngine.Events.UnityEvent();
+        hammerInteractable.onClick.AddListener(PickUpHammer);
+
+        bool allowHammer = !(TutorialManager.IsTutorialActive && TutorialManager.Instance != null &&
+                             !TutorialManager.Instance.CanUseToolInTutorial(HeldTool.Hammer));
+        hammerInteractable.enabled = allowHammer;
+        Collider hammerCol = hammerInteractable.GetComponent<Collider>();
+        if (hammerCol != null) hammerCol.enabled = allowHammer;
+    }
+
+    private void EnsureTVCasingFocusTrigger()
+    {
+        Transform casing = GetTVCasingTransform();
+        if (casing == null) return;
+
+        InteractableObject io = casing.GetComponent<InteractableObject>();
+        if (io == null) io = casing.gameObject.AddComponent<InteractableObject>();
+
+        bool isDespairVerdict = RunSaveManager.HasInstance &&
+            RunSaveManager.Instance.finalPhoneEncounterDone &&
+            !RunSaveManager.Instance.isFinalVerdictHopeful;
+
+        if (!isDespairVerdict)
+        {
+            io.hoverText = string.IsNullOrEmpty(useTvText) ? "Use TV" : useTvText;
+        }
+        io.onClick = new UnityEngine.Events.UnityEvent();
+        io.onClick.AddListener(FocusOnTV);
+
+        if (TutorialManager.IsTutorialActive && TutorialManager.Instance != null &&
+            !TutorialManager.Instance.CanUseToolInTutorial(HeldTool.Remote))
+        {
+            io.enabled = false;
+        }
+    }
+
+    public Transform GetTVCasingTransform()
+    {
+        if (TVScreenHazard.Instance != null && TVScreenHazard.Instance.tvCasingTransform != null)
+            return TVScreenHazard.Instance.tvCasingTransform;
+        if (tvScreenRenderer != null && tvScreenRenderer.transform.parent != null)
+            return tvScreenRenderer.transform.parent;
+        GameObject tvObj = GameObject.Find("DVDSetup/Televisor_80");
+        return tvObj != null ? tvObj.transform : null;
+    }
+
+    public Bounds GetTVBodyBounds()
+    {
+        Bounds b = default;
+        bool hasAny = false;
+
+        Transform casing = GetTVCasingTransform();
+        if (casing != null)
+        {
+            Renderer[] rends = casing.GetComponentsInChildren<Renderer>(true);
+            for (int i = 0; i < rends.Length; i++)
+            {
+                if (rends[i] == null || !rends[i].enabled) continue;
+                if (!hasAny) { b = rends[i].bounds; hasAny = true; }
+                else b.Encapsulate(rends[i].bounds);
+            }
+        }
+
+        if (tvScreenRenderer != null)
+        {
+            if (!hasAny) { b = tvScreenRenderer.bounds; hasAny = true; }
+            else b.Encapsulate(tvScreenRenderer.bounds);
+        }
+
+        if (!hasAny)
+        {
+            b = new Bounds(transform.position, new Vector3(0.9f, 0.7f, 0.6f));
+        }
+        return b;
     }
 
     /// <summary>
@@ -410,12 +564,263 @@ public class TVFocusController : MonoBehaviour
         towelHoverTransform.gameObject.SetActive(false);
     }
 
+    private void EnsureHoverHammerModel()
+    {
+        if (hammerHoverTransform != null) return;
+
+        Transform existing = transform.Find("HoveringHammerCursor_3D");
+        if (existing != null)
+        {
+            hammerHoverTransform = existing;
+            hammerSwingPivot = existing.Find("HammerSwingPivot");
+            if (hammerSwingPivot == null) hammerSwingPivot = existing;
+            return;
+        }
+
+        ResolveAndWireDeskHammer();
+
+        GameObject rootHolder = new GameObject("HoveringHammerCursor_3D");
+        rootHolder.transform.SetParent(transform, false);
+        rootHolder.transform.localScale = hammerHoverScale;
+
+        GameObject pivotObj = new GameObject("HammerSwingPivot");
+        pivotObj.transform.SetParent(rootHolder.transform, false);
+        hammerSwingPivot = pivotObj.transform;
+
+        GameObject sourceVisual = hammerHoverModelOverride;
+        if (sourceVisual == null && hammerInteractable != null)
+        {
+            sourceVisual = hammerInteractable.gameObject;
+        }
+
+        GameObject visualCopy;
+        if (sourceVisual != null)
+        {
+            visualCopy = Instantiate(sourceVisual, hammerSwingPivot);
+            visualCopy.name = "HammerMesh";
+        }
+        else
+        {
+            visualCopy = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            visualCopy.name = "HammerMesh";
+            visualCopy.transform.SetParent(hammerSwingPivot, false);
+            visualCopy.transform.localScale = new Vector3(0.08f, 0.14f, 0.34f);
+        }
+
+        visualCopy.SetActive(true);
+        visualCopy.transform.localPosition = Vector3.zero;
+        visualCopy.transform.localRotation = Quaternion.identity;
+
+        Collider[] cols = rootHolder.GetComponentsInChildren<Collider>(true);
+        for (int i = 0; i < cols.Length; i++) { if (cols[i] != null) Destroy(cols[i]); }
+        InteractableObject[] ios = rootHolder.GetComponentsInChildren<InteractableObject>(true);
+        for (int i = 0; i < ios.Length; i++) { if (ios[i] != null) Destroy(ios[i]); }
+        Animator[] anims = rootHolder.GetComponentsInChildren<Animator>(true);
+        for (int i = 0; i < anims.Length; i++) { if (anims[i] != null) Destroy(anims[i]); }
+
+        Transform[] allTr = rootHolder.GetComponentsInChildren<Transform>(true);
+        for (int i = 0; i < allTr.Length; i++)
+        {
+            if (allTr[i] != null)
+            {
+                allTr[i].gameObject.isStatic = false;
+                allTr[i].gameObject.layer = 0;
+            }
+        }
+
+        Renderer[] rends = rootHolder.GetComponentsInChildren<Renderer>(true);
+        for (int i = 0; i < rends.Length; i++)
+        {
+            if (rends[i] != null)
+            {
+                rends[i].enabled = true;
+                rends[i].shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
+        }
+
+        AlignHammerVisualInSwingPivot(visualCopy, hammerSwingPivot);
+
+        // Make the held Hammer much larger ONLY while picked up (desk hammer stays at its authored scale)
+        rootHolder.transform.localScale = Vector3.one;
+        Renderer[] postAlignRends = visualCopy.GetComponentsInChildren<Renderer>(true);
+        Bounds postAlignBounds = default;
+        bool hasPostAlign = false;
+        for (int i = 0; i < postAlignRends.Length; i++)
+        {
+            if (postAlignRends[i] == null) continue;
+            if (!hasPostAlign) { postAlignBounds = postAlignRends[i].bounds; hasPostAlign = true; }
+            else postAlignBounds.Encapsulate(postAlignRends[i].bounds);
+        }
+        float rawMaxDim = hasPostAlign
+            ? Mathf.Max(postAlignBounds.size.x, Mathf.Max(postAlignBounds.size.y, postAlignBounds.size.z))
+            : 0f;
+        const float targetHeldHammerLength = 0.68f;
+        float scaleBoost = rawMaxDim > 0.001f
+            ? Mathf.Clamp(targetHeldHammerLength / rawMaxDim, 2.3f, 4.8f)
+            : 2.6f;
+        hammerSwingPivot.localScale = Vector3.one * scaleBoost;
+        rootHolder.transform.localScale = hammerHoverScale;
+
+        hammerHoverTransform = rootHolder.transform;
+        hammerHoverTransform.gameObject.SetActive(false);
+    }
+
+    private static void AlignHammerVisualInSwingPivot(GameObject visualCopy, Transform swingPivot)
+    {
+        if (visualCopy == null || swingPivot == null) return;
+
+        MeshFilter[] mfs = visualCopy.GetComponentsInChildren<MeshFilter>(true);
+        List<Vector3> pts = new List<Vector3>();
+        for (int m = 0; m < mfs.Length; m++)
+        {
+            MeshFilter mf = mfs[m];
+            if (mf == null || mf.sharedMesh == null || !mf.sharedMesh.isReadable) continue;
+            Vector3[] verts = mf.sharedMesh.vertices;
+            int step = Mathf.Max(1, verts.Length / 500);
+            for (int v = 0; v < verts.Length; v += step)
+            {
+                pts.Add(swingPivot.InverseTransformPoint(mf.transform.TransformPoint(verts[v])));
+            }
+        }
+
+        if (pts.Count < 6)
+        {
+            visualCopy.transform.localPosition = new Vector3(0f, 0f, 0.14f);
+            return;
+        }
+
+        Vector3 minP = pts[0];
+        Vector3 maxP = pts[0];
+        for (int i = 1; i < pts.Count; i++)
+        {
+            minP = Vector3.Min(minP, pts[i]);
+            maxP = Vector3.Max(maxP, pts[i]);
+        }
+
+        Vector3 size = maxP - minP;
+        int handleAxis = 0;
+        if (size.y > size.x && size.y >= size.z) handleAxis = 1;
+        else if (size.z > size.x && size.z > size.y) handleAxis = 2;
+
+        float hMin = minP[handleAxis];
+        float hMax = maxP[handleAxis];
+        float hSpan = Mathf.Max(0.001f, hMax - hMin);
+
+        int o1 = (handleAxis + 1) % 3;
+        int o2 = (handleAxis + 2) % 3;
+
+        float lowCrossDiag = MeasureEndCrossSpan(pts, handleAxis, hMin, hMin + hSpan * 0.18f, o1, o2);
+        float highCrossDiag = MeasureEndCrossSpan(pts, handleAxis, hMax - hSpan * 0.18f, hMax, o1, o2);
+
+        float headSign = highCrossDiag >= lowCrossDiag ? 1f : -1f;
+        Vector3 handleForward = AxisVector(handleAxis, headSign);
+
+        // Inside the head slice, find the head's poll-to-claw strike axis
+        float headSliceMin = headSign > 0f ? (hMax - hSpan * 0.24f) : hMin;
+        float headSliceMax = headSign > 0f ? hMax : (hMin + hSpan * 0.24f);
+        float spanO1 = MeasureSliceAxisSpan(pts, handleAxis, headSliceMin, headSliceMax, o1, out float minO1, out float maxO1);
+        float spanO2 = MeasureSliceAxisSpan(pts, handleAxis, headSliceMin, headSliceMax, o2, out float minO2, out float maxO2);
+
+        int strikeAxis = spanO1 >= spanO2 ? o1 : o2;
+        float sMin = strikeAxis == o1 ? minO1 : minO2;
+        float sMax = strikeAxis == o1 ? maxO1 : maxO2;
+        float sSpan = Mathf.Max(0.001f, sMax - sMin);
+
+        // Flat striking poll maintains thickness along handleAxis near its tip; claw tip narrows to a thin chisel edge
+        float lowStrikeThick = MeasureSliceAxisSpan(pts, strikeAxis, sMin, sMin + sSpan * 0.12f, handleAxis, out _, out _, restrictOther: handleAxis, otherMin: headSliceMin, otherMax: headSliceMax);
+        float highStrikeThick = MeasureSliceAxisSpan(pts, strikeAxis, sMax - sSpan * 0.12f, sMax, handleAxis, out _, out _, restrictOther: handleAxis, otherMin: headSliceMin, otherMax: headSliceMax);
+        float strikeDownSign = lowStrikeThick >= highStrikeThick ? -1f : 1f;
+        Vector3 strikeDown = AxisVector(strikeAxis, strikeDownSign);
+
+        Quaternion desiredBasis = Quaternion.LookRotation(handleForward, -strikeDown);
+        visualCopy.transform.localRotation = Quaternion.Inverse(desiredBasis);
+
+        // Shift grip end near pivot (z ~ -0.05) and head extending forward toward +Z
+        Bounds postRot = default;
+        bool hasPost = false;
+        Renderer[] rList = visualCopy.GetComponentsInChildren<Renderer>(true);
+        for (int i = 0; i < rList.Length; i++)
+        {
+            if (rList[i] == null) continue;
+            if (!hasPost) { postRot = rList[i].bounds; hasPost = true; }
+            else postRot.Encapsulate(rList[i].bounds);
+        }
+        if (hasPost)
+        {
+            Vector3 localCenter = swingPivot.InverseTransformPoint(postRot.center);
+            Vector3 extents = postRot.extents;
+            // Put grip slightly near Z = -0.04 so head extends forward to ~Z = +size.z * 0.85
+            visualCopy.transform.localPosition = new Vector3(-localCenter.x, -localCenter.y + extents.y * 0.15f, -localCenter.z + extents.z * 0.42f);
+        }
+    }
+
+    private static Vector3 AxisVector(int axis, float sign)
+    {
+        if (axis == 0) return new Vector3(sign, 0f, 0f);
+        if (axis == 1) return new Vector3(0f, sign, 0f);
+        return new Vector3(0f, 0f, sign);
+    }
+
+    private static float MeasureEndCrossSpan(List<Vector3> pts, int sliceAxis, float rMin, float rMax, int o1, int o2)
+    {
+        float s1 = MeasureSliceAxisSpan(pts, sliceAxis, rMin, rMax, o1, out _, out _);
+        float s2 = MeasureSliceAxisSpan(pts, sliceAxis, rMin, rMax, o2, out _, out _);
+        return Mathf.Sqrt(s1 * s1 + s2 * s2);
+    }
+
+    private static float MeasureSliceAxisSpan(
+        List<Vector3> pts,
+        int sliceAxis,
+        float rMin,
+        float rMax,
+        int measureAxis,
+        out float outMin,
+        out float outMax,
+        int restrictOther = -1,
+        float otherMin = 0f,
+        float otherMax = 0f)
+    {
+        outMin = 0f;
+        outMax = 0f;
+        bool found = false;
+        for (int i = 0; i < pts.Count; i++)
+        {
+            float sv = pts[i][sliceAxis];
+            if (sv < rMin || sv > rMax) continue;
+            if (restrictOther >= 0)
+            {
+                float ov = pts[i][restrictOther];
+                if (ov < otherMin || ov > otherMax) continue;
+            }
+            float mv = pts[i][measureAxis];
+            if (!found)
+            {
+                outMin = mv;
+                outMax = mv;
+                found = true;
+            }
+            else
+            {
+                if (mv < outMin) outMin = mv;
+                if (mv > outMax) outMax = mv;
+            }
+        }
+        return found ? Mathf.Max(0f, outMax - outMin) : 0f;
+    }
+
     // =========================================================================
     // PUBLIC ENTRY POINTS (WIRED TO INTERACTABLE OBJECTS)
     // =========================================================================
 
+    public void FocusOnTV()
+    {
+        if (!CanEnterToolFocus(HeldTool.Remote)) return;
+        PickUpRemote();
+    }
+
     public void PickUpRemote()
     {
+        if (!CanEnterToolFocus(HeldTool.Remote)) return;
         EnterToolFocus(HeldTool.Remote);
         if (TutorialManager.IsTutorialActive && TutorialManager.Instance != null)
         {
@@ -425,7 +830,28 @@ public class TVFocusController : MonoBehaviour
 
     public void PickUpTowel()
     {
+        if (!CanEnterToolFocus(HeldTool.Towel)) return;
         EnterToolFocus(HeldTool.Towel);
+    }
+
+    public void PickUpHammer()
+    {
+        if (!CanEnterToolFocus(HeldTool.Hammer)) return;
+        EnterToolFocus(HeldTool.Hammer);
+    }
+
+    private static bool CanEnterToolFocus(HeldTool tool)
+    {
+        if (PauseManager.IsGamePaused || GridCrawlerController.InputFrozen || WorldSpaceUpgradeMenu.IsFullscreenShopOpen)
+            return false;
+
+        if (TutorialManager.IsTutorialActive && TutorialManager.Instance != null &&
+            !TutorialManager.Instance.CanUseToolInTutorial(tool))
+        {
+            return false;
+        }
+
+        return true;
     }
 
     public void PutDownCurrentTool()
@@ -436,14 +862,23 @@ public class TVFocusController : MonoBehaviour
         ReleaseGrabbedLogoIfAny();
         PlaySound(putDownSound);
 
-        // Restore desk visual of whichever tool was held
-        if (CurrentTool == HeldTool.Remote)
+        if (hammerSwingCoroutine != null)
         {
-            SetDeskRemoteVisible(true);
+            StopCoroutine(hammerSwingCoroutine);
+            hammerSwingCoroutine = null;
         }
-        else if (CurrentTool == HeldTool.Towel)
+        isHammerSwinging = false;
+        hammerSwingPitchAdd = 0f;
+        hammerSwingOffsetAdd = Vector3.zero;
+
+        // Restore desk visual of whichever tool was held (Remote stays on desk as Remote Upgrades station)
+        if (CurrentTool == HeldTool.Towel)
         {
             SetDeskTowelVisible(true);
+        }
+        else if (CurrentTool == HeldTool.Hammer)
+        {
+            SetDeskHammerVisible(true);
         }
 
         CurrentTool = HeldTool.None;
@@ -453,6 +888,7 @@ public class TVFocusController : MonoBehaviour
 
         SetScreenReticleVisible(false);
         SetHoverTowelVisible(false);
+        SetHoverHammerVisible(false);
 
         if (tvScreenCollider != null)
         {
@@ -467,6 +903,7 @@ public class TVFocusController : MonoBehaviour
         if (playerController != null)
         {
             playerController.SetTVFocusMode(false);
+            playerController.SuppressInteractionsFor(0.30f);
         }
 
         if (wasRemote && TutorialManager.IsTutorialActive && TutorialManager.Instance != null)
@@ -493,24 +930,35 @@ public class TVFocusController : MonoBehaviour
         CurrentTool = tool;
         prevWipeUV = new Vector2(-1f, -1f);
         smoothedTowelScrubVel = Vector2.zero;
+        isHammerSwinging = false;
+        hammerSwingPitchAdd = 0f;
+        hammerSwingOffsetAdd = Vector3.zero;
         PlaySound(pickUpSound);
 
         if (tool == HeldTool.Remote)
         {
-            SetDeskRemoteVisible(false);
             SetHoverTowelVisible(false);
+            SetHoverHammerVisible(false);
             UpdateReticleStyle(remoteReticleOrthoSize, remoteReticleColor);
         }
         else if (tool == HeldTool.Towel)
         {
             SetDeskTowelVisible(false);
             SetScreenReticleVisible(false);
+            SetHoverHammerVisible(false);
             EnsureHoverTowelModel();
+        }
+        else if (tool == HeldTool.Hammer)
+        {
+            SetDeskHammerVisible(false);
+            SetScreenReticleVisible(false);
+            SetHoverTowelVisible(false);
+            EnsureHoverHammerModel();
         }
 
         if (tvScreenCollider != null)
         {
-            tvScreenCollider.enabled = true;
+            tvScreenCollider.enabled = (tool != HeldTool.Hammer);
         }
 
         // Lock player movement and rotation via GridCrawlerController
@@ -519,24 +967,39 @@ public class TVFocusController : MonoBehaviour
             playerController.SetTVFocusMode(true);
         }
 
-        // Smoothly zoom camera so TV screen fills ~85-90% of viewport (exact Iteration 1 centered framing)
+        // Smoothly zoom camera onto the TV
         if (!lockCameraInPlace && smoothCamera != null && smoothCamera.enabled && tvScreenRenderer != null)
         {
             Bounds b = tvScreenRenderer.bounds;
             Vector3 screenCenter = b.center;
-            float dist = Mathf.Max(0.8f, focusDistanceFromScreen);
 
-            // TV screen faces -Z in room coordinates (player is at z ~ -3.45 looking towards z ~ -2.02)
-            Vector3 focusCamPos = screenCenter + new Vector3(0f, 0f, -dist);
-            Quaternion focusCamRot = Quaternion.LookRotation((screenCenter - focusCamPos).normalized, Vector3.up);
+            if (tool == HeldTool.Hammer)
+            {
+                Bounds tvBody = GetTVBodyBounds();
+                float dist = Mathf.Max(1.0f, focusDistanceFromScreen) + 0.34f;
+                Vector3 aimPoint = new Vector3(screenCenter.x, Mathf.Lerp(screenCenter.y, tvBody.max.y, 0.50f), screenCenter.z);
+                Vector3 focusCamPos = aimPoint + new Vector3(0f, 0.14f, -dist);
+                Quaternion focusCamRot = Quaternion.LookRotation((aimPoint - focusCamPos).normalized, Vector3.up);
 
-            // Account for the top/bottom UI crop bars (croper takes ~80% of vertical screen height)
-            float activeViewportFraction = 0.80f;
-            float desiredVisibleHeightAtScreen = b.size.y / (targetViewportFill * activeViewportFraction);
-            float calculatedFOV = 2f * Mathf.Atan(desiredVisibleHeightAtScreen / (2f * dist)) * Mathf.Rad2Deg;
-            calculatedFOV = Mathf.Clamp(calculatedFOV, 22f, 58f);
+                float desiredVisibleHeight = (tvBody.size.y * 1.54f) / 0.80f;
+                float calculatedFOV = 2f * Mathf.Atan(desiredVisibleHeight / (2f * dist)) * Mathf.Rad2Deg;
+                calculatedFOV = Mathf.Clamp(calculatedFOV, 28f, 64f);
 
-            smoothCamera.EnterFocusMode(focusCamPos, focusCamRot, calculatedFOV);
+                smoothCamera.EnterFocusMode(focusCamPos, focusCamRot, calculatedFOV);
+            }
+            else
+            {
+                float dist = Mathf.Max(0.8f, focusDistanceFromScreen);
+                Vector3 focusCamPos = screenCenter + new Vector3(0f, 0f, -dist);
+                Quaternion focusCamRot = Quaternion.LookRotation((screenCenter - focusCamPos).normalized, Vector3.up);
+
+                float activeViewportFraction = 0.80f;
+                float desiredVisibleHeightAtScreen = b.size.y / (targetViewportFill * activeViewportFraction);
+                float calculatedFOV = 2f * Mathf.Atan(desiredVisibleHeightAtScreen / (2f * dist)) * Mathf.Rad2Deg;
+                calculatedFOV = Mathf.Clamp(calculatedFOV, 22f, 58f);
+
+                smoothCamera.EnterFocusMode(focusCamPos, focusCamRot, calculatedFOV);
+            }
         }
     }
 
@@ -572,10 +1035,19 @@ public class TVFocusController : MonoBehaviour
         }
     }
 
+    private void SetDeskHammerVisible(bool visible)
+    {
+        if (hammerInteractable != null)
+        {
+            hammerInteractable.gameObject.SetActive(visible);
+        }
+    }
+
     public void HideScreenReticle()
     {
         SetScreenReticleVisible(false);
         SetHoverTowelVisible(false);
+        SetHoverHammerVisible(false);
     }
 
     private void SetScreenReticleVisible(bool visible)
@@ -594,6 +1066,14 @@ public class TVFocusController : MonoBehaviour
         }
     }
 
+    private void SetHoverHammerVisible(bool visible)
+    {
+        if (hammerHoverTransform != null && hammerHoverTransform.gameObject.activeSelf != visible)
+        {
+            hammerHoverTransform.gameObject.SetActive(visible);
+        }
+    }
+
     // =========================================================================
     // FOCUS CURSOR & SCREEN INTERACTION (CALLED BY GRIDCRAWLERCONTROLLER)
     // =========================================================================
@@ -608,6 +1088,7 @@ public class TVFocusController : MonoBehaviour
         {
             SetScreenReticleVisible(false);
             SetHoverTowelVisible(false);
+            SetHoverHammerVisible(false);
             isHoldingMinigameScreenInput = false;
             return;
         }
@@ -620,6 +1101,12 @@ public class TVFocusController : MonoBehaviour
         bool leftHeld = Mouse.current != null && Mouse.current.leftButton.isPressed;
         bool rightHeld = Mouse.current != null && Mouse.current.rightButton.isPressed;
         bool leftClickedThisFrame = Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame;
+
+        if (CurrentTool == HeldTool.Hammer)
+        {
+            HandleHammerFocusInput(ray, leftClickedThisFrame);
+            return;
+        }
 
         // If the player is currently holding/shaking a grabbed DVD logo, lock the cursor inside the TV screen!
         if (grabbedLogo != null)
@@ -808,6 +1295,154 @@ public class TVFocusController : MonoBehaviour
         Quaternion scrubTilt = Quaternion.Euler(tiltX, 0f, tiltZ);
 
         towelHoverTransform.rotation = surfaceBasis * scrubTilt * Quaternion.Euler(towelHoverRotationOffset);
+    }
+
+    private void HandleHammerFocusInput(Ray ray, bool leftClickedThisFrame)
+    {
+        SetScreenReticleVisible(false);
+        SetHoverTowelVisible(false);
+        EnsureHoverHammerModel();
+
+        Bounds tvBody = GetTVBodyBounds();
+        Plane strikePlane = new Plane(-Vector3.forward, new Vector3(tvBody.center.x, tvBody.center.y, tvBody.center.z - 0.03f));
+        bool hitPlane = strikePlane.Raycast(ray, out float enter) && enter > 0f;
+        Vector3 p = hitPlane ? ray.GetPoint(enter) : tvBody.center;
+
+        bool inStrikeZone = isHammerSwinging || (hitPlane &&
+            p.x >= tvBody.min.x - 0.12f && p.x <= tvBody.max.x + 0.12f &&
+            p.y >= tvBody.min.y - 0.06f && p.y <= tvBody.max.y + 0.42f);
+
+        bool inGraceZone = !inStrikeZone && hitPlane &&
+            p.x >= tvBody.min.x - 0.20f && p.x <= tvBody.max.x + 0.20f &&
+            p.y >= tvBody.min.y - 0.12f && p.y <= tvBody.max.y + 0.50f;
+
+        if (inStrikeZone)
+        {
+            if (playerController != null)
+            {
+                playerController.SetFocusCursorVisuals(false, false, "");
+            }
+
+            if (hammerHoverTransform != null)
+            {
+                bool wasInactive = !hammerHoverTransform.gameObject.activeSelf;
+                SetHoverHammerVisible(true);
+
+                float effectiveHoverHeight = Mathf.Max(hammerHoverHeightAboveTV, 0.28f);
+                float targetX = Mathf.Clamp(p.x, tvBody.min.x + 0.06f, tvBody.max.x - 0.06f);
+                float idleBob = isHammerSwinging ? 0f : Mathf.Sin(Time.time * 3.1f) * 0.008f;
+                Vector3 basePos = new Vector3(targetX, tvBody.max.y + effectiveHoverHeight + idleBob, tvBody.center.z - 0.04f);
+                Vector3 targetPos = basePos + hammerSwingOffsetAdd;
+
+                if (wasInactive)
+                {
+                    hammerHoverTransform.position = targetPos;
+                }
+                else
+                {
+                    float followRate = isHammerSwinging ? 48f : hammerHoverFollowSpeed;
+                    hammerHoverTransform.position = Vector3.Lerp(
+                        hammerHoverTransform.position,
+                        targetPos,
+                        Mathf.Clamp01(Time.deltaTime * followRate));
+                }
+
+                hammerHoverTransform.localScale = hammerHoverScale;
+                hammerHoverTransform.rotation = Quaternion.Euler(hammerHoverRotationOffset) * Quaternion.Euler(0f, -22f, 0f);
+
+                if (hammerSwingPivot != null)
+                {
+                    hammerSwingPivot.localRotation = Quaternion.Euler(hammerSwingPitchAdd, 0f, 0f);
+                }
+            }
+
+            if (leftClickedThisFrame && !isHammerSwinging)
+            {
+                if (hammerSwingCoroutine != null) StopCoroutine(hammerSwingCoroutine);
+                hammerSwingCoroutine = StartCoroutine(PlayHammerSwingRoutine());
+            }
+        }
+        else
+        {
+            SetHoverHammerVisible(false);
+
+            if (inGraceZone)
+            {
+                if (playerController != null)
+                {
+                    playerController.SetFocusCursorVisuals(true, false, "");
+                }
+                return;
+            }
+
+            if (playerController != null)
+            {
+                playerController.SetFocusCursorVisuals(true, true, putDownHammerText);
+            }
+
+            if (leftClickedThisFrame)
+            {
+                PutDownCurrentTool();
+            }
+        }
+    }
+
+    private System.Collections.IEnumerator PlayHammerSwingRoutine()
+    {
+        isHammerSwinging = true;
+
+        // 1. Crisp wind-up lift & cock back
+        const float windupDur = 0.075f;
+        float t = 0f;
+        while (t < windupDur)
+        {
+            t += Time.deltaTime;
+            float n = Mathf.Clamp01(t / windupDur);
+            float ease = n * (2f - n);
+            hammerSwingPitchAdd = Mathf.Lerp(0f, -38f, ease);
+            hammerSwingOffsetAdd = Vector3.Lerp(Vector3.zero, new Vector3(0f, 0.07f, -0.04f), ease);
+            yield return null;
+        }
+
+        // 2. Fast accelerated downward strike onto top of Televisor_80
+        const float strikeDur = 0.055f;
+        float effectiveHoverHeight = Mathf.Max(hammerHoverHeightAboveTV, 0.28f);
+        float dropDepth = -(effectiveHoverHeight - 0.05f);
+        t = 0f;
+        while (t < strikeDur)
+        {
+            t += Time.deltaTime;
+            float n = Mathf.Clamp01(t / strikeDur);
+            float easeIn = n * n * n;
+            hammerSwingPitchAdd = Mathf.Lerp(-38f, 46f, easeIn);
+            hammerSwingOffsetAdd = Vector3.Lerp(new Vector3(0f, 0.07f, -0.04f), new Vector3(0f, dropDepth, 0.02f), easeIn);
+            yield return null;
+        }
+
+        // 3. Impact: jiggle TV, clear static or slam top-1/5th DVD logos downward
+        if (TVScreenHazard.Instance != null)
+        {
+            TVScreenHazard.Instance.SlapTV();
+        }
+
+        // 4. Springy bounce recovery back to idle hover pose
+        const float recoverDur = 0.17f;
+        t = 0f;
+        while (t < recoverDur)
+        {
+            t += Time.deltaTime;
+            float n = Mathf.Clamp01(t / recoverDur);
+            float smooth = n * n * (3f - 2f * n);
+            float rebound = Mathf.Sin(n * Mathf.PI) * -10f * (1f - n);
+            hammerSwingPitchAdd = Mathf.Lerp(46f, 0f, smooth) + rebound;
+            hammerSwingOffsetAdd = Vector3.Lerp(new Vector3(0f, dropDepth, 0.02f), Vector3.zero, smooth);
+            yield return null;
+        }
+
+        hammerSwingPitchAdd = 0f;
+        hammerSwingOffsetAdd = Vector3.zero;
+        isHammerSwinging = false;
+        hammerSwingCoroutine = null;
     }
 
     /// <summary>

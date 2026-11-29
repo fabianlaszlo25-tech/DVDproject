@@ -39,6 +39,16 @@ namespace Story
         public float rightTirednessDelta = 0f;
         public float rightMoneyDelta = 0f;
         public bool rightIsPositive = false;
+
+        [Header("Permanent Run Modifiers (Optional)")]
+        public float leftPermanentDepressionGainPercent = 0f;
+        public float rightPermanentDepressionGainPercent = 0f;
+
+        [Header("Non-Choice Message Mode (Bottom Glow + Hang Up)")]
+        [Tooltip("When true, hides left/right accept/reject choices and shows a bottom-edge dismiss glow that slides straight down to end the call.")]
+        public bool isMessageOnly = false;
+        public string messageDismissLabel = "HANG UP";
+        public string messageDismissPrompt = "Click to end call";
     }
 
     /// <summary>
@@ -77,8 +87,15 @@ namespace Story
                 }
             }
 
-            GameObject canvasObj = new GameObject("StoryCardCanvas");
-            StoryCardController created = canvasObj.AddComponent<StoryCardController>();
+            GameObject template = Resources.Load<GameObject>("StoryCardCanvasTemplate");
+            GameObject canvasObj = template != null ? Instantiate(template) : new GameObject("StoryCardCanvas");
+            canvasObj.name = "StoryCardCanvas";
+            StoryCardController created = canvasObj.GetComponent<StoryCardController>();
+            if (created == null)
+            {
+                created = canvasObj.AddComponent<StoryCardController>();
+            }
+            created.gameObject.SetActive(false);
             Instance = created;
             return created;
         }
@@ -108,6 +125,10 @@ namespace Story
         public RectTransform rightSwipeIndicator;
         public CanvasGroup rightSwipeGroup;
         public TMP_Text rightSwipeText;
+        private RectTransform bottomSwipeIndicator;
+        private CanvasGroup bottomSwipeGroup;
+        private TMP_Text bottomSwipeText;
+        private float bottomSwipeIndicatorBaseHeight = 250f;
 
         [Header("Buttons (Hidden - Swipe Only)")]
         public Button leftChoiceButton;
@@ -404,6 +425,14 @@ namespace Story
             if (cardContainer != null) cardContainer.gameObject.SetActive(true);
         }
 
+        private void Start()
+        {
+            if (!isCardActive && (reckoningPanel == null || !reckoningPanel.activeSelf))
+            {
+                gameObject.SetActive(false);
+            }
+        }
+
         private void Update()
         {
             if (!isCardActive) return;
@@ -458,45 +487,71 @@ namespace Story
             // 1. While CardContainer is active (and choice not yet made)
             if (cardContainer != null && cardContainer.gameObject.activeSelf && !hasChosen)
             {
-                UpdateSideIndicators();
-                HandleDirectMouseSwipe();
-
-                if (!isDragging)
+                bool isMsgOnly = currentCard != null && currentCard.isMessageOnly;
+                if (isMsgOnly)
                 {
-                    float cursorBias = 0f;
-                    if (Screen.width > 20)
-                    {
-                        cursorBias = Mathf.Clamp((internalPhoneCursorScreenPos.x - Screen.width * 0.5f) / (Screen.width * 0.35f), -1f, 1f);
-                    }
-                    Vector2 targetOffset = new Vector2(cursorBias * 95f, -Mathf.Abs(cursorBias) * 10f);
-                    currentDragOffset = Vector2.Lerp(currentDragOffset, targetOffset, Time.unscaledDeltaTime * 14f);
-                    ApplyCardTransform(currentDragOffset);
-                }
+                    HideSideIndicators(hideBottomToo: false);
+                    UpdateBottomIndicator();
+                    HandleMessageCardInput();
 
-                bool leftPressed = false;
-                bool rightPressed = false;
-                try
-                {
-                    if (Keyboard.current != null)
+                    if (!isDragging)
                     {
-                        leftPressed = Keyboard.current.leftArrowKey.wasPressedThisFrame || Keyboard.current.aKey.wasPressedThisFrame;
-                        rightPressed = Keyboard.current.rightArrowKey.wasPressedThisFrame || Keyboard.current.dKey.wasPressedThisFrame;
+                        float downBias = 0.25f;
+                        if (Screen.height > 20)
+                        {
+                            downBias = Mathf.Clamp01((Screen.height * 0.65f - internalPhoneCursorScreenPos.y) / (Screen.height * 0.50f));
+                        }
+                        Vector2 targetOffset = new Vector2(0f, -downBias * 44f);
+                        currentDragOffset = Vector2.Lerp(currentDragOffset, targetOffset, Time.unscaledDeltaTime * 14f);
+                        ApplyCardTransform(currentDragOffset);
                     }
                 }
-                catch { }
-
-                if (!leftPressed && !rightPressed)
+                else
                 {
+                    if (bottomSwipeIndicator != null && bottomSwipeIndicator.gameObject.activeSelf)
+                    {
+                        bottomSwipeIndicator.gameObject.SetActive(false);
+                    }
+                    UpdateSideIndicators();
+                    HandleDirectMouseSwipe();
+
+                    if (!isDragging)
+                    {
+                        float cursorBias = 0f;
+                        if (Screen.width > 20)
+                        {
+                            cursorBias = Mathf.Clamp((internalPhoneCursorScreenPos.x - Screen.width * 0.5f) / (Screen.width * 0.35f), -1f, 1f);
+                        }
+                        Vector2 targetOffset = new Vector2(cursorBias * 95f, -Mathf.Abs(cursorBias) * 10f);
+                        currentDragOffset = Vector2.Lerp(currentDragOffset, targetOffset, Time.unscaledDeltaTime * 14f);
+                        ApplyCardTransform(currentDragOffset);
+                    }
+
+                    bool leftPressed = false;
+                    bool rightPressed = false;
                     try
                     {
-                        leftPressed = Input.GetKeyDown(KeyCode.LeftArrow) || Input.GetKeyDown(KeyCode.A);
-                        rightPressed = Input.GetKeyDown(KeyCode.RightArrow) || Input.GetKeyDown(KeyCode.D);
+                        if (Keyboard.current != null)
+                        {
+                            leftPressed = Keyboard.current.leftArrowKey.wasPressedThisFrame || Keyboard.current.aKey.wasPressedThisFrame;
+                            rightPressed = Keyboard.current.rightArrowKey.wasPressedThisFrame || Keyboard.current.dKey.wasPressedThisFrame;
+                        }
                     }
                     catch { }
-                }
 
-                if (leftPressed) ChooseLeft();
-                else if (rightPressed) ChooseRight();
+                    if (!leftPressed && !rightPressed)
+                    {
+                        try
+                        {
+                            leftPressed = Input.GetKeyDown(KeyCode.LeftArrow) || Input.GetKeyDown(KeyCode.A);
+                            rightPressed = Input.GetKeyDown(KeyCode.RightArrow) || Input.GetKeyDown(KeyCode.D);
+                        }
+                        catch { }
+                    }
+
+                    if (leftPressed) ChooseLeft();
+                    else if (rightPressed) ChooseRight();
+                }
             }
 
             // 2. While ConsequencePanel is active
@@ -560,7 +615,9 @@ namespace Story
             bool isHoveringButton = false;
             if (cardContainer != null && cardContainer.gameObject.activeSelf && !hasChosen)
             {
-                if (leftSwipeIndicator != null && RectTransformUtility.RectangleContainsScreenPoint(leftSwipeIndicator, vPos, eventCam))
+                if (currentCard != null && currentCard.isMessageOnly)
+                    isHoveringButton = true;
+                else if (leftSwipeIndicator != null && RectTransformUtility.RectangleContainsScreenPoint(leftSwipeIndicator, vPos, eventCam))
                     isHoveringButton = true;
                 else if (rightSwipeIndicator != null && RectTransformUtility.RectangleContainsScreenPoint(rightSwipeIndicator, vPos, eventCam))
                     isHoveringButton = true;
@@ -599,8 +656,9 @@ namespace Story
 
         private SwipeEdgeGlow leftGlowFx;
         private SwipeEdgeGlow rightGlowFx;
+        private SwipeEdgeGlow bottomGlowFx;
 
-        private static SwipeEdgeGlow EnsureGlowFx(RectTransform indicator, bool isLeft, Color tint)
+        private static SwipeEdgeGlow EnsureGlowFx(RectTransform indicator, bool isLeft, bool isBottom, Color tint)
         {
             if (indicator == null) return null;
 
@@ -629,6 +687,7 @@ namespace Story
                 fx = go.GetComponent<SwipeEdgeGlow>();
             }
             fx.isLeft = isLeft;
+            fx.isBottom = isBottom;
             fx.color = tint;
             fx.raycastTarget = false;
             return fx;
@@ -636,8 +695,46 @@ namespace Story
 
         private void EnsureSideIndicatorGradients()
         {
-            if (leftGlowFx == null) leftGlowFx = EnsureGlowFx(leftSwipeIndicator, true, new Color(0.58f, 0.16f, 0.15f, 1f));
-            if (rightGlowFx == null) rightGlowFx = EnsureGlowFx(rightSwipeIndicator, false, new Color(0.30f, 0.50f, 0.37f, 1f));
+            if (leftGlowFx == null) leftGlowFx = EnsureGlowFx(leftSwipeIndicator, true, false, new Color(0.58f, 0.16f, 0.15f, 1f));
+            if (rightGlowFx == null) rightGlowFx = EnsureGlowFx(rightSwipeIndicator, false, false, new Color(0.30f, 0.50f, 0.37f, 1f));
+            if (bottomGlowFx == null && bottomSwipeIndicator != null) bottomGlowFx = EnsureGlowFx(bottomSwipeIndicator, false, true, new Color(0.24f, 0.52f, 0.58f, 1f));
+        }
+
+        private void UpdateBottomIndicator()
+        {
+            if (bottomSwipeIndicator == null) return;
+            if (!bottomSwipeIndicator.gameObject.activeSelf) bottomSwipeIndicator.gameObject.SetActive(true);
+
+            EnsureSideIndicatorGradients();
+
+            float downBias = 0.25f;
+            if (Screen.height > 20)
+            {
+                downBias = Mathf.Clamp01((Screen.height * 0.65f - internalPhoneCursorScreenPos.y) / (Screen.height * 0.50f));
+            }
+
+            float time = Time.unscaledTime;
+            float pulse = Mathf.Sin(time * 3.4f) * 0.06f;
+            float bob = Mathf.PingPong(time * 2.6f, 10f) - 5f;
+
+            if (bottomGlowFx != null)
+            {
+                bottomGlowFx.strength = Mathf.MoveTowards(bottomGlowFx.strength, Mathf.Max(0.35f, downBias), Time.unscaledDeltaTime * 6f);
+            }
+
+            bottomSwipeIndicator.sizeDelta = new Vector2(0f, bottomSwipeIndicatorBaseHeight + downBias * 85f);
+            bottomSwipeIndicator.anchoredPosition = Vector2.zero;
+            bottomSwipeIndicator.localScale = Vector3.one;
+
+            if (bottomSwipeGroup != null)
+            {
+                bottomSwipeGroup.alpha = Mathf.Lerp(0.90f + pulse, 1.0f, downBias);
+            }
+            if (bottomSwipeText != null)
+            {
+                bottomSwipeText.rectTransform.localScale = Vector3.one * (1.0f + pulse * 0.45f + downBias * 0.14f);
+                bottomSwipeText.rectTransform.anchoredPosition = new Vector2(0f, 38f - (downBias > 0.1f ? downBias * 10f : bob * 0.45f));
+            }
         }
 
         private void UpdateSideIndicators()
@@ -719,10 +816,53 @@ namespace Story
             if (rightSwipeText != null) rightSwipeText.rectTransform.anchoredPosition = new Vector2((rightStrength > 0.05f ? -16f * rightStrength : rightChevronWiggle * 0.4f) + (rightSwipeIndicator.sizeDelta.x * 0.5f - 240f), 0f);
         }
 
-        private void HideSideIndicators()
+        private void HideSideIndicators(bool hideBottomToo = true)
         {
             if (leftSwipeIndicator != null && leftSwipeIndicator.gameObject.activeSelf) leftSwipeIndicator.gameObject.SetActive(false);
             if (rightSwipeIndicator != null && rightSwipeIndicator.gameObject.activeSelf) rightSwipeIndicator.gameObject.SetActive(false);
+            if (hideBottomToo && bottomSwipeIndicator != null && bottomSwipeIndicator.gameObject.activeSelf) bottomSwipeIndicator.gameObject.SetActive(false);
+        }
+
+        private void HandleMessageCardInput()
+        {
+            if (cardInputCooldown > 0f) return;
+
+            if (GetMouseButtonDown() || GetMouseButtonUp())
+            {
+                DismissMessageCard();
+                return;
+            }
+
+            bool dismissKey = false;
+            try
+            {
+                if (Keyboard.current != null)
+                {
+                    dismissKey = Keyboard.current.spaceKey.wasPressedThisFrame ||
+                                 Keyboard.current.enterKey.wasPressedThisFrame ||
+                                 Keyboard.current.eKey.wasPressedThisFrame ||
+                                 Keyboard.current.sKey.wasPressedThisFrame ||
+                                 Keyboard.current.downArrowKey.wasPressedThisFrame ||
+                                 Keyboard.current.escapeKey.wasPressedThisFrame;
+                }
+            }
+            catch { }
+
+            if (!dismissKey)
+            {
+                try
+                {
+                    dismissKey = Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.Return) ||
+                                 Input.GetKeyDown(KeyCode.E) || Input.GetKeyDown(KeyCode.S) ||
+                                 Input.GetKeyDown(KeyCode.DownArrow) || Input.GetKeyDown(KeyCode.Escape);
+                }
+                catch { }
+            }
+
+            if (dismissKey)
+            {
+                DismissMessageCard();
+            }
         }
 
         private void HandleDirectMouseSwipe()
@@ -991,6 +1131,21 @@ namespace Story
         private void ApplyCardTransform(Vector2 offset)
         {
             if (cardContainer == null) return;
+
+            if (currentCard != null && currentCard.isMessageOnly)
+            {
+                cardContainer.anchoredPosition = new Vector2(0f, offset.y);
+                cardContainer.localRotation = Quaternion.identity;
+                float downNorm = Mathf.Clamp01(-offset.y / 60f);
+                cardContainer.localScale = Vector3.one * (1.0f + downNorm * 0.025f);
+                if (rejectStampGroup != null) rejectStampGroup.alpha = 0f;
+                if (acceptStampGroup != null) acceptStampGroup.alpha = 0f;
+                if (cardOuterGlowBorder != null)
+                {
+                    cardOuterGlowBorder.color = Color.Lerp(new Color(0.28f, 0.88f, 1.0f, 0.95f), new Color(0.45f, 0.96f, 1.0f, 1f), downNorm);
+                }
+                return;
+            }
 
             cardContainer.anchoredPosition = new Vector2(offset.x, offset.y * 0.25f - Mathf.Abs(offset.x) * 0.04f);
             float rotationZ = Mathf.Clamp(-offset.x * 0.045f, -maxCardRotation, maxCardRotation);
@@ -1915,20 +2070,59 @@ namespace Story
 
             if (contactTitleText != null) contactTitleText.text = card.contactName.ToUpperInvariant();
             if (contactRoleText != null) contactRoleText.text = card.contactRole.ToUpperInvariant();
-            if (narrativeBodyText != null) narrativeBodyText.text = $"\"{card.narrativeText}\"";
-
-            string lLabel = !string.IsNullOrEmpty(card.leftLabel) ? card.leftLabel.ToUpperInvariant() : "REJECT";
-            string rLabel = !string.IsNullOrEmpty(card.rightLabel) ? card.rightLabel.ToUpperInvariant() : "ACCEPT";
-            string lPrompt = !string.IsNullOrEmpty(card.leftChoicePrompt) ? card.leftChoicePrompt : "Decline";
-            string rPrompt = !string.IsNullOrEmpty(card.rightChoicePrompt) ? card.rightChoicePrompt : "Accept";
-
-            if (leftSwipeText != null)
+            if (narrativeBodyText != null)
             {
-                leftSwipeText.text = $"<size=24><b>{lLabel}</b></size>\n<size=15><color=#ffb8b8>{lPrompt}</color></size>";
+                narrativeBodyText.text = $"\"{card.narrativeText}\"";
+                bool useAutoSize = !string.IsNullOrEmpty(card.narrativeText) && (card.narrativeText.Length > 130 || card.narrativeText.IndexOf('\n') >= 0);
+                narrativeBodyText.enableAutoSizing = useAutoSize;
+                if (useAutoSize)
+                {
+                    narrativeBodyText.fontSizeMin = 15f;
+                    narrativeBodyText.fontSizeMax = 22f;
+                }
+                else
+                {
+                    narrativeBodyText.fontSize = 22f;
+                }
             }
-            if (rightSwipeText != null)
+
+            if (card.isMessageOnly)
             {
-                rightSwipeText.text = $"<size=24><b>{rLabel}</b></size>\n<size=15><color=#b8ffcc>{rPrompt}</color></size>";
+                HideSideIndicators(hideBottomToo: false);
+                if (rejectStampGroup != null) rejectStampGroup.alpha = 0f;
+                if (acceptStampGroup != null) acceptStampGroup.alpha = 0f;
+
+                string dismissLabel = !string.IsNullOrEmpty(card.messageDismissLabel) ? card.messageDismissLabel.ToUpperInvariant() : "HANG UP";
+                string dismissPrompt = !string.IsNullOrEmpty(card.messageDismissPrompt) ? card.messageDismissPrompt : "Click to end call";
+                if (bottomSwipeText != null)
+                {
+                    bottomSwipeText.text = $"<size=25><b>\u25BC  {dismissLabel}  \u25BC</b></size>\n<size=16><color=#b8f2ff>{dismissPrompt}</color></size>";
+                }
+                if (bottomSwipeIndicator != null)
+                {
+                    bottomSwipeIndicator.gameObject.SetActive(true);
+                }
+            }
+            else
+            {
+                if (bottomSwipeIndicator != null && bottomSwipeIndicator.gameObject.activeSelf)
+                {
+                    bottomSwipeIndicator.gameObject.SetActive(false);
+                }
+
+                string lLabel = !string.IsNullOrEmpty(card.leftLabel) ? card.leftLabel.ToUpperInvariant() : "REJECT";
+                string rLabel = !string.IsNullOrEmpty(card.rightLabel) ? card.rightLabel.ToUpperInvariant() : "ACCEPT";
+                string lPrompt = !string.IsNullOrEmpty(card.leftChoicePrompt) ? card.leftChoicePrompt : "Decline";
+                string rPrompt = !string.IsNullOrEmpty(card.rightChoicePrompt) ? card.rightChoicePrompt : "Accept";
+
+                if (leftSwipeText != null)
+                {
+                    leftSwipeText.text = $"<size=24><b>{lLabel}</b></size>\n<size=15><color=#ffb8b8>{lPrompt}</color></size>";
+                }
+                if (rightSwipeText != null)
+                {
+                    rightSwipeText.text = $"<size=24><b>{rLabel}</b></size>\n<size=15><color=#b8ffcc>{rPrompt}</color></size>";
+                }
             }
 
             if (swipeHintFooterText != null)
@@ -1957,6 +2151,83 @@ namespace Story
                     t.ForceMeshUpdate(true);
                 }
             }
+        }
+
+        public void DismissMessageCard()
+        {
+            if (hasChosen || currentCard == null) return;
+            hasChosen = true;
+            PlayProceduralBeep(440f, 0.10f);
+            StartCoroutine(AnimateMessageCardExitDown());
+        }
+
+        private IEnumerator AnimateMessageCardExitDown()
+        {
+            StoryCardData card = currentCard;
+
+            // Apply any stat/cash effects (e.g. Boss's $2,000 severance) directly before closing
+            if (card != null)
+            {
+                if (RunSaveManager.HasInstance &&
+                    !string.IsNullOrEmpty(card.id) &&
+                    !card.id.StartsWith("tutorial_") &&
+                    !card.id.StartsWith("unlock_"))
+                {
+                    RunSaveManager.Instance.RecordStoryElementEncountered(card.id);
+                }
+
+                decimal moneyDelta = (decimal)(Mathf.Abs(card.rightMoneyDelta) > 0.001f ? card.rightMoneyDelta : card.leftMoneyDelta);
+                if (moneyDelta != 0m)
+                {
+                    DVDLogoBouncer bouncer = DVDLogoBouncer.Instance != null ? DVDLogoBouncer.Instance : FindObjectOfType<DVDLogoBouncer>();
+                    if (bouncer != null)
+                    {
+                        if (moneyDelta > 0m) bouncer.AddMoney(moneyDelta);
+                        else bouncer.SpendMoney(Math.Abs(moneyDelta));
+                    }
+                }
+
+                float depDelta = Mathf.Abs(card.rightDepressionDelta) > 0.001f ? card.rightDepressionDelta : card.leftDepressionDelta;
+                float tiredDelta = Mathf.Abs(card.rightTirednessDelta) > 0.001f ? card.rightTirednessDelta : card.leftTirednessDelta;
+                if (BarManager.Instance != null)
+                {
+                    if (depDelta != 0f)
+                    {
+                        BarManager.Instance.currentDepression = Mathf.Clamp(BarManager.Instance.currentDepression + depDelta, 0f, BarManager.Instance.maxDepression);
+                    }
+                    if (tiredDelta > 0f) BarManager.Instance.AddTiredness(tiredDelta);
+                    else if (tiredDelta < 0f) BarManager.Instance.ReduceTiredness(Mathf.Abs(tiredDelta));
+                }
+            }
+
+            Vector2 startPos = cardContainer != null ? cardContainer.anchoredPosition : Vector2.zero;
+            float startBottomAlpha = bottomSwipeGroup != null ? bottomSwipeGroup.alpha : 1f;
+            float elapsed = 0f;
+            const float dur = 0.22f;
+
+            while (elapsed < dur)
+            {
+                elapsed += Time.unscaledDeltaTime;
+                float t = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(elapsed / dur));
+                if (cardContainer != null)
+                {
+                    cardContainer.anchoredPosition = Vector2.Lerp(startPos, new Vector2(0f, -1080f), t);
+                    cardContainer.localRotation = Quaternion.identity;
+                }
+                if (bottomSwipeGroup != null)
+                {
+                    bottomSwipeGroup.alpha = Mathf.Lerp(startBottomAlpha, 0f, t);
+                }
+                if (bottomGlowFx != null)
+                {
+                    bottomGlowFx.strength = 1f;
+                }
+                yield return null;
+            }
+
+            if (cardContainer != null) cardContainer.gameObject.SetActive(false);
+            if (bottomSwipeGroup != null) bottomSwipeGroup.alpha = 1f;
+            CloseCard();
         }
 
         public void ChooseLeft()
@@ -2012,6 +2283,7 @@ namespace Story
             string outcomeText = isLeft ? currentCard.leftOutcomeText : currentCard.rightOutcomeText;
             decimal moneyDelta = (decimal)(isLeft ? currentCard.leftMoneyDelta : currentCard.rightMoneyDelta);
             float depDelta = isLeft ? currentCard.leftDepressionDelta : currentCard.rightDepressionDelta;
+            float permDepGainPct = isLeft ? currentCard.leftPermanentDepressionGainPercent : currentCard.rightPermanentDepressionGainPercent;
             float tiredDelta = isLeft ? currentCard.leftTirednessDelta : currentCard.rightTirednessDelta;
             bool isPositive = isLeft ? currentCard.leftIsPositive : currentCard.rightIsPositive;
 
@@ -2037,6 +2309,12 @@ namespace Story
                 if (depDelta != 0f)
                 {
                     BarManager.Instance.currentDepression = Mathf.Clamp(BarManager.Instance.currentDepression + depDelta, 0f, BarManager.Instance.maxDepression);
+                }
+                if (Mathf.Abs(permDepGainPct) > 0.001f)
+                {
+                    BarManager.Instance.baseDepressionFillRate = Mathf.Max(
+                        0.01f,
+                        BarManager.Instance.baseDepressionFillRate * (1f + permDepGainPct / 100f));
                 }
 
                 if (tiredDelta > 0f) BarManager.Instance.AddTiredness(tiredDelta);
@@ -2100,19 +2378,20 @@ namespace Story
 
                 if (depressionDeltaText != null)
                 {
+                    string permSuffix = Mathf.Abs(permDepGainPct) > 0.001f ? $"  (+{permDepGainPct:0}% PERM GAIN)" : "";
                     if (depDelta < 0)
                     {
-                        depressionDeltaText.text = $"MENTAL STATE:   {depDelta:0}% DEPRESSION";
+                        depressionDeltaText.text = $"MENTAL STATE:   {depDelta:0}% DEPRESSION{permSuffix}";
                         depressionDeltaText.color = new Color(0.38f, 1.0f, 0.52f);
                     }
                     else if (depDelta > 0)
                     {
-                        depressionDeltaText.text = $"MENTAL STATE:   +{depDelta:0}% DEPRESSION";
+                        depressionDeltaText.text = $"MENTAL STATE:   +{depDelta:0}% DEPRESSION{permSuffix}";
                         depressionDeltaText.color = new Color(1.0f, 0.38f, 0.38f);
                     }
                     else
                     {
-                        depressionDeltaText.text = "MENTAL STATE:   UNCHANGED";
+                        depressionDeltaText.text = string.IsNullOrEmpty(permSuffix) ? "MENTAL STATE:   UNCHANGED" : $"MENTAL STATE:   {permSuffix.Trim()}";
                         depressionDeltaText.color = new Color(0.78f, 0.85f, 0.92f);
                     }
                 }
@@ -2590,6 +2869,40 @@ namespace Story
                 rightSwipeText = CreateTMPText("Label", rightSwipeIndicator, Vector2.zero, new Vector2(256f, 160f), 22f, TextAlignmentOptions.Center, new Color(0.48f, 1f, 0.58f));
                 rightSwipeText.rectTransform.sizeDelta = new Vector2(256f, 160f);
                 rightSwipeText.rectTransform.anchoredPosition = Vector2.zero;
+            }
+
+            // 1b. Bottom Dismiss Glow Indicator (used for non-choice message calls)
+            if (bottomSwipeIndicator == null)
+            {
+                Transform t = transform.Find("BottomSwipeIndicator");
+                if (t != null) bottomSwipeIndicator = t.GetComponent<RectTransform>();
+            }
+            if (bottomSwipeIndicator == null)
+            {
+                GameObject botObj = new GameObject("BottomSwipeIndicator", typeof(RectTransform), typeof(CanvasGroup), typeof(Image));
+                botObj.transform.SetParent(transform, false);
+                bottomSwipeIndicator = botObj.GetComponent<RectTransform>();
+                bottomSwipeIndicator.anchorMin = new Vector2(0f, 0f);
+                bottomSwipeIndicator.anchorMax = new Vector2(1f, 0f);
+                bottomSwipeIndicator.pivot = new Vector2(0.5f, 0f);
+                bottomSwipeIndicator.sizeDelta = new Vector2(0f, bottomSwipeIndicatorBaseHeight);
+                bottomSwipeIndicator.anchoredPosition = Vector2.zero;
+                bottomSwipeIndicator.localScale = Vector3.one;
+                botObj.SetActive(false);
+            }
+            Image botImg = bottomSwipeIndicator.GetComponent<Image>() ?? bottomSwipeIndicator.gameObject.AddComponent<Image>();
+            botImg.color = new Color(1f, 1f, 1f, 0f);
+            botImg.raycastTarget = true;
+            bottomSwipeGroup = bottomSwipeIndicator.GetComponent<CanvasGroup>() ?? bottomSwipeIndicator.gameObject.AddComponent<CanvasGroup>();
+            bottomSwipeGroup.blocksRaycasts = true;
+            bottomSwipeGroup.interactable = true;
+            Button botBtn = bottomSwipeIndicator.GetComponent<Button>() ?? bottomSwipeIndicator.gameObject.AddComponent<Button>();
+            botBtn.onClick.RemoveAllListeners();
+            botBtn.onClick.AddListener(() => DismissMessageCard());
+            if (bottomSwipeText == null) bottomSwipeText = bottomSwipeIndicator.Find("Label")?.GetComponent<TMP_Text>();
+            if (bottomSwipeText == null)
+            {
+                bottomSwipeText = CreateTMPText("Label", bottomSwipeIndicator, new Vector2(0f, 38f), new Vector2(680f, 110f), 22f, TextAlignmentOptions.Center, new Color(0.62f, 0.94f, 1.0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f));
             }
 
             // 2. Card Container Template (Sleek 600 x 790 CRT Telephone Card with Outer Glow Border & Bottom Dual-Choice Pills)

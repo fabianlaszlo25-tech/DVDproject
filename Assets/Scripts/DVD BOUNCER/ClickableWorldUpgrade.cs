@@ -5,42 +5,58 @@ public class UpgradeTrigger : MonoBehaviour
     [Tooltip("0 for Pile, 1 for Player, 2 for Remote (matching the UpgradeManager list)")]
     public int pathIndex;
 
-    [Tooltip("Drag the specific WorldSpaceUpgradeMenu Canvas for this object here.")]
+    [Tooltip("When enabled, opens the zoom-in menu directly for categoryOverride instead of relying on pathIndex.")]
+    public bool useCategoryOverride = false;
+    public UpgradeCategory categoryOverride = UpgradeCategory.SpeedMultiplier;
+
+    [Tooltip("Drag the WorldSpaceUpgradeMenu component here (auto-resolved if empty).")]
     public WorldSpaceUpgradeMenu targetMenu;
 
     void Start()
     {
-        // System 3: Clicking the physical DVD Player is now the ONLY trigger to open the upgrade menu.
-        // Disable standalone DVD pile triggers so only the DVD player opens the unified tabbed canvas.
-        if (gameObject.name.ToLowerInvariant().Contains("dvds") && !gameObject.name.ToLowerInvariant().Contains("player"))
+        UpgradeCategory cat = ResolveCategory();
+        InteractableObject io = GetComponent<InteractableObject>();
+        if (io != null)
         {
-            InteractableObject io = GetComponent<InteractableObject>();
-            if (io != null) io.enabled = false;
-            Collider col = GetComponent<Collider>();
-            if (col != null) col.enabled = false;
-            enabled = false;
-            return;
+            if (cat == UpgradeCategory.SpeedMultiplier)
+                io.hoverText = "DVD Player Upgrades";
+            else if (cat == UpgradeCategory.MoneyMultiplier)
+                io.hoverText = "DVD Disc Upgrades";
+            else if (cat == UpgradeCategory.RemoteUpgrade)
+                io.hoverText = "Remote Upgrades";
+        }
+    }
+
+    public UpgradeCategory ResolveCategory()
+    {
+        if (useCategoryOverride) return categoryOverride;
+
+        string lower = gameObject.name.ToLowerInvariant();
+        if (lower.Contains("remote")) return UpgradeCategory.RemoteUpgrade;
+        if (lower.Contains("dvds") && !lower.Contains("player")) return UpgradeCategory.MoneyMultiplier;
+        if (lower.Contains("player")) return UpgradeCategory.SpeedMultiplier;
+
+        if (UpgradeManager.Instance != null &&
+            UpgradeManager.Instance.upgradePaths != null &&
+            pathIndex >= 0 && pathIndex < UpgradeManager.Instance.upgradePaths.Count &&
+            UpgradeManager.Instance.upgradePaths[pathIndex] != null)
+        {
+            return UpgradeManager.Instance.upgradePaths[pathIndex].category;
         }
 
-        InteractableObject playerIo = GetComponent<InteractableObject>();
-        if (playerIo != null && (playerIo.hoverText == "Buy Next DVD Player" || string.IsNullOrEmpty(playerIo.hoverText)))
-        {
-            playerIo.hoverText = "Upgrade Station (DVD / Player / Remote)";
-        }
+        return pathIndex == 0 ? UpgradeCategory.SpeedMultiplier
+            : (pathIndex == 2 ? UpgradeCategory.RemoteUpgrade : UpgradeCategory.MoneyMultiplier);
     }
 
     // Call this exact method from your existing interaction system's UnityEvent
     public void OpenUpgradeMenu()
     {
-        if (targetMenu == null || targetMenu.IsMenuOpen) return;
+        WorldSpaceUpgradeMenu menu = (targetMenu != null && targetMenu.gameObject.activeInHierarchy)
+            ? targetMenu
+            : WorldSpaceUpgradeMenu.FindBestMenuInstance();
 
-        if (UpgradeManager.Instance != null)
-        {
-            UpgradeManager.Instance.EnsureRemoteUpgradePath();
-            int safeIndex = Mathf.Clamp(pathIndex, 0, Mathf.Max(0, UpgradeManager.Instance.upgradePaths.Count - 1));
-            var path = UpgradeManager.Instance.upgradePaths[safeIndex];
-            targetMenu.OpenMenu(path);
-        }
+        if (menu == null || menu.IsMenuOpen) return;
+        menu.OpenMenuForCategory(ResolveCategory(), transform);
     }
 
     public void TriggerUpgradeMenu()

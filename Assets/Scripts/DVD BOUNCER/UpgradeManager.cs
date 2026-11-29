@@ -60,6 +60,8 @@ public class UpgradePath
     public List<UpgradeTier> tiers = new List<UpgradeTier>();
     public int equippedIndex = 0;
     public List<int> unlockedIndices = new List<int>();
+    [Tooltip("Highest tier index currently unlocked for purchase in the shop (tiers above this are grayed out until Unknown Number calls).")]
+    public int maxAvailableTierIndex = 0;
 
     public UpgradeTier GetTier(int index)
     {
@@ -76,6 +78,8 @@ public class UpgradeManager : MonoBehaviour
     public List<UpgradePath> upgradePaths = new List<UpgradePath>();
 
     public float worldModelShrinkSpeed = 0.5f;
+
+    public event System.Action<UpgradeCategory, int> OnUpgradePurchasedOrEquipped;
 
     /// <summary>
     /// Currently equipped Remote tier index (0 to 13 — 1 starter + 13 upgrades):
@@ -125,26 +129,64 @@ public class UpgradeManager : MonoBehaviour
         }
 
         bool isTutorialPrePurchase = TutorialManager.IsTutorialStarterShopActive;
+        bool unlockAllArcade = IsArcadeUnlockAllMode();
 
         foreach (var path in upgradePaths)
         {
             if (path == null || path.tiers == null || path.tiers.Count == 0) continue;
 
-            if (isTutorialPrePurchase && (path.category == UpgradeCategory.MoneyMultiplier || path.category == UpgradeCategory.SpeedMultiplier))
+            if (unlockAllArcade)
+            {
+                path.maxAvailableTierIndex = path.tiers.Count - 1;
+            }
+            else if (isTutorialPrePurchase)
             {
                 path.unlockedIndices.Clear();
                 path.equippedIndex = -1;
-                for (int i = 0; i < path.tiers.Count; i++)
+                path.maxAvailableTierIndex = -1;
+                if (path.category != UpgradeCategory.RemoteUpgrade)
                 {
-                    if (path.tiers[i] != null && path.tiers[i].worldGameObject != null)
+                    for (int i = 0; i < path.tiers.Count; i++)
                     {
-                        path.tiers[i].worldGameObject.SetActive(false);
+                        if (path.tiers[i] != null && path.tiers[i].worldGameObject != null)
+                        {
+                            path.tiers[i].worldGameObject.SetActive(false);
+                        }
+                    }
+                }
+                else
+                {
+                    // Keep Tier 0 Remote visual visible on desk (as clickable station) while unowned tiers stay hidden
+                    for (int i = 1; i < path.tiers.Count; i++)
+                    {
+                        if (path.tiers[i] != null && path.tiers[i].worldGameObject != null)
+                        {
+                            path.tiers[i].worldGameObject.SetActive(false);
+                        }
+                    }
+                    if (path.tiers[0] != null && path.tiers[0].worldGameObject != null)
+                    {
+                        path.tiers[0].worldGameObject.SetActive(true);
                     }
                 }
                 continue;
             }
+            else if (!hasSavedUpgrades)
+            {
+                path.maxAvailableTierIndex = 0;
+            }
 
             if (!path.unlockedIndices.Contains(0)) path.unlockedIndices.Add(0);
+
+            int highestOwned = 0;
+            for (int i = 0; i < path.unlockedIndices.Count; i++)
+            {
+                if (path.unlockedIndices[i] > highestOwned) highestOwned = path.unlockedIndices[i];
+            }
+            if (path.maxAvailableTierIndex < highestOwned)
+            {
+                path.maxAvailableTierIndex = highestOwned;
+            }
 
             if (!hasSavedUpgrades)
             {
@@ -181,6 +223,8 @@ public class UpgradeManager : MonoBehaviour
                 PlayDvdMusicOnPathSources(path, path.tiers[equippedIdx].dvdMusic);
             }
         }
+
+        SetupWorldUpgradeStations();
     }
 
     /// <summary>
@@ -480,13 +524,80 @@ public class UpgradeManager : MonoBehaviour
         }
 
         if (remotePath.unlockedIndices == null) remotePath.unlockedIndices = new List<int>();
-        if (!remotePath.unlockedIndices.Contains(0))
+        if (!TutorialManager.IsTutorialStarterShopActive && !remotePath.unlockedIndices.Contains(0))
         {
             remotePath.unlockedIndices.Add(0);
         }
 
         // Also ensure DVD Player (SpeedMultiplier) and DVD Pile (MoneyMultiplier) have 12 total tiers (6 per column in the 2-column shop grid)!
         EnsurePlayerAndDvdPathsHave12Tiers();
+        ApplyDesignDocNamesAndPrices();
+    }
+
+    private void ApplyDesignDocNamesAndPrices()
+    {
+        if (upgradePaths == null) return;
+
+        float[] sharedPricingLadder = new float[]
+        {
+            0f, 50f, 100f, 500f, 1000f, 5000f, 10000f, 50000f, 100000f, 500000f, 1000000f, 5000000f, 10000000f, 50000000f
+        };
+
+        string[] playerNames = new string[]
+        {
+            "Pony Erik",
+            "Pony Erik HD",
+            "CanCung 3A70",
+            "LaBigG",
+            "BaraSonic HX",
+            "Pony Erik Max HD",
+            "GRAYHOUND BUSTER",
+            "BaraSonic Golden II",
+            "CanCung 7hXb4",
+            "WaterCooled Pony Pro Max HD +",
+            "hvbsdkafzjcvn;skl\\ajSDNLka"
+        };
+
+        string[] remoteNames = new string[]
+        {
+            "Stock Remote",
+            "Splitter Remote",
+            "Grabber Remote",
+            "Pinball Remote",
+            "Dino Remote",
+            "Pong Remote",
+            "Merger Remote",
+            "Stacker Remote",
+            "Eater Remote",
+            "Blocker Remote",
+            "Subway Surfer Remote",
+            "Hill Climb Remote",
+            "Color Shooter Remote",
+            "Omni Remote"
+        };
+
+        for (int p = 0; p < upgradePaths.Count; p++)
+        {
+            UpgradePath path = upgradePaths[p];
+            if (path == null || path.tiers == null) continue;
+
+            for (int i = 0; i < path.tiers.Count; i++)
+            {
+                UpgradeTier t = path.tiers[i];
+                if (t == null) continue;
+
+                t.cost = sharedPricingLadder[Mathf.Min(i, sharedPricingLadder.Length - 1)];
+
+                if (path.category == UpgradeCategory.SpeedMultiplier && i < playerNames.Length)
+                {
+                    t.tierName = playerNames[i];
+                }
+                else if (path.category == UpgradeCategory.RemoteUpgrade && i < remoteNames.Length)
+                {
+                    t.tierName = remoteNames[i];
+                }
+            }
+        }
     }
 
     public static GameObject FindRemoteVisualObjectInScene()
@@ -707,18 +818,16 @@ public class UpgradeManager : MonoBehaviour
     {
         if (tier == null) return 0m;
 
-        // In Tutorial Starter Store mode, the two starter items (Tier 0 Disc & Tier 0 Player) cost $500 each ($1,000 combined)
+        // In Tutorial Starter Store mode, the three starter items dynamically sum to (wallet - $10) so $10 remains after buying all 3
         if (TutorialManager.IsTutorialStarterShopActive && TutorialManager.Instance != null)
         {
-            UpgradePath discPath = GetPathByCategory(UpgradeCategory.MoneyMultiplier);
-            if (discPath != null && discPath.tiers != null && discPath.tiers.Count > 0 && discPath.tiers[0] == tier)
+            for (int p = 0; p < upgradePaths.Count; p++)
             {
-                return (decimal)TutorialManager.Instance.starterDvdDiscCost;
-            }
-            UpgradePath playerPath = GetPathByCategory(UpgradeCategory.SpeedMultiplier);
-            if (playerPath != null && playerPath.tiers != null && playerPath.tiers.Count > 0 && playerPath.tiers[0] == tier)
-            {
-                return (decimal)TutorialManager.Instance.starterDvdPlayerCost;
+                UpgradePath path = upgradePaths[p];
+                if (path != null && path.tiers != null && path.tiers.Count > 0 && path.tiers[0] == tier)
+                {
+                    return TutorialManager.Instance.GetStarterItemCost(path.category);
+                }
             }
         }
 
@@ -728,12 +837,18 @@ public class UpgradeManager : MonoBehaviour
 
     public bool TryPurchaseUpgrade(UpgradePath path, int targetIndex)
     {
+        if (path == null || path.tiers == null || targetIndex < 0 || targetIndex >= path.tiers.Count) return false;
+        if (!IsTierAvailableToBuy(path, targetIndex)) return false;
         if (path.unlockedIndices.Contains(targetIndex)) return true;
 
         decimal cost = GetTierCost(path.tiers[targetIndex]);
         if (bouncer != null && bouncer.TrySpendMoney(cost))
         {
             path.unlockedIndices.Add(targetIndex);
+            if (targetIndex > path.maxAvailableTierIndex)
+            {
+                path.maxAvailableTierIndex = targetIndex;
+            }
             if (RunSaveManager.HasInstance)
             {
                 RunSaveManager.Instance.RecordItemPurchased();
@@ -741,6 +856,374 @@ public class UpgradeManager : MonoBehaviour
             return true;
         }
         return false;
+    }
+
+    public bool IsArcadeUnlockAllMode()
+    {
+        return false;
+    }
+
+    public bool IsTierAvailableToBuy(UpgradePath path, int tierIndex)
+    {
+        if (path == null || path.tiers == null || tierIndex < 0 || tierIndex >= path.tiers.Count) return false;
+        if (IsArcadeUnlockAllMode()) return true;
+        if (path.unlockedIndices != null && path.unlockedIndices.Contains(tierIndex)) return true;
+        return tierIndex <= path.maxAvailableTierIndex;
+    }
+
+    public bool CanAffordUpgrade(UpgradePath path, int targetIndex)
+    {
+        if (!IsTierAvailableToBuy(path, targetIndex)) return false;
+        if (path.unlockedIndices != null && path.unlockedIndices.Contains(targetIndex)) return true;
+        decimal wallet = bouncer != null ? bouncer.currentMoney : 0m;
+        return wallet >= GetTierCost(path.tiers[targetIndex]);
+    }
+
+    public bool HasAnyLockedTiersRemaining()
+    {
+        if (upgradePaths == null) return false;
+        for (int p = 0; p < upgradePaths.Count; p++)
+        {
+            UpgradePath path = upgradePaths[p];
+            if (path == null || path.tiers == null || path.tiers.Count == 0) continue;
+            if (path.maxAvailableTierIndex < path.tiers.Count - 1) return true;
+        }
+        return false;
+    }
+
+    private bool TryGetNextCheapestLockedUpgrade(out UpgradePath bestPath, out int bestTierIndex, out decimal bestCost)
+    {
+        bestPath = null;
+        bestTierIndex = -1;
+        bestCost = decimal.MaxValue;
+
+        if (upgradePaths == null) return false;
+
+        for (int p = 0; p < upgradePaths.Count; p++)
+        {
+            UpgradePath path = upgradePaths[p];
+            if (path == null || path.tiers == null || path.tiers.Count == 0) continue;
+
+            int nextIdx = path.maxAvailableTierIndex + 1;
+            if (nextIdx < 0 || nextIdx >= path.tiers.Count || path.tiers[nextIdx] == null) continue;
+
+            decimal cost = GetTierCost(path.tiers[nextIdx]);
+            if (cost < bestCost || (cost == bestCost && nextIdx < bestTierIndex))
+            {
+                bestCost = cost;
+                bestPath = path;
+                bestTierIndex = nextIdx;
+            }
+        }
+
+        return bestPath != null;
+    }
+
+    public bool ShouldTriggerNextUnknownUnlockCall(decimal currentMoney, float elapsedSinceLastWave)
+    {
+        if (IsArcadeUnlockAllMode() || TutorialManager.IsTutorialActive) return false;
+        if (elapsedSinceLastWave < 6f) return false;
+
+        if (!TryGetNextCheapestLockedUpgrade(out _, out _, out decimal nextCost))
+        {
+            return false;
+        }
+
+        return currentMoney >= nextCost * 0.75m;
+    }
+
+    public List<string> UnlockNextUpgradeWave()
+    {
+        List<string> unlockedDescriptions = new List<string>();
+        if (!TryGetNextCheapestLockedUpgrade(out UpgradePath path, out int nextIdx, out decimal nextCost))
+        {
+            return unlockedDescriptions;
+        }
+
+        path.maxAvailableTierIndex = nextIdx;
+        UpgradeTier t = path.tiers[nextIdx];
+        if (t != null)
+        {
+            string catLabel = GetCategoryDisplayLabel(path.category);
+            unlockedDescriptions.Add($"- {t.tierName} ({catLabel}, {CurrencyFormatter.Format(nextCost)})");
+        }
+
+        if (WorldSpaceUpgradeMenu.ActiveMenu != null && WorldSpaceUpgradeMenu.ActiveMenu.IsMenuOpen)
+        {
+            WorldSpaceUpgradeMenu.ActiveMenu.RefreshCurrentCategoryView();
+        }
+
+        return unlockedDescriptions;
+    }
+
+    public static string GetCategoryDisplayLabel(UpgradeCategory category)
+    {
+        switch (category)
+        {
+            case UpgradeCategory.SpeedMultiplier: return "DVD Player";
+            case UpgradeCategory.MoneyMultiplier: return "DVD Disc";
+            case UpgradeCategory.RemoteUpgrade: return "TV Remote";
+            default: return "Upgrade";
+        }
+    }
+
+    public void SetupWorldUpgradeStations()
+    {
+        string activeScene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name;
+        UpgradeTrigger[] triggers = FindObjectsOfType<UpgradeTrigger>(true);
+        GameObject dvdPlayersObj = null;
+        GameObject dvdsObj = null;
+        GameObject remoteObj = null;
+
+        for (int i = 0; i < triggers.Length; i++)
+        {
+            UpgradeTrigger tr = triggers[i];
+            if (tr == null) continue;
+            if (!string.IsNullOrEmpty(activeScene) && tr.gameObject.scene.name != activeScene) continue;
+            string n = tr.gameObject.name.ToLowerInvariant();
+            if (n.Contains("dvdplayer")) dvdPlayersObj = tr.gameObject;
+            else if (n.Contains("dvds")) dvdsObj = tr.gameObject;
+            else if (n.Contains("remote")) remoteObj = tr.gameObject;
+        }
+
+        if (dvdPlayersObj == null) dvdPlayersObj = GameObject.Find("dvdplayers");
+        if (dvdsObj == null) dvdsObj = GameObject.Find("dvds");
+        if (dvdsObj == null) dvdsObj = FindRootDvdStackObjectInScene();
+        if (remoteObj == null)
+        {
+            if (TVFocusController.Instance != null && TVFocusController.Instance.remoteInteractable != null)
+            {
+                remoteObj = TVFocusController.Instance.remoteInteractable.gameObject;
+            }
+            if (remoteObj == null) remoteObj = GameObject.Find("remote");
+        }
+
+        ConfigureStationTrigger(dvdPlayersObj, UpgradeCategory.SpeedMultiplier, "DVD Player Upgrades", repositionToTierBounds: true);
+        ConfigureStationTrigger(dvdsObj, UpgradeCategory.MoneyMultiplier, "DVD Disc Upgrades", repositionToTierBounds: true);
+        ConfigureStationTrigger(remoteObj, UpgradeCategory.RemoteUpgrade, "Remote Upgrades", repositionToTierBounds: false);
+    }
+
+    private void ConfigureStationTrigger(GameObject stationObj, UpgradeCategory category, string hoverLabel, bool repositionToTierBounds)
+    {
+        if (stationObj == null) return;
+
+        UpgradePath path = GetPathByCategory(category);
+        int pathIdx = GetPathIndexByCategory(category);
+
+        // Respect already-baked Collider & Transform in the scene; only add/fit a BoxCollider if none exists.
+        if (stationObj.GetComponent<Collider>() == null)
+        {
+            if (path != null && TryGetPathVisualBounds(path, out Bounds visualBounds))
+            {
+                if (repositionToTierBounds && stationObj.transform.childCount == 0)
+                {
+                    stationObj.transform.position = visualBounds.center;
+                    stationObj.transform.rotation = Quaternion.identity;
+                    stationObj.transform.localScale = Vector3.one;
+
+                    BoxCollider box = stationObj.AddComponent<BoxCollider>();
+                    box.center = Vector3.zero;
+                    box.size = visualBounds.size * 1.05f;
+                }
+                else
+                {
+                    BoxCollider box = stationObj.AddComponent<BoxCollider>();
+                    Vector3 wc = visualBounds.center;
+                    Vector3 we = visualBounds.extents;
+                    Bounds localBounds = default;
+                    bool hasLocal = false;
+                    for (int sx = -1; sx <= 1; sx += 2)
+                    {
+                        for (int sy = -1; sy <= 1; sy += 2)
+                        {
+                            for (int sz = -1; sz <= 1; sz += 2)
+                            {
+                                Vector3 localPt = stationObj.transform.InverseTransformPoint(
+                                    new Vector3(wc.x + we.x * sx, wc.y + we.y * sy, wc.z + we.z * sz));
+                                if (!hasLocal)
+                                {
+                                    localBounds = new Bounds(localPt, Vector3.zero);
+                                    hasLocal = true;
+                                }
+                                else
+                                {
+                                    localBounds.Encapsulate(localPt);
+                                }
+                            }
+                        }
+                    }
+                    box.center = localBounds.center;
+                    box.size = localBounds.size * 1.05f;
+                }
+            }
+            else
+            {
+                stationObj.AddComponent<BoxCollider>();
+            }
+        }
+
+        UpgradeTrigger trig = stationObj.GetComponent<UpgradeTrigger>();
+        if (trig == null) trig = stationObj.AddComponent<UpgradeTrigger>();
+        trig.pathIndex = pathIdx;
+        trig.useCategoryOverride = true;
+        trig.categoryOverride = category;
+        trig.targetMenu = WorldSpaceUpgradeMenu.FindBestMenuInstance();
+        trig.enabled = true;
+
+        InteractableObject io = stationObj.GetComponent<InteractableObject>();
+        if (io == null) io = stationObj.AddComponent<InteractableObject>();
+        io.hoverText = hoverLabel;
+        // Replace any stale serialized m_PersistentCalls (e.g. old Remote -> PickUpRemote)
+        io.onClick = new UnityEngine.Events.UnityEvent();
+        io.onClick.AddListener(trig.OpenUpgradeMenu);
+
+        bool shouldBeEnabled = true;
+        if (TutorialManager.IsTutorialActive && TutorialManager.Instance != null)
+        {
+            shouldBeEnabled = TutorialManager.Instance.ShouldStationBeInteractable(category);
+        }
+        if (shouldBeEnabled && !stationObj.activeSelf)
+        {
+            stationObj.SetActive(true);
+        }
+        io.enabled = shouldBeEnabled;
+        Collider stationCol = stationObj.GetComponent<Collider>();
+        if (stationCol != null) stationCol.enabled = shouldBeEnabled;
+    }
+
+    private static GameObject FindRootDvdStackObjectInScene()
+    {
+        string activeScene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name;
+        Transform[] allTransforms = GameObject.FindObjectsByType<Transform>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        GameObject childFallback = null;
+        for (int i = 0; i < allTransforms.Length; i++)
+        {
+            Transform t = allTransforms[i];
+            if (t == null || (!string.IsNullOrEmpty(activeScene) && t.gameObject.scene.name != activeScene)) continue;
+            if (string.Equals(t.name, "dvdv", System.StringComparison.OrdinalIgnoreCase))
+            {
+                if (t.parent == null) return t.gameObject;
+                if (childFallback == null) childFallback = t.gameObject;
+            }
+        }
+        return childFallback;
+    }
+
+    public bool TryGetPathVisualBounds(UpgradePath path, out Bounds combinedBounds)
+    {
+        combinedBounds = default;
+        bool hasAny = false;
+        if (path == null || path.tiers == null) return false;
+
+        // Prefer currently active/equipped tier's world model first
+        if (path.equippedIndex >= 0 && path.equippedIndex < path.tiers.Count && path.tiers[path.equippedIndex] != null)
+        {
+            GameObject equippedWgo = path.tiers[path.equippedIndex].worldGameObject;
+            if (equippedWgo != null && TryGetHierarchyBounds(equippedWgo, ref combinedBounds))
+            {
+                hasAny = true;
+            }
+        }
+
+        if (!hasAny)
+        {
+            for (int i = 0; i < path.tiers.Count; i++)
+            {
+                if (path.tiers[i] == null || path.tiers[i].worldGameObject == null) continue;
+                GameObject wgo = path.tiers[i].worldGameObject;
+                if (TryGetHierarchyBounds(wgo, ref combinedBounds))
+                {
+                    hasAny = true;
+                }
+                else
+                {
+                    Bounds fallback = new Bounds(wgo.transform.position, new Vector3(0.32f, 0.16f, 0.32f));
+                    if (!hasAny) { combinedBounds = fallback; hasAny = true; }
+                    else combinedBounds.Encapsulate(fallback);
+                }
+            }
+        }
+
+        if (!hasAny && path.category == UpgradeCategory.MoneyMultiplier)
+        {
+            GameObject dvdvObj = FindRootDvdStackObjectInScene();
+            if (dvdvObj != null)
+            {
+                if (TryGetHierarchyBounds(dvdvObj, ref combinedBounds))
+                {
+                    hasAny = true;
+                }
+                else
+                {
+                    combinedBounds = new Bounds(dvdvObj.transform.position, new Vector3(0.28f, 0.16f, 0.28f));
+                    hasAny = true;
+                }
+            }
+        }
+
+        return hasAny;
+    }
+
+    public static bool TryGetHierarchyBounds(GameObject root, ref Bounds bounds)
+    {
+        if (root == null) return false;
+        bool hasAny = bounds.size.sqrMagnitude > 0.00001f;
+        Renderer[] rends = root.GetComponentsInChildren<Renderer>(true);
+        for (int i = 0; i < rends.Length; i++)
+        {
+            Renderer r = rends[i];
+            if (r == null) continue;
+            if (!r.enabled && r.gameObject == root && root.transform.childCount > 0) continue;
+
+            Bounds b = default;
+            bool gotBounds = false;
+            if (r.enabled && r.gameObject.activeInHierarchy && r.bounds.size.sqrMagnitude >= 0.000001f)
+            {
+                b = r.bounds;
+                gotBounds = true;
+            }
+            else if (r is MeshRenderer)
+            {
+                MeshFilter mf = r.GetComponent<MeshFilter>();
+                if (mf != null && mf.sharedMesh != null)
+                {
+                    Bounds lb = mf.sharedMesh.bounds;
+                    Vector3 c = lb.center;
+                    Vector3 e = lb.extents;
+                    for (int sx = -1; sx <= 1; sx += 2)
+                    {
+                        for (int sy = -1; sy <= 1; sy += 2)
+                        {
+                            for (int sz = -1; sz <= 1; sz += 2)
+                            {
+                                Vector3 worldPt = r.transform.TransformPoint(new Vector3(c.x + e.x * sx, c.y + e.y * sy, c.z + e.z * sz));
+                                if (!gotBounds)
+                                {
+                                    b = new Bounds(worldPt, Vector3.zero);
+                                    gotBounds = true;
+                                }
+                                else
+                                {
+                                    b.Encapsulate(worldPt);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if (!gotBounds || b.size.sqrMagnitude < 0.000001f) continue;
+
+            if (!hasAny)
+            {
+                bounds = b;
+                hasAny = true;
+            }
+            else
+            {
+                bounds.Encapsulate(b);
+            }
+        }
+        return hasAny;
     }
 
     public BoosterObject GetTierBooster(UpgradeTier tier)
@@ -790,6 +1273,91 @@ public class UpgradeManager : MonoBehaviour
         }
     }
 
+    private void UpdateTopDvdPileColor(UpgradePath path, int targetIndex)
+    {
+        if (path == null || path.category != UpgradeCategory.MoneyMultiplier) return;
+        if (path.tiers == null || targetIndex < 0 || targetIndex >= path.tiers.Count) return;
+
+        UpgradeTier tier = path.tiers[targetIndex];
+        GameObject previewSource = tier != null ? tier.previewPrefab : null;
+        if (previewSource == null) return;
+
+        MeshRenderer[] srcRenderers = previewSource.GetComponentsInChildren<MeshRenderer>(true);
+        if (srcRenderers == null || srcRenderers.Length == 0) return;
+
+        Dictionary<string, Material[]> matsByPartName = new Dictionary<string, Material[]>(System.StringComparer.OrdinalIgnoreCase);
+        Material[] fallbackMats = null;
+        for (int i = 0; i < srcRenderers.Length; i++)
+        {
+            MeshRenderer sr = srcRenderers[i];
+            if (sr == null) continue;
+            Material[] shared = sr.sharedMaterials;
+            if (shared == null || shared.Length == 0) continue;
+            if (fallbackMats == null) fallbackMats = shared;
+            if (!matsByPartName.ContainsKey(sr.gameObject.name))
+            {
+                matsByPartName[sr.gameObject.name] = shared;
+            }
+        }
+        if (fallbackMats == null) return;
+
+        GameObject dvdStackRoot = FindRootDvdStackObjectInScene();
+        if (dvdStackRoot == null) return;
+
+        MeshRenderer[] stackRenderers = dvdStackRoot.GetComponentsInChildren<MeshRenderer>(true);
+        if (stackRenderers == null || stackRenderers.Length == 0) return;
+
+        // Group child Torus/mesh renderers by their immediate parent disc so we recolor the physically highest disc in the stack
+        Dictionary<Transform, List<MeshRenderer>> discGroups = new Dictionary<Transform, List<MeshRenderer>>();
+        for (int i = 0; i < stackRenderers.Length; i++)
+        {
+            MeshRenderer mr = stackRenderers[i];
+            if (mr == null || !mr.gameObject.activeInHierarchy || !mr.enabled) continue;
+            Transform discParent = mr.transform.parent != null ? mr.transform.parent : mr.transform;
+            if (!discGroups.TryGetValue(discParent, out List<MeshRenderer> list))
+            {
+                list = new List<MeshRenderer>();
+                discGroups[discParent] = list;
+            }
+            list.Add(mr);
+        }
+
+        List<MeshRenderer> topDiscRenderers = null;
+        float highestY = float.NegativeInfinity;
+        foreach (KeyValuePair<Transform, List<MeshRenderer>> kvp in discGroups)
+        {
+            List<MeshRenderer> group = kvp.Value;
+            float avgY = 0f;
+            int count = 0;
+            for (int i = 0; i < group.Count; i++)
+            {
+                if (group[i] == null) continue;
+                avgY += group[i].bounds.center.y;
+                count++;
+            }
+            if (count == 0) continue;
+            avgY /= count;
+            if (avgY > highestY)
+            {
+                highestY = avgY;
+                topDiscRenderers = group;
+            }
+        }
+
+        if (topDiscRenderers == null) return;
+
+        for (int i = 0; i < topDiscRenderers.Count; i++)
+        {
+            MeshRenderer mr = topDiscRenderers[i];
+            if (mr == null) continue;
+            if (!matsByPartName.TryGetValue(mr.gameObject.name, out Material[] targetMats))
+            {
+                targetMats = fallbackMats;
+            }
+            mr.sharedMaterials = targetMats;
+        }
+    }
+
     public void FinalizeEquip(UpgradePath path, int targetIndex)
     {
         int previousIndex = path.equippedIndex;
@@ -815,6 +1383,7 @@ public class UpgradeManager : MonoBehaviour
         {
             if (bouncer != null) bouncer.SetMoneyMultiplier(newMultiplier);
             ApplyWorldVisualsAnimated(path, previousIndex, targetIndex);
+            UpdateTopDvdPileColor(path, targetIndex);
             if (path.targetVideoPlayer != null)
             {
                 StartCoroutine(PlayVideoTransition(path, targetIndex));
@@ -828,8 +1397,8 @@ public class UpgradeManager : MonoBehaviour
         else if (path.category == UpgradeCategory.RemoteUpgrade)
         {
             int newRemoteTier = Mathf.Clamp(targetIndex, 0, path.tiers.Count - 1);
-            bool oldSupportsBumpers = (ActiveRemoteTier == 3 || ActiveRemoteTier == 8);
-            bool newSupportsBumpers = (newRemoteTier == 3 || newRemoteTier == 8);
+            bool oldSupportsBumpers = (ActiveRemoteTier == 3 || ActiveRemoteTier == 13);
+            bool newSupportsBumpers = (newRemoteTier == 3 || newRemoteTier == 13);
 
             if (oldSupportsBumpers && !newSupportsBumpers)
             {
@@ -838,6 +1407,8 @@ public class UpgradeManager : MonoBehaviour
             ActiveRemoteTier = newRemoteTier;
             ApplyWorldVisualsAnimated(path, previousIndex, targetIndex);
         }
+
+        OnUpgradePurchasedOrEquipped?.Invoke(path.category, targetIndex);
 
         if (TutorialManager.IsTutorialActive && TutorialManager.Instance != null)
         {
@@ -923,6 +1494,7 @@ public class UpgradeManager : MonoBehaviour
         }
 
         UpdateLogoMaterial(path, targetIndex);
+        UpdateTopDvdPileColor(path, targetIndex);
 
         if (path.category == UpgradeCategory.SpeedMultiplier)
         {

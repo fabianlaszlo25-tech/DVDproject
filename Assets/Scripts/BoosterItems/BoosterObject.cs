@@ -48,7 +48,12 @@ public enum BoosterStat
     // --- Inflation & Penalties (BarManager) ---
     BaseFoodCost,
     InflationRatePerDollar,
-    PenaltyMultiplier
+    PenaltyMultiplier,
+
+    // --- Special Mechanics ---
+    CornerHitChance,
+    SleepExtraBeerUses,
+    SleepExtraNicotineUses
 }
 
 public enum ModifierMode
@@ -172,6 +177,12 @@ public class BoosterObject : MonoBehaviour
             mode = original.mode,
             value = original.value
         };
+
+        if (original.stat == BoosterStat.CornerHitChance && original.mode == ModifierMode.PercentageChange)
+        {
+            inverse.value = -original.value;
+            return inverse;
+        }
 
         switch (original.mode)
         {
@@ -354,6 +365,31 @@ public class BoosterObject : MonoBehaviour
             case BoosterStat.PenaltyMultiplier:
                 if (barManager != null)
                     barManager.penaltyMultiplier = Mathf.Max(1f, CalculateFloat(barManager.penaltyMultiplier, mod));
+                break;
+
+            // --- Special Mechanics ---
+            case BoosterStat.CornerHitChance:
+                if (economyBouncer != null)
+                {
+                    if (mod.mode == ModifierMode.PercentageChange)
+                        economyBouncer.cornerHitChanceBonus = Mathf.Max(0f, economyBouncer.cornerHitChanceBonus + (mod.value / 100f));
+                    else
+                        economyBouncer.cornerHitChanceBonus = Mathf.Max(0f, CalculateFloat(economyBouncer.cornerHitChanceBonus, mod));
+                }
+                break;
+
+            case BoosterStat.SleepExtraBeerUses:
+                if (RunSaveManager.HasInstance)
+                {
+                    RunSaveManager.Instance.extraBeerUsesPerSleep = Mathf.Max(0, RunSaveManager.Instance.extraBeerUsesPerSleep + Mathf.RoundToInt(mod.value));
+                }
+                break;
+
+            case BoosterStat.SleepExtraNicotineUses:
+                if (RunSaveManager.HasInstance)
+                {
+                    RunSaveManager.Instance.extraNicotineUsesPerSleep = Mathf.Max(0, RunSaveManager.Instance.extraNicotineUsesPerSleep + Mathf.RoundToInt(mod.value));
+                }
                 break;
         }
     }

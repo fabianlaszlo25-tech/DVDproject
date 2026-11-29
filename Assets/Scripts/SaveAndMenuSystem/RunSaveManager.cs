@@ -138,6 +138,10 @@ public class RunSaveManager : MonoBehaviour
     public int highConsumedCount;
     public int nicotinedConsumedCount;
 
+    [Header("Permanent Sleep Substance Bonuses")]
+    public int extraBeerUsesPerSleep;
+    public int extraNicotineUsesPerSleep;
+
     [Header("Final Score Weights")]
     public float scorePerDollarEarned = 10f;
     public int scorePerDaySurvived = 250;
@@ -165,6 +169,8 @@ public class RunSaveManager : MonoBehaviour
         public string pathName;
         public UpgradeCategory category;
         public int equippedIndex;
+        public int maxAvailableTierIndex = 0;
+        public bool hasSavedAvailability = false;
         public List<int> unlockedIndices = new List<int>();
     }
 
@@ -574,6 +580,15 @@ public class RunSaveManager : MonoBehaviour
             trashCleanedYesterday = trashCleanedThisDay;
             trashCleanedThisDay = 0;
 
+            for (int i = 0; i < extraBeerUsesPerSleep; i++)
+            {
+                RecordSubstanceConsumed(ConsumableVisualEffectType.Drunk);
+            }
+            for (int i = 0; i < extraNicotineUsesPerSleep; i++)
+            {
+                RecordSubstanceConsumed(ConsumableVisualEffectType.Nicotined);
+            }
+
             substancesConsumedYesterday = substancesConsumedThisDay;
             substancesConsumedThisDay = 0;
 
@@ -729,6 +744,8 @@ public class RunSaveManager : MonoBehaviour
         caffeinatedConsumedCount = 0;
         highConsumedCount = 0;
         nicotinedConsumedCount = 0;
+        extraBeerUsesPerSleep = 0;
+        extraNicotineUsesPerSleep = 0;
 
         hasSavedPlayerBars = false;
         hasSavedBouncerState = false;
@@ -960,6 +977,8 @@ public class RunSaveManager : MonoBehaviour
                     pathName = path.pathName,
                     category = path.category,
                     equippedIndex = path.equippedIndex,
+                    maxAvailableTierIndex = path.maxAvailableTierIndex,
+                    hasSavedAvailability = true,
                     unlockedIndices = new List<int>(path.unlockedIndices)
                 };
                 if (!pathState.unlockedIndices.Contains(0))
@@ -1363,6 +1382,20 @@ public class RunSaveManager : MonoBehaviour
                 }
 
                 path.equippedIndex = Mathf.Clamp(saved.equippedIndex, 0, path.tiers.Count - 1);
+
+                int highestOwned = 0;
+                foreach (int idx in path.unlockedIndices)
+                {
+                    if (idx > highestOwned) highestOwned = idx;
+                }
+                if (saved.hasSavedAvailability)
+                {
+                    path.maxAvailableTierIndex = Mathf.Clamp(Mathf.Max(saved.maxAvailableTierIndex, highestOwned), 0, path.tiers.Count - 1);
+                }
+                else
+                {
+                    path.maxAvailableTierIndex = Mathf.Clamp(highestOwned, 0, path.tiers.Count - 1);
+                }
             }
         }
     }

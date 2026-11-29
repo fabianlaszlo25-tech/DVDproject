@@ -1,0 +1,212 @@
+3D MODELING LIST & BLENDER PROMPTS
+====================================
+
+General Blender Guidelines (for every prompt below):
+- Build clean, editable mid-poly quad topology with realistic proportions, crisp edge flow / bevels, and logical separate sub-objects (not one fused blob) so each prop can be further edited or refined in Blender later.
+- Set object origin at bottom-center (or resting contact surface), real-world scale in meters (1 Blender unit = 1m), apply rotation & scale before exporting FBX, UV unwrap cleanly without overlapping islands.
+
+----------------------------------------------------------------------
+1. PRIORITY REPLACEMENT (EXPLICITLY REQUESTED)
+----------------------------------------------------------------------
+
+[Furnace] (Replaces FirePlaceV1.fbx)
+Prompt:
+Create a detailed, editable mid-poly Blender base mesh of an old, beat-up cast-iron apartment furnace / potbelly wood-and-coal stove. Include separate logical parts: main ribbed cylindrical or boxy iron body, hinged front fire door with a recessed vent shutter and handle latch, a small grated ash drawer at the base, four sturdy splayed cast-iron legs, an interior ember tray with irregular coal/ash chunks behind a slatted grate, and a segmented cylindrical stovepipe collar rising from the top rear. Use clean quad topology with supporting edge loops so the iron plates, hinges, and vents can be easily adjusted or subdivided later.
+
+----------------------------------------------------------------------
+2. DVD PLAYERS — ALL 11 TIERS (SEPARATE UNIQUE MESHES)
+----------------------------------------------------------------------
+Note: Currently all tiers share playerbasic.fbx with material swaps. Each tier below needs its own distinct chassis silhouette as an editable mid-poly Blender base mesh (~0.45m wide x 0.25m deep, proportions matching a tabletop disc player). Separate case shell, front faceplate, disc tray, buttons, display window, and special tier hardware into distinct objects/parts.
+
+Tier 0 — Pony Erik
+Prompt:
+Clean mid-poly Blender base mesh of a dirt-cheap late-90s / early-2000s plastic DVD player: boxy rectangular chassis with slightly yellowed/scuffed front bezel, simple rectangular disc tray door, recessed monochrome 4-digit LCD display window, three basic tactile buttons (Power, Open/Close, Play), and small rubber feet.
+
+Tier 1 — Pony Erik HD
+Prompt:
+Mid-poly Blender base mesh of a slightly sleeker early-HD DVD player: thinner tapered aluminum-trimmed front fascia, glossy-style beveled disc tray cover centered over a slim chrome accent strip, small circular jog/play button cluster, cooling vent slots along the side panels, and rear RCA/HDMI port cutouts.
+
+Tier 2 — CanCung 3A70
+Prompt:
+Mid-poly Blender base mesh of a budget knockoff "CanCung 3A70" DVD player: chunky asymmetrical black plastic faceplate with an oversized circular status LED ring on the left, wide trapezoidal disc bay, raised embossed geometric trim ridges across the top lid, and bulky cylindrical rubber isolation feet.
+
+Tier 3 — LaBigG
+Prompt:
+Mid-poly Blender base mesh of an industrial/oversized "LaBigG" hi-fi DVD deck: taller thick brushed-metal chassis with heavy beveled front grab handles on the left and right edges, dual-window segmented VFD display, tactile rotary dial knob next to the disc tray, and prominent side heatsink fins.
+
+Tier 4 — BaraSonic HX
+Prompt:
+Mid-poly Blender base mesh of a sporty/retro-futuristic Y2K "BaraSonic HX" player: slanted wedge front bezel, translucent angled window showing the spinning disc hub inside a top-loading or half-exposed tray pocket, twin glowing-ready light pipes along the bottom edge, and sharp chamfered body panels.
+
+Tier 5 — Pony Erik Max HD
+Prompt:
+Mid-poly Blender base mesh of a flagship consumer "Pony Erik Max HD" deck: wide stacked two-tier faceplate with drop-down lower compartment panel covering auxiliary controls, wide center panoramic status screen, precision-beveled optical disc drawer, and machined metallic cone feet.
+
+Tier 6 — GRAYHOUND BUSTER
+Prompt:
+Mid-poly Blender base mesh of a rugged VHS/DVD combo-style "GRAYHOUND BUSTER" beast: heavy reinforced industrial enclosure with corner bumper brackets, chunky dual-slot or top-armored loader mechanism, small armored diagnostic gauge/VU meter window, heavy toggle power switch, and top ventilation grille louver plates.
+
+Tier 7 — BaraSonic Golden II
+Prompt:
+Mid-poly Blender base mesh of an absurd luxury/audiophile "BaraSonic Golden II" player: thick sculpted champagne-brass faceplate with inset ornamental filigree trim plates, solid turned brass rotary dials, thick dampening copper-style baseplate beneath chunky spike-and-disc isolation feet, and jeweled center tray bezel.
+
+Tier 8 — CanCung 7hXb4
+Prompt:
+Mid-poly Blender base mesh of an over-engineered "CanCung 7hXb4" prototype deck: angular cyber-industrial casing with exposed internal frame rails, transparent circular top window revealing a multi-lens laser pickup assembly, dual digital readout displays, external ribbon/braided jumper cable on the side, and aggressive louvered exhaust shrouds.
+
+Tier 9 — WaterCooled Pony Pro Max HD +
+Prompt:
+Mid-poly Blender base mesh of an absurd custom water-cooled DVD player: modified desktop-hi-fi deck with a transparent cylindrical coolant reservoir mounted on top/side, two curved clear coolant tubes clamped with compression fittings leading to a front/side finned radiator block with dual visible axial fan blades and blades guard, plus digital temp/RPM panel on the faceplate.
+
+Tier 10 — hvbsdkafzjcvn;skl\ajSDNLka
+Prompt:
+Mid-poly Blender base mesh of an unhinged, Reality-breaking endgame DVD player: chaotic experimental machine built around a floating/cantilevered open gyroscope disc-drive ring suspended over an exposed circuit/transformer baseplate, layered asymmetrical cooling blades, clustered copper coils, three small mismatched readout screens bolted on at odd angles, and heavy industrial power conduits feeding into the deck.
+
+----------------------------------------------------------------------
+3. TV REMOTES — ALL 14 TIERS (SEPARATE UNIQUE MESHES)
+----------------------------------------------------------------------
+Note: Currently all tiers share RemoteControlTV.fbx with material swaps. Model each tier as an editable mid-poly Blender base mesh with separate body shell, battery cover, IR emitter dome/lens, and individual beveled buttons/joysticks/attachments so every remote looks distinct on the desk and in hand.
+
+Tier 0 — Stock Remote
+Prompt:
+Clean mid-poly Blender base mesh of a generic worn 2000s CRT TV remote: flat rectangular tapered plastic body with rounded corners, exposed IR bulb at the tip, molded rubber number pad, rocker volume/channel bars, and a big red Power button.
+
+Tier 1 — Splitter Remote
+Prompt:
+Mid-poly Blender base mesh of a modified "Splitter Remote": classic TV remote body cleanly split down the middle at the front into a Y-shaped dual-emitter fork with two angled IR LED bulbs protruding from twin clear tips, and a central toggle switch marked near the neck.
+
+Tier 2 — Grabber Remote
+Prompt:
+Mid-poly Blender base mesh of a "Grabber Remote": chunky ergonomic remote shell fitted with a spring-loaded mechanical claw/pincer trigger mechanism or magnetic-grip parabolic dish tip at the front end, plus a contoured thumb grip trigger on the underside.
+
+Tier 3 — Pinball Remote
+Prompt:
+Mid-poly Blender base mesh of a "Pinball Remote": retro arcade-inspired remote shaped like a mini pinball table head with physical flipper paddle buttons mounted on both left and right sides, a real pull-back coiled spring plunger knob sticking out the bottom butt, and angled bumper domes on top.
+
+Tier 4 — Dino Remote
+Prompt:
+Mid-poly Blender base mesh of a "Dino Remote": toy-like jagged dinosaur-themed remote with molded dorsal spike ridges along the spine, two oversized chunky jump/duck arcade buttons, and an exaggerated open-jaw dinosaur snout framing the front IR emitter.
+
+Tier 5 — Pong Remote
+Prompt:
+Mid-poly Blender base mesh of a 1970s "Pong Remote": faux-woodgrain and brushed-aluminum paddle controller hybrid featuring a large smooth knurled rotary dial wheel in the center, single recessed fire/serve button, and retro angular console chamfering.
+
+Tier 6 — Merger Remote
+Prompt:
+Mid-poly Blender base mesh of a "Merger Remote": translucent/industrial laboratory remote housing two glass-bulb-style capacitor cylinders converging into a single heavy brass/copper focusing cone lens at the tip, with slider calibration switches along the top face.
+
+Tier 7 — Stacker Remote
+Prompt:
+Mid-poly Blender base mesh of a "Stacker Remote": modular block-shaped remote built out of tiered interlocking rectangular cube segments like a puzzle tower, featuring crisp square mechanical keycap buttons and a flat top crane/dropper trigger button.
+
+Tier 8 — Eater Remote
+Prompt:
+Mid-poly Blender base mesh of an "Eater Remote": chunky curved clam-shell or crescent-profiled remote with a serrated hinged bite-jaw mechanism or wide intake funnel at the front nose, flanked by oversized rounded tactile buttons.
+
+Tier 9 — Blocker Remote
+Prompt:
+Mid-poly Blender base mesh of a "Blocker Remote": heavy brutalist brick-style remote built from interlocking tetromino-like armored plates with recessed square matrix grid of tactile grid buttons and a sturdy raised perimeter guard bumper.
+
+Tier 10 — Subway Surfer Remote
+Prompt:
+Mid-poly Blender base mesh of a "Subway Surfer Remote": street-graffiti/handheld-console style remote with a wide directional D-pad thumb disk, three raised rail-track ribs running lengthwise down the faceplate, and a spray-can cap style front IR nozzle.
+
+Tier 11 — Hill Climb Remote
+Prompt:
+Mid-poly Blender base mesh of a "Hill Climb Remote": rugged off-road grip controller with two distinct foot-pedal-shaped rocker triggers (tall narrow Gas pedal on right, wide Brake pedal on left), mini analog dial gauges on the face, and tire-tread rubber side bumpers.
+
+Tier 12 — Color Shooter Remote
+Prompt:
+Mid-poly Blender base mesh of a "Color Shooter Remote": sleek slingshot/launcher remote featuring a subtle Y-forked front sight cradling a translucent glowing orb chamber, pull-back elastic/rail tensioner grip, and quick-select RGB color button trio.
+
+Tier 13 — Omni Remote
+Prompt:
+Mid-poly Blender base mesh of the ultimate "Omni Remote": multi-tiered sci-fi universal super-remote combining dual telescopic copper antennas, a central crystal/multifaceted multi-emitter lens array at the tip, precision micro-OLED display cutout, side rotary dials, trigger grips, and dozens of clearly separated metallic and backlit-ready switches.
+
+----------------------------------------------------------------------
+4. EDITED SHELF ITEMS (CURRENTLY UNITY PLACEHOLDER CUBES)
+----------------------------------------------------------------------
+
+[Used Toothbrush] (Cube_Shelf_Upper_1)
+Prompt:
+Editable mid-poly Blender base mesh of a worn, cheap plastic manual toothbrush resting on a surface. Separate handle, textured rubber thumb-grip insert, slightly angled neck, and clustered rows of bristles bent outward from heavy use.
+
+[Lucky Rock] (Cube_Shelf_Upper_2)
+Prompt:
+Editable mid-poly Blender base mesh of a palm-sized smooth river pebble with natural asymmetrical facet variation and an inset/carved four-leaf clover or star symbol on its upward-facing flat side (modeled cleanly with inset geometry so it reads nicely without needing high-res textures).
+
+[Empty bottle of AntiDepressants] (Cube_Shelf_Upper_3)
+Prompt:
+Editable mid-poly Blender base mesh of an empty cylindrical amber-style prescription pill bottle, with separate semi-translucent bottle body, wrapped paper prescription label sleeve, and removable ribbed child-safe cap resting either crooked on top or right next to it.
+
+[Empty Bottle of Wiskey] (Cube_Shelf_Upper_4)
+Prompt:
+Editable mid-poly Blender base mesh of an empty square-bodied glass whiskey bottle with rounded shoulder taper, hollow interior thickness for translucent glass shaders, separate front/neck paper label plates, and a loose/missing cork or twisted aluminum screw cap.
+
+[AAA Batteries] (Cube_Shelf_12)
+Prompt:
+Editable mid-poly Blender base mesh of a small cluster of 4 cylindrical AAA batteries — two standing upright, one lying on its side, and one resting diagonally on top or in a torn open cardboard/blister tray — with separate outer battery sleeves, metallic rim rings, and tiny protruding positive terminal nubs.
+
+[Boxes Of ciggies] (Cube_Shelf_13)
+Prompt:
+Editable mid-poly Blender base mesh of two slightly crushed flip-top cardboard cigarette packs stacked unevenly together, one lid popped half-open with 3–4 separate cylindrical filter cigarettes sticking out at different heights and 1 loose cigarette beside the pack.
+
+[Old TeddyBear] (Cube_Shelf_14)
+Prompt:
+Editable mid-poly Blender base mesh of a slouched, well-worn stuffed teddy bear sitting upright on a shelf, with rounded stitched limbs, separate stitched belly patch, oversized floppy ears, sewn snout, one round plastic button eye, and one empty socket with a crisscross X-stitch thread mesh.
+
+[4 leafed clover plant] (Cube_Shelf_15)
+Prompt:
+Editable mid-poly Blender base mesh of a small weathered terracotta flowerpot with beveled rim, mounded dirt disc inside, clustered slender arching stems topped with heart-shaped clover leaflets (three-leaf clusters around the base and one prominent taller four-leaf clover in the center).
+
+----------------------------------------------------------------------
+5. CONSUMABLES (PLACEHOLDER CUBES OR DIRTY TRASH PROPS)
+----------------------------------------------------------------------
+
+[Plant Based AntiDepressent] (HighInactive / HighActive — currently Unity Cube)
+Prompt:
+Editable mid-poly Blender base mesh of a small glass dispensary stash jar with a wooden/cork or black screw lid beside a chunky hand-rolled conical joint resting cleanly on a tiny metal/ceramic tray. Separate jar, lid, interior herb buds, tray, and rolled cone.
+
+[LipPillows] (NicotineInactive / NicotineActive — currently Unity Cube)
+Prompt:
+Editable mid-poly Blender base mesh of a sleek round plastic nicotine-pouch can with snap catch-lid slightly twisted open on top, revealing a ring of plump little rectangular pillow pouches inside plus 1–2 pouches sitting on the lid rim. Separate base tin, lid, catch cover, and individual pouches.
+
+[WHITEDRAGON ENERGY] (energyINACTIVE / energyACTIVE — replaces dirty orange trash can)
+Prompt:
+Editable mid-poly Blender base mesh of a clean, crisp 16oz tall aluminum energy drink can with realistic recessed bottom dome, tapered upper neck, separate lid rim groove, pull-tab, and popped drinking mouth cutout (clean retail prop rather than crushed garbage).
+
+[Beer Bottle] (beerInactive / beerActive — replaces dirty green trash bottle)
+Prompt:
+Editable mid-poly Blender base mesh of a clean standard brown longneck glass beer bottle with realistic wall thickness, crimped bottle-cap ring (plus separate removable crown cap), and curved front neck and body paper label meshes ready for a custom label texture.
+
+----------------------------------------------------------------------
+6. REMAINING UNEDITED PLACEHOLDER SHELF ITEMS (STILL UNITY CUBES)
+----------------------------------------------------------------------
+
+[Expired Xanax in a Pez Dispenser] (Cube_Shelf_11)
+Prompt:
+Editable mid-poly Blender base mesh of a quirky plastic spring-loaded novelty candy dispenser with a rectangular stemmed body, foot base, and a goofy hinged cartoon head tilted slightly back revealing a single oval pill tablet peeking out of the slot.
+
+[Questionable USB Thumbdrive] (Cube_Shelf_16)
+Prompt:
+Editable mid-poly Blender base mesh of a chunky 2000s plastic-and-aluminum USB flash drive with exposed recessed Type-A metal connector plug (with internal plastic tongue and contact pins), missing protective cap, lanyard loop tail, and tiny beveled indicator LED lens.
+
+[Pure Regret Paperweight] (Cube_Shelf_17)
+Prompt:
+Editable mid-poly Blender base mesh of a heavy faceted dome/diamond-cut glass paperweight with flat ground base and a separate jagged inner fractured core or trapped geometric object inside for glass refraction.
+
+[Knockoff Golden Buddha Statue] (Cube_Shelf_18)
+Prompt:
+Editable mid-poly Blender base mesh of a cheap hollow-resin chubby seated laughing Buddha figurine resting on a small stepped lotus/wood plinth, featuring soft rounded robe folds, beads, belly, and subtle chipped/chafed base rim details.
+
+[Broken Nostalgia Music Box] (Cube_Shelf_19)
+Prompt:
+Editable mid-poly Blender base mesh of a small hinged wooden keepsake music box propped half-open, with a visible brass winding key sticking out the right side, tiny pinned brass cylinder barrel, steel comb teeth plate inside, and one missing/broken comb tooth.
+
+[Half-Empty Anti-Depressant Bottle] (Cube_Shelf_Lower_1)
+Prompt:
+Editable mid-poly Blender base mesh of a taller cylindrical amber prescription bottle filled roughly halfway with a pile of individual two-tone capsule pills resting loosely inside behind a transparent-ready plastic cylinder and sealed white ribbed cap.
+
+[Optional — LanternV1 Replacement if keeping "Emotional Support Bong" slot] (LanternV1 currently uses medieval oil lantern mesh)
+Prompt:
+Editable mid-poly Blender base mesh of a heavy-base glass beaker bong with angled downstem tube, removable glass funnel bowl with handle nub, ice-pinch indentations along the neck, and smooth flared mouthpiece rim.

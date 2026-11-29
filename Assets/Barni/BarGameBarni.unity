@@ -14189,6 +14189,8 @@ MonoBehaviour:
   musicVolumeSlider: {fileID: 428027890}
   sfxVolumeSlider: {fileID: 222695824}
   sensitivitySlider: {fileID: 1950000112}
+  qualitySlider: {fileID: 0}
+  qualityLabelText: {fileID: 0}
   pausedAudioSource: {fileID: 1217594707}
   pausedSound: {fileID: 8300000, guid: f762d47df066519489f18eb70f5faf9e, type: 3}
   loopPausedSound: 1

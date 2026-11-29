@@ -51,6 +51,12 @@ public class GridCrawlerController : MonoBehaviour
 
     private bool isActing = false;
     public bool IsActing => isActing;
+    private float interactClickCooldown = 0f;
+
+    public void SuppressInteractionsFor(float seconds)
+    {
+        interactClickCooldown = Mathf.Max(interactClickCooldown, seconds);
+    }
 
     /// <summary>When true the player can't move or look around. Reset automatically when a new scene/player loads.</summary>
     public static bool InputFrozen = false;
@@ -177,12 +183,17 @@ public class GridCrawlerController : MonoBehaviour
             Story.KitchenPhone phone = Story.KitchenPhone.EnsureInstanceInScene();
             if (phone != null)
             {
-                Debug.Log("[GridCrawlerController] 'P' pressed in Editor: Telephone is now ringing! Walk over to the kitchen wall phone to answer it.");
+                Debug.Log("[GridCrawlerController] 'P' pressed in Editor: Telephone is now ringing! Walk over to the desk phone to answer it.");
                 phone.ForceRingPhoneInEditor();
                 return;
             }
         }
 #endif
+
+        if (interactClickCooldown > 0f)
+        {
+            interactClickCooldown = Mathf.Max(0f, interactClickCooldown - Time.unscaledDeltaTime);
+        }
 
         if (!PauseManager.IsGamePaused)
         {
@@ -328,6 +339,13 @@ public class GridCrawlerController : MonoBehaviour
             hudPauseButton.SetHoverState(false);
         }
 
+        // Delegate to WorldSpaceUpgradeMenu when zoomed into an upgrade station
+        if (WorldSpaceUpgradeMenu.ActiveMenu != null && WorldSpaceUpgradeMenu.ActiveMenu.IsMenuOpen)
+        {
+            WorldSpaceUpgradeMenu.ActiveMenu.HandleMenuCursorAndInput(cam);
+            return;
+        }
+
         // Delegate to TVFocusController when in TV Focus Mode
         if (isInTVFocusMode && TVFocusController.Instance != null)
         {
@@ -360,6 +378,13 @@ public class GridCrawlerController : MonoBehaviour
             {
                 hoveredArrow.TriggerAction();
             }
+            return;
+        }
+
+        if (interactClickCooldown > 0f || (cameraScript != null && cameraScript.IsExitingFocusTransition))
+        {
+            SetCrosshairModeState(CrosshairMode.Default);
+            textTargetScale = Vector3.zero;
             return;
         }
 
@@ -409,7 +434,7 @@ public class GridCrawlerController : MonoBehaviour
         if (Story.KitchenPhone.Instance != null && Story.KitchenPhone.Instance.IsRinging)
         {
             Bounds phoneBounds = Story.KitchenPhone.Instance.GetPhoneWorldBounds();
-            phoneBounds.Expand(0.38f);
+            phoneBounds.Expand(0.03f);
             if (phoneBounds.IntersectRay(ray, out float phoneDist) && phoneDist <= Mathf.Max(interactReach * 1.35f, 4.2f))
             {
                 InteractableObject phoneIo = Story.KitchenPhone.Instance.GetPrimaryInteractable();
@@ -426,7 +451,7 @@ public class GridCrawlerController : MonoBehaviour
         for (int i = 0; i < hits.Length; i++)
         {
             Collider col = hits[i].collider;
-            if (col == null) continue;
+            if (col == null || !col.enabled || col.transform.lossyScale.sqrMagnitude < 0.000001f) continue;
 
             InteractableObject io = col.GetComponentInParent<InteractableObject>();
             if (io == null) io = col.GetComponent<InteractableObject>();
@@ -440,34 +465,13 @@ public class GridCrawlerController : MonoBehaviour
             }
         }
 
-        if (bestInteractable != null) return true;
-
-        // 3. Forgiving SphereCast fallback for thin wall-mounted props
-        RaycastHit[] sphereHits = Physics.SphereCastAll(ray, 0.14f, interactReach, ~0, QueryTriggerInteraction.Collide);
-        for (int i = 0; i < sphereHits.Length; i++)
-        {
-            Collider col = sphereHits[i].collider;
-            if (col == null) continue;
-
-            InteractableObject io = col.GetComponentInParent<InteractableObject>();
-            if (io == null) io = col.GetComponent<InteractableObject>();
-            if (io == null) io = col.GetComponentInChildren<InteractableObject>();
-
-            if (io != null && io.enabled && sphereHits[i].distance < bestDist)
-            {
-                bestDist = sphereHits[i].distance;
-                bestInteractable = io;
-                bestHit = sphereHits[i];
-            }
-        }
-
         return bestInteractable != null;
     }
 
     /// <summary>While left click is held, anything trash under the cursor is cleared instantly (swipe cleaning).</summary>
     private void HandleTrashSwipeClearing()
     {
-        if (isInTVFocusMode || PauseManager.IsGamePaused) return;
+        if (isInTVFocusMode || PauseManager.IsGamePaused || interactClickCooldown > 0f || (cameraScript != null && cameraScript.IsExitingFocusTransition)) return;
         if (Mouse.current == null || !Mouse.current.leftButton.isPressed) return;
 
         // Cannot clean trash if at max dirtiness

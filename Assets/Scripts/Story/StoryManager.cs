@@ -62,6 +62,7 @@ namespace Story
             {
                 PopulateDefaultDeck();
             }
+            ApplyDesignDocCallOverrides();
 
             if (storyCardCanvas == null)
             {
@@ -95,6 +96,7 @@ namespace Story
             {
                 PopulateDefaultDeck();
             }
+            ApplyDesignDocCallOverrides();
 
             StoryCardData chosen = calls[currentCallIndex % calls.Count];
             currentCallIndex++;
@@ -118,18 +120,19 @@ namespace Story
                 contactName = "MOM",
                 contactRole = "Incoming Call",
                 portraitSprite = null,
-                narrativeText = "Sweetheart, are you eating well? I transferred a little grocery money to your account. Please don't spend it on anything dangerous.",
-                leftLabel = "DISMISS",
-                leftChoicePrompt = "I'm busy, don't worry about me",
-                leftOutcomeText = "You hung up cold. The empty apartment feels a little darker.",
-                leftDepressionDelta = 8f,
+                narrativeText = "Hi baby, ik its been a while since you called, are you doing okay, I know this must be a really hard time for you, your boss called me that he had to fire you listen I can send you little, I hope that\u2019s enough to last you for the week. Come over sometimes, ik its hard to travel know but we miss you. Just accept the money you don\u2019t have to say anything its fine..",
+                leftLabel = "DON'T ANSWER",
+                leftChoicePrompt = "Don't answer \u2014 refuse the money",
+                leftOutcomeText = "You didn't answer. You get no money, and the weight hits harder permanently.",
+                leftDepressionDelta = 10f,
+                leftPermanentDepressionGainPercent = 5f,
                 leftTirednessDelta = 0f,
                 leftMoneyDelta = 0f,
                 leftIsPositive = false,
-                rightLabel = "THANKS MOM",
-                rightChoicePrompt = "I promise I'm trying",
-                rightOutcomeText = "A rare warmth washes over you. You remember you're not completely alone.",
-                rightDepressionDelta = -15f,
+                rightLabel = "ACCEPT MONEY",
+                rightChoicePrompt = "Accept the $50",
+                rightOutcomeText = "Mom sent $50 to help get through the week.",
+                rightDepressionDelta = -10f,
                 rightTirednessDelta = 0f,
                 rightMoneyDelta = 50f,
                 rightIsPositive = true
@@ -166,48 +169,48 @@ namespace Story
                 contactName = "ALEX (OLD FRIEND)",
                 contactRole = "Social",
                 portraitSprite = null,
-                narrativeText = "Hey man! A few of us are grilling cheap burgers at the local park. You haven't left your apartment in weeks. Come out into the sunshine!",
+                narrativeText = "Sup dude! Me and my boy about to go hang out at the par, get some beers maybe go fishing or some, Roll your ass down here. We haven\u2019t seen you in ages, Kevin wants to do tricks on your wheelchair whatever could that mean",
                 leftLabel = "STAY INSIDE",
                 leftChoicePrompt = "Can't make it, got too much to do",
                 leftOutcomeText = "You stay curled in the dim room, watching the TV flicker in isolation.",
                 leftDepressionDelta = 12f,
-                leftTirednessDelta = -2f,
+                leftTirednessDelta = 0f,
                 leftMoneyDelta = 0f,
                 leftIsPositive = false,
-                rightLabel = "GO TO PARK",
-                rightChoicePrompt = "I'll drop by for an hour",
-                rightOutcomeText = "Fresh air, friendly laughter, and daylight remind you what life is like.",
-                rightDepressionDelta = -25f,
-                rightTirednessDelta = 6f,
-                rightMoneyDelta = -15f,
-                rightIsPositive = true
+                rightLabel = "STAY INSIDE",
+                rightChoicePrompt = "Can't make it, got too much to do",
+                rightOutcomeText = "You stay curled in the dim room, watching the TV flicker in isolation.",
+                rightDepressionDelta = 12f,
+                rightTirednessDelta = 0f,
+                rightMoneyDelta = 0f,
+                rightIsPositive = false
             });
 
-            // 4. Collection Agency
+            // 4. Tech Support Scam
             calls.Add(new StoryCardData
             {
                 id = "card_debt",
-                contactName = "CREDIT RECOVERY CORP",
-                contactRole = "Automated Collector",
+                contactName = "MICROZOF SUPPORT",
+                contactRole = "Tech Support",
                 portraitSprite = null,
-                narrativeText = "Automated Notice: Settle your disputed convenience fee of $80 immediately to avoid negative score penalties.",
-                leftLabel = "HANG UP",
-                leftChoicePrompt = "Hang up and block number",
-                leftOutcomeText = "You refuse to be swindled by automated extortion bots.",
+                narrativeText = "Hello sir thiz iz microzof support calling. Yor pi ci is hakkd so yu nid to send 500$ gift kard",
+                leftLabel = "DECLINE",
+                leftChoicePrompt = "Hang up on the scammer",
+                leftOutcomeText = "You hung up on the scammer. Not falling for that.",
                 leftDepressionDelta = -5f,
                 leftTirednessDelta = 0f,
                 leftMoneyDelta = 0f,
                 leftIsPositive = true,
-                rightLabel = "PAY PENALTY",
-                rightChoicePrompt = "Pay bogus fee to stop calls",
-                rightOutcomeText = "You surrendered your hard-earned cash to grifters. The sick feeling in your stomach lingers.",
-                rightDepressionDelta = 15f,
+                rightLabel = "SEND $500",
+                rightChoicePrompt = "Send 500$ gift card",
+                rightOutcomeText = "You actually sent $500 to a fake tech support scammer.",
+                rightDepressionDelta = 10f,
                 rightTirednessDelta = 0f,
-                rightMoneyDelta = -80f,
+                rightMoneyDelta = -500f,
                 rightIsPositive = false
             });
 
-            // 5. Boss
+            // 5. Boss Automated Dispatch
             calls.Add(new StoryCardData
             {
                 id = "card_boss",
@@ -216,19 +219,19 @@ namespace Story
                 portraitSprite = null,
                 narrativeText = "Emergency shift opening! Need someone to haul graveyard freight for 4 hours right now. Double wage ($150 cash).",
                 leftLabel = "DECLINE",
-                leftChoicePrompt = "I can't, my body needs rest",
-                leftOutcomeText = "You chose your health over grueling exhaustion. A quiet, needed rest.",
-                leftDepressionDelta = -10f,
-                leftTirednessDelta = -5f,
+                leftChoicePrompt = "I don\u2019t even work there dumbass kept me on call",
+                leftOutcomeText = "I don't even work there, dumbass kept me on call.",
+                leftDepressionDelta = 0f,
+                leftTirednessDelta = 0f,
                 leftMoneyDelta = 0f,
-                leftIsPositive = true,
-                rightLabel = "ACCEPT SHIFT",
-                rightChoicePrompt = "I'll take it, send details",
-                rightOutcomeText = "You grind out the brutal hours under buzzing fluorescents. Your wallet is fatter, but your body is exhausted.",
-                rightDepressionDelta = 18f,
-                rightTirednessDelta = 25f,
-                rightMoneyDelta = 150f,
-                rightIsPositive = false
+                leftIsPositive = false,
+                rightLabel = "ARGUE WITH BOT",
+                rightChoicePrompt = "Lets argue with the automated call for fun why not",
+                rightOutcomeText = "You argued with the automated call for fun. Strangely therapeutic.",
+                rightDepressionDelta = -10f,
+                rightTirednessDelta = 0f,
+                rightMoneyDelta = 0f,
+                rightIsPositive = true
             });
 
             // 6. Dealer
@@ -256,6 +259,93 @@ namespace Story
             });
 
             climacticCall = GetDefaultClimacticCall();
+        }
+
+        private void ApplyDesignDocCallOverrides()
+        {
+            if (calls == null) return;
+            for (int i = 0; i < calls.Count; i++)
+            {
+                StoryCardData c = calls[i];
+                if (c == null) continue;
+                switch (c.id)
+                {
+                    case "card_mom":
+                        c.narrativeText = "Hi baby, ik its been a while since you called, are you doing okay, I know this must be a really hard time for you, your boss called me that he had to fire you listen I can send you little, I hope that\u2019s enough to last you for the week. Come over sometimes, ik its hard to travel know but we miss you. Just accept the money you don\u2019t have to say anything its fine..";
+                        c.leftLabel = "DON'T ANSWER";
+                        c.leftChoicePrompt = "Don't answer \u2014 refuse the money";
+                        c.leftOutcomeText = "You didn't answer. You get no money, and the weight hits harder permanently.";
+                        c.leftDepressionDelta = 10f;
+                        c.leftPermanentDepressionGainPercent = 5f;
+                        c.leftTirednessDelta = 0f;
+                        c.leftMoneyDelta = 0f;
+                        c.leftIsPositive = false;
+                        c.rightLabel = "ACCEPT MONEY";
+                        c.rightChoicePrompt = "Accept the $50";
+                        c.rightOutcomeText = "Mom sent $50 to help get through the week.";
+                        c.rightDepressionDelta = -10f;
+                        c.rightPermanentDepressionGainPercent = 0f;
+                        c.rightTirednessDelta = 0f;
+                        c.rightMoneyDelta = 50f;
+                        c.rightIsPositive = true;
+                        break;
+
+                    case "card_alex":
+                        c.narrativeText = "Sup dude! Me and my boy about to go hang out at the par, get some beers maybe go fishing or some, Roll your ass down here. We haven\u2019t seen you in ages, Kevin wants to do tricks on your wheelchair whatever could that mean";
+                        c.leftLabel = "STAY INSIDE";
+                        c.leftChoicePrompt = "Can't make it, got too much to do";
+                        c.leftOutcomeText = "You stay curled in the dim room, watching the TV flicker in isolation.";
+                        c.leftDepressionDelta = 12f;
+                        c.leftTirednessDelta = 0f;
+                        c.leftMoneyDelta = 0f;
+                        c.leftIsPositive = false;
+                        c.rightLabel = "STAY INSIDE";
+                        c.rightChoicePrompt = "Can't make it, got too much to do";
+                        c.rightOutcomeText = "You stay curled in the dim room, watching the TV flicker in isolation.";
+                        c.rightDepressionDelta = 12f;
+                        c.rightTirednessDelta = 0f;
+                        c.rightMoneyDelta = 0f;
+                        c.rightIsPositive = false;
+                        break;
+
+                    case "card_debt":
+                        c.contactName = "MICROZOF SUPPORT";
+                        c.contactRole = "Tech Support";
+                        c.narrativeText = "Hello sir thiz iz microzof support calling. Yor pi ci is hakkd so yu nid to send 500$ gift kard";
+                        c.leftLabel = "DECLINE";
+                        c.leftChoicePrompt = "Hang up on the scammer";
+                        c.leftOutcomeText = "You hung up on the scammer. Not falling for that.";
+                        c.leftDepressionDelta = -5f;
+                        c.leftTirednessDelta = 0f;
+                        c.leftMoneyDelta = 0f;
+                        c.leftIsPositive = true;
+                        c.rightLabel = "SEND $500";
+                        c.rightChoicePrompt = "Send 500$ gift card";
+                        c.rightOutcomeText = "You actually sent $500 to a fake tech support scammer.";
+                        c.rightDepressionDelta = 10f;
+                        c.rightTirednessDelta = 0f;
+                        c.rightMoneyDelta = -500f;
+                        c.rightIsPositive = false;
+                        break;
+
+                    case "card_boss":
+                        c.leftLabel = "DECLINE";
+                        c.leftChoicePrompt = "I don\u2019t even work there dumbass kept me on call";
+                        c.leftOutcomeText = "I don't even work there, dumbass kept me on call.";
+                        c.leftDepressionDelta = 0f;
+                        c.leftTirednessDelta = 0f;
+                        c.leftMoneyDelta = 0f;
+                        c.leftIsPositive = false;
+                        c.rightLabel = "ARGUE WITH BOT";
+                        c.rightChoicePrompt = "Lets argue with the automated call for fun why not";
+                        c.rightOutcomeText = "You argued with the automated call for fun. Strangely therapeutic.";
+                        c.rightDepressionDelta = -10f;
+                        c.rightTirednessDelta = 0f;
+                        c.rightMoneyDelta = 0f;
+                        c.rightIsPositive = true;
+                        break;
+                }
+            }
         }
 
         private StoryCardData GetDefaultClimacticCall()

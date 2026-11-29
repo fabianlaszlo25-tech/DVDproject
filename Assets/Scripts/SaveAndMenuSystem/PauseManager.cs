@@ -612,8 +612,14 @@ public class PauseManager : MonoBehaviour
 
         bool hovered = panelActive && btn.gameObject.activeInHierarchy && btn.interactable && IsScreenPointOverRect(rt, mouseScreenPos, uiCam, 6f);
         Vector3 targetScale = hovered ? new Vector3(1.06f, 1.06f, 1f) : Vector3.one;
+        if ((rt.localScale - targetScale).sqrMagnitude <= 0.00001f) return;
+
         float dt = Mathf.Clamp(Time.unscaledDeltaTime, 0.001f, 0.05f);
         rt.localScale = Vector3.Lerp(rt.localScale, targetScale, dt * 14f);
+        if ((rt.localScale - targetScale).sqrMagnitude <= 0.00001f)
+        {
+            rt.localScale = targetScale;
+        }
     }
 
     private void ResetButtonHoverScales()
@@ -1059,18 +1065,10 @@ public class PauseManager : MonoBehaviour
     {
         if (pauseCanvas == null) return;
 
-        if (pauseCanvas.renderMode == RenderMode.ScreenSpaceCamera)
-        {
-            if (pauseCanvas.worldCamera == null || !pauseCanvas.worldCamera.gameObject.activeInHierarchy)
-            {
-                pauseCanvas.worldCamera = Camera.main != null ? Camera.main : FindObjectOfType<Camera>(false);
-            }
-
-            if (pauseCanvas.worldCamera != null && pauseCanvas.planeDistance < pauseCanvas.worldCamera.nearClipPlane + 0.05f)
-            {
-                pauseCanvas.planeDistance = Mathf.Max(0.5f, pauseCanvas.worldCamera.nearClipPlane + 0.25f);
-            }
-        }
+        // Render PauseCanvas in ScreenSpaceOverlay strictly above AdjustableACES_OverlayCanvas (32750)
+        // so URP MainCam post-processing / double-rendering cannot cause flicker while keeping clicked scene CRT intact.
+        pauseCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        pauseCanvas.worldCamera = null;
 
         if (pauseCanvas.transform.localScale == Vector3.zero)
         {
@@ -1085,11 +1083,8 @@ public class PauseManager : MonoBehaviour
             settingsPanel.transform.localScale = Vector3.one;
         }
 
-        // Ensure sortingOrder is above fader (999) and endingPopupUI (2000) so nothing blocks clicks
-        if (pauseCanvas.sortingOrder < 5000)
-        {
-            pauseCanvas.sortingOrder = 5000;
-        }
+        // Keep PauseCanvas above AdjustableACES_OverlayCanvas (32750) and substance overlays (32760-32765)
+        pauseCanvas.sortingOrder = 32766;
 
         NormalizeSliderVisualAlignment(musicVolumeSlider);
         NormalizeSliderVisualAlignment(sfxVolumeSlider);
@@ -1618,18 +1613,9 @@ public class PauseManager : MonoBehaviour
         canvasObj.transform.SetParent(transform, false);
 
         pauseCanvas = canvasObj.AddComponent<Canvas>();
-        Camera mainCam = Camera.main;
-        if (mainCam != null)
-        {
-            pauseCanvas.renderMode = RenderMode.ScreenSpaceCamera;
-            pauseCanvas.worldCamera = mainCam;
-            pauseCanvas.planeDistance = 0.08f;
-        }
-        else
-        {
-            pauseCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
-        }
-        pauseCanvas.sortingOrder = 5000;
+        pauseCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        pauseCanvas.worldCamera = null;
+        pauseCanvas.sortingOrder = 32766;
 
         CanvasScaler scaler = canvasObj.AddComponent<CanvasScaler>();
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;

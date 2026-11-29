@@ -139,32 +139,37 @@ public class TutorialManager : MonoBehaviour
 
     [Header("2. Tutorial Economy & Starter Kit Costs")]
     [Tooltip("Starting money transferred by the Boss during the first call.")]
-    public float bossSeveranceMoney = 2000f;
-    [Tooltip("Cost of the starter DVD Disc in the tutorial upgrade store ($500 + $500 = $1,000 total).")]
-    public float starterDvdDiscCost = 500f;
-    [Tooltip("Cost of the starter DVD Player in the tutorial upgrade store ($500 + $500 = $1,000 total).")]
-    public float starterDvdPlayerCost = 500f;
+    public float bossSeveranceMoney = 250f;
+    [Tooltip("Cost of the starter DVD Disc in the tutorial upgrade store (dynamically adjusted before purchase so $10 remains).")]
+    public float starterDvdDiscCost = 60f;
+    [Tooltip("Cost of the starter DVD Player in the tutorial upgrade store (dynamically adjusted before purchase so $10 remains).")]
+    public float starterDvdPlayerCost = 70f;
+    [Tooltip("Cost of the starter TV Remote in the tutorial upgrade store (dynamically adjusted before purchase so $10 remains).")]
+    public float starterRemoteCost = 50f;
 
-    [Header("3. Tutorial Phone Call Cards (Both Sides Accept)")]
+    [Header("3. Tutorial Phone Call Cards (Non-Choice Message Cards)")]
     public StoryCardData bossCallCard = new StoryCardData
     {
         id = "tutorial_boss_call",
-        contactName = "YOUR BOSS",
-        contactRole = "Severance Notice",
-        narrativeText = "I'm really sorry I have to do this. I know how bad the accident was, but we have to let you go and stop paying sick leave—because it's not really a leave anymore. I transferred $2,000 in severance to your bank account. Take care of yourself.",
+        contactName = "BOSS",
+        contactRole = "Last Paycheck",
+        narrativeText = "I'm really sorry I have to do this. I know how bad the accident was, but we have to let you go effective immediately. I wired your last paycheck of $250 straight to your bank account.",
+        isMessageOnly = true,
+        messageDismissLabel = "HANG UP",
+        messageDismissPrompt = "Click to end call",
         leftLabel = "ACCEPT",
         leftChoicePrompt = "I understand, boss...",
-        leftOutcomeText = "He hangs up quietly. Your severance of $2,000 has arrived in your bank account.",
+        leftOutcomeText = "He hangs up quietly. Your last paycheck of $250 has arrived in your bank account.",
         leftDepressionDelta = 0f,
         leftTirednessDelta = 0f,
-        leftMoneyDelta = 2000f,
+        leftMoneyDelta = 250f,
         leftIsPositive = true,
         rightLabel = "ACCEPT",
-        rightChoicePrompt = "Thanks for the severance...",
-        rightOutcomeText = "He hangs up quietly. Your severance of $2,000 has arrived in your bank account.",
+        rightChoicePrompt = "Thanks for the last paycheck...",
+        rightOutcomeText = "He hangs up quietly. Your last paycheck of $250 has arrived in your bank account.",
         rightDepressionDelta = 0f,
         rightTirednessDelta = 0f,
-        rightMoneyDelta = 2000f,
+        rightMoneyDelta = 250f,
         rightIsPositive = true
     };
 
@@ -173,17 +178,20 @@ public class TutorialManager : MonoBehaviour
         id = "tutorial_unknown_call",
         contactName = "UNKNOWN NUMBER",
         contactRole = "Restricted Caller",
-        narrativeText = "Heard you got laid off. Listen closely—I'm giving you a chance to buy a special DVD Player and a DVD Disc for $1,000 total that lets you make real money every time it bounces. Don't waste this opportunity.",
+        narrativeText = "Don\u2019t hang up the phone, I heard your in some shit, need money right? I got something for you, Theres a batch of dvd players that somehow transfer money to you bank account, is it legal? Fuck no its all recalled but I ve got a bounch of em, I am willing to sell you the starting kit for cheap after that upgrades are gonna cost ya.",
+        isMessageOnly = true,
+        messageDismissLabel = "HANG UP",
+        messageDismissPrompt = "Click to end call",
         leftLabel = "ACCEPT",
         leftChoicePrompt = "Show me what you've got",
-        leftOutcomeText = "The line clicks dead. A hardware catalog pops up on your screen.",
+        leftOutcomeText = "The line clicks dead.",
         leftDepressionDelta = 0f,
         leftTirednessDelta = 0f,
         leftMoneyDelta = 0f,
         leftIsPositive = true,
         rightLabel = "ACCEPT",
         rightChoicePrompt = "I'll take the deal",
-        rightOutcomeText = "The line clicks dead. A hardware catalog pops up on your screen.",
+        rightOutcomeText = "The line clicks dead.",
         rightDepressionDelta = 0f,
         rightTirednessDelta = 0f,
         rightMoneyDelta = 0f,
@@ -214,12 +222,15 @@ public class TutorialManager : MonoBehaviour
     private bool hasCompletedStarterShop = false;
     private bool boughtStarterDisc = false;
     private bool boughtStarterPlayer = false;
+    private bool boughtStarterRemote = false;
+    private decimal starterPlayerCostDecimal = 70m;
+    private decimal starterDiscCostDecimal = 60m;
+    private decimal starterRemoteCostDecimal = 50m;
     private bool hasPickedUpRemoteInTutorial = false;
     private bool hasClickedRemoteInFocus = false;
     private bool isWaitingForActionZoomOut = false;
     private SurvivalAction.ActionType pendingCompletedActionType;
-    private float finalPromptTimer = 0f;
-    private float starterShopAutoCloseTimer = -1f;
+    private Coroutine lateTutorialRoutine = null;
 
     // Saved TV bgvideo state
     private Vector3 savedBgVideoLocalPos;
@@ -254,7 +265,18 @@ public class TutorialManager : MonoBehaviour
     private TextMeshPro inTvBroadcastTitleTmp;
     private TextMeshPro inTvBroadcastBodyTmp;
 
-    public bool AreBothStarterItemsPurchased => boughtStarterDisc && boughtStarterPlayer;
+    public bool AreAllStarterItemsPurchased => boughtStarterDisc && boughtStarterPlayer && boughtStarterRemote;
+
+    public decimal GetStarterItemCost(UpgradeCategory category)
+    {
+        switch (category)
+        {
+            case UpgradeCategory.SpeedMultiplier: return starterPlayerCostDecimal;
+            case UpgradeCategory.MoneyMultiplier: return starterDiscCostDecimal;
+            case UpgradeCategory.RemoteUpgrade: return starterRemoteCostDecimal;
+            default: return 0m;
+        }
+    }
 
     private void OnValidate()
     {
@@ -475,11 +497,22 @@ public class TutorialManager : MonoBehaviour
 
     private void EnsureDefaultCallCardsConfigured()
     {
+        // Override legacy serialized scene value ($2,000) so tutorial last paycheck stays at the lower payout
+        if (bossSeveranceMoney >= 1000f)
+        {
+            bossSeveranceMoney = 250f;
+        }
+
         if (bossCallCard == null || string.IsNullOrEmpty(bossCallCard.contactName))
         {
             bossCallCard = new StoryCardData();
         }
         bossCallCard.id = "tutorial_boss_call";
+        bossCallCard.contactName = "BOSS";
+        bossCallCard.narrativeText = "I'm really sorry I have to do this. I know how bad the accident was, but we have to let you go effective immediately. I wired your last paycheck of $" + Mathf.RoundToInt(bossSeveranceMoney) + " straight to your bank account.";
+        bossCallCard.isMessageOnly = true;
+        bossCallCard.messageDismissLabel = "HANG UP";
+        bossCallCard.messageDismissPrompt = "Click to end call";
         bossCallCard.leftLabel = "ACCEPT";
         bossCallCard.rightLabel = "ACCEPT";
         bossCallCard.leftMoneyDelta = bossSeveranceMoney;
@@ -494,6 +527,10 @@ public class TutorialManager : MonoBehaviour
             unknownCallerCard = new StoryCardData();
         }
         unknownCallerCard.id = "tutorial_unknown_call";
+        unknownCallerCard.isMessageOnly = true;
+        unknownCallerCard.messageDismissLabel = "HANG UP";
+        unknownCallerCard.messageDismissPrompt = "Click to end call";
+        unknownCallerCard.narrativeText = "Don\u2019t hang up the phone, I heard your in some shit, need money right? I got something for you, Theres a batch of dvd players that somehow transfer money to you bank account, is it legal? Fuck no its all recalled but I ve got a bounch of em, I am willing to sell you the starting kit for cheap after that upgrades are gonna cost ya.";
         unknownCallerCard.leftLabel = "ACCEPT";
         unknownCallerCard.rightLabel = "ACCEPT";
         unknownCallerCard.leftMoneyDelta = 0f;
@@ -534,6 +571,7 @@ public class TutorialManager : MonoBehaviour
         hasCompletedStarterShop = false;
         boughtStarterDisc = false;
         boughtStarterPlayer = false;
+        boughtStarterRemote = false;
         hasPickedUpRemoteInTutorial = false;
         hasClickedRemoteInFocus = false;
 
@@ -557,7 +595,7 @@ public class TutorialManager : MonoBehaviour
             }
         }
 
-        // 2. Hide Money UI and start with $0 until the Boss transfers $2,000 severance
+        // 2. Hide Money UI and start with $0 until the Boss transfers the last paycheck
         if (bouncer != null)
         {
             bouncer.currentMoney = 0m;
@@ -568,12 +606,12 @@ public class TutorialManager : MonoBehaviour
                 bouncer.totalMoneyText.gameObject.SetActive(false);
             }
 
-            // Pause and hide the bouncing DVD logo until the player buys the DVD player & disc on Day 2
+            // Pause and hide the bouncing DVD logo until the player buys the starter kit on Day 2
             DVDLogoBouncer.GlobalStaticHalt = true;
             SetDvdLogoVisualsVisible(false);
         }
 
-        // 3. Remove starter DVD Player & DVD Disc ownership until purchased in the Day 2 Starter Store
+        // 3. Remove starter DVD Player, DVD Disc & Remote ownership until purchased in the Day 2 Starter Store
         if (upgradeManager != null)
         {
             UpgradePath discPath = upgradeManager.GetPathByCategory(UpgradeCategory.MoneyMultiplier);
@@ -581,6 +619,7 @@ public class TutorialManager : MonoBehaviour
             {
                 discPath.unlockedIndices.Clear();
                 discPath.equippedIndex = -1;
+                discPath.maxAvailableTierIndex = -1;
             }
 
             UpgradePath playerPath = upgradeManager.GetPathByCategory(UpgradeCategory.SpeedMultiplier);
@@ -588,6 +627,7 @@ public class TutorialManager : MonoBehaviour
             {
                 playerPath.unlockedIndices.Clear();
                 playerPath.equippedIndex = -1;
+                playerPath.maxAvailableTierIndex = -1;
                 if (playerPath.tiers != null)
                 {
                     for (int i = 0; i < playerPath.tiers.Count; i++)
@@ -599,11 +639,20 @@ public class TutorialManager : MonoBehaviour
                     }
                 }
             }
+
+            UpgradePath remotePath = upgradeManager.GetPathByCategory(UpgradeCategory.RemoteUpgrade);
+            if (remotePath != null)
+            {
+                remotePath.unlockedIndices.Clear();
+                remotePath.equippedIndex = -1;
+                remotePath.maxAvailableTierIndex = -1;
+            }
         }
 
-        // 4. Disable clicking the DVD Player UpgradeTrigger and Remote/Towel until their tutorial steps
+        // 4. Disable clicking upgrade stations, Remote/TV casing, Towel, and Hammer until their tutorial steps
         SetUpgradeStationInteractable(false);
         SetRemoteAndTowelInteractable(false);
+        StartCoroutine(EnforceInitialTutorialLocksNextFrame());
 
         // 5. Disable random TV static hazard timer during the tutorial
         if (tvScreenHazard != null)
@@ -613,6 +662,24 @@ public class TutorialManager : MonoBehaviour
             {
                 tvScreenHazard.tvCasingInteractable.enabled = false;
             }
+        }
+    }
+
+    private IEnumerator EnforceInitialTutorialLocksNextFrame()
+    {
+        // TVFocusController.Start() runs after TutorialManager.Start() [DefaultExecutionOrder(-100)],
+        // so re-apply locks one frame later so desk Hammer / TV casing cannot remain clickable during tutorial.
+        yield return null;
+        if (!IsTutorialActive) yield break;
+
+        if (currentStage < TutorialStage.StarterShopOpen)
+        {
+            SetUpgradeStationInteractable(false);
+            SetRemoteAndTowelInteractable(false, false);
+        }
+        else if (currentStage < TutorialStage.FinalPromptCheckPlayer)
+        {
+            SetRemoteAndTowelInteractable(currentStage == TutorialStage.PickUpAndUseRemote, false);
         }
     }
 
@@ -629,40 +696,80 @@ public class TutorialManager : MonoBehaviour
         }
     }
 
+    public bool CanUseToolInTutorial(TVFocusController.HeldTool tool)
+    {
+        if (!IsTutorialActive) return true;
+        if (currentStage >= TutorialStage.FinalPromptCheckPlayer) return true;
+        if (currentStage == TutorialStage.PickUpAndUseRemote) return tool == TVFocusController.HeldTool.Remote;
+        return false;
+    }
+
+    public bool ShouldStationBeInteractable(UpgradeCategory category)
+    {
+        if (!IsTutorialActive) return true;
+        if (currentStage == TutorialStage.StarterShopOpen)
+        {
+            return category == UpgradeCategory.SpeedMultiplier ||
+                   category == UpgradeCategory.MoneyMultiplier ||
+                   category == UpgradeCategory.RemoteUpgrade;
+        }
+        if (currentStage == TutorialStage.PickUpAndUseRemote)
+        {
+            return false;
+        }
+        return currentStage >= TutorialStage.FinalPromptCheckPlayer;
+    }
+
     private void SetUpgradeStationInteractable(bool interactable)
     {
         UpgradeTrigger[] triggers = FindObjectsOfType<UpgradeTrigger>(true);
         for (int i = 0; i < triggers.Length; i++)
         {
             if (triggers[i] == null) continue;
-            if (triggers[i].gameObject.name.ToLowerInvariant().Contains("dvds") &&
-                !triggers[i].gameObject.name.ToLowerInvariant().Contains("player"))
+            bool allowThis = interactable;
+            if (interactable && IsTutorialActive && currentStage < TutorialStage.FinalPromptCheckPlayer)
             {
-                continue;
+                allowThis = ShouldStationBeInteractable(triggers[i].ResolveCategory());
             }
             InteractableObject io = triggers[i].GetComponent<InteractableObject>();
-            if (io != null) io.enabled = interactable;
+            if (io != null) io.enabled = allowThis;
             Collider col = triggers[i].GetComponent<Collider>();
-            if (col != null) col.enabled = interactable;
+            if (col != null) col.enabled = allowThis;
         }
     }
 
     private void SetRemoteAndTowelInteractable(bool interactable)
     {
+        SetRemoteAndTowelInteractable(interactable, interactable);
+    }
+
+    private void SetRemoteAndTowelInteractable(bool allowTvAndRemote, bool allowHammerAndTowel)
+    {
         if (tvFocusController != null)
         {
-            if (tvFocusController.remoteInteractable != null)
-            {
-                tvFocusController.remoteInteractable.enabled = interactable;
-                Collider c = tvFocusController.remoteInteractable.GetComponent<Collider>();
-                if (c != null) c.enabled = interactable;
-            }
             if (tvFocusController.towelInteractable != null)
             {
-                tvFocusController.towelInteractable.enabled = interactable;
+                tvFocusController.towelInteractable.enabled = allowHammerAndTowel;
                 Collider c = tvFocusController.towelInteractable.GetComponent<Collider>();
-                if (c != null) c.enabled = interactable;
+                if (c != null) c.enabled = allowHammerAndTowel;
             }
+            if (tvFocusController.hammerInteractable != null)
+            {
+                tvFocusController.hammerInteractable.enabled = allowHammerAndTowel;
+                Collider c = tvFocusController.hammerInteractable.GetComponent<Collider>();
+                if (c != null) c.enabled = allowHammerAndTowel;
+            }
+
+            Transform casing = tvFocusController.GetTVCasingTransform();
+            if (casing != null)
+            {
+                InteractableObject casingIo = casing.GetComponent<InteractableObject>();
+                if (casingIo != null) casingIo.enabled = allowTvAndRemote;
+            }
+        }
+        if (tvScreenHazard != null && tvScreenHazard.tvCasingInteractable != null)
+        {
+            tvScreenHazard.tvCasingInteractable.enabled = allowTvAndRemote;
         }
     }
 
@@ -1086,14 +1193,14 @@ public class TutorialManager : MonoBehaviour
         GridCrawlerController.InputFrozen = false;
 
         currentStage = TutorialStage.WaitForBossCall;
-        ShowTipBanner("The phone is ringing in the kitchen — go answer it");
+        ShowTipBanner("The phone is ringing on the desk — go answer it");
     }
 
     private void OnBossCallCompleted()
     {
         if (!IsTutorialActive) return;
 
-        // Boss transferred $2,000 severance: set money to $2,000 without inflating prices, and activate the Money UI!
+        // Boss wired last paycheck: set money without inflating prices, and activate the Money UI
         if (bouncer != null)
         {
             bouncer.currentMoney = (decimal)bossSeveranceMoney;
@@ -1107,7 +1214,7 @@ public class TutorialManager : MonoBehaviour
 
         if (RunSaveManager.HasInstance)
         {
-            // Keep all-time money earned at 0 so the severance transfer doesn't cause starting inflation
+            // Keep all-time money earned at 0 so the last paycheck doesn't cause starting inflation
             typeof(RunSaveManager)
                 .GetField("totalMoneyEarnedDecimal", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
                 ?.SetValue(RunSaveManager.Instance, 0m);
@@ -1133,7 +1240,7 @@ public class TutorialManager : MonoBehaviour
             billManager.ApplyBillStateToWorld();
         }
 
-        ShowTipBanner("You received $2,000 severance — pay the overdue bill by the front door");
+        ShowTipBanner("You received your last paycheck ($" + Mathf.RoundToInt(bossSeveranceMoney) + ") — pay the overdue bill by the front door");
     }
 
     // =========================================================================
@@ -1436,6 +1543,32 @@ public class TutorialManager : MonoBehaviour
     {
         currentStage = TutorialStage.WaitForUnknownCall;
 
+        // Dynamically price the 3 starter items (DVD Player, DVD Disc, Remote) so exact $10 remains after buying all 3
+        decimal wallet = bouncer != null ? bouncer.currentMoney : (decimal)bossSeveranceMoney;
+        decimal totalStarterCost = wallet - 10m;
+        if (totalStarterCost < 3m)
+        {
+            totalStarterCost = 3m;
+            if (bouncer != null)
+            {
+                bouncer.currentMoney = 13m;
+                bouncer.RefreshMoneyUIFromSave();
+            }
+        }
+
+        starterPlayerCostDecimal = System.Math.Max(1m, System.Math.Floor(totalStarterCost * 0.40m));
+        starterDiscCostDecimal = System.Math.Max(1m, System.Math.Floor(totalStarterCost * 0.35m));
+        starterRemoteCostDecimal = System.Math.Max(1m, totalStarterCost - starterPlayerCostDecimal - starterDiscCostDecimal);
+
+        starterDvdPlayerCost = (float)starterPlayerCostDecimal;
+        starterDvdDiscCost = (float)starterDiscCostDecimal;
+        starterRemoteCost = (float)starterRemoteCostDecimal;
+
+        if (unknownCallerCard != null)
+        {
+            unknownCallerCard.narrativeText = "Don\u2019t hang up the phone, I heard your in some shit, need money right? I got something for you, Theres a batch of dvd players that somehow transfer money to you bank account, is it legal? Fuck no its all recalled but I ve got a bounch of em, I am willing to sell you the starting kit for cheap after that upgrades are gonna cost ya.";
+        }
+
         KitchenPhone phone = KitchenPhone.EnsureInstanceInScene();
         if (phone != null)
         {
@@ -1443,7 +1576,7 @@ public class TutorialManager : MonoBehaviour
         }
 
         PlayUiBeep(720f, 0.10f);
-        ShowTipBanner("Depression bar active — answer the ringing phone in the kitchen");
+        ShowTipBanner("Depression bar active \u2014 answer the ringing phone on the desk");
     }
 
     private void OnUnknownCallerCompleted()
@@ -1453,72 +1586,140 @@ public class TutorialManager : MonoBehaviour
     }
 
     // =========================================================================
-    // STAGE 11: STARTER UPGRADE STORE (ONLY FIRST TWO STARTER ITEMS = $1,000)
+    // STAGE 11: FORCED SMOOTH 3-MENU STARTER BUY (PLAYER -> DISC -> REMOTE)
     // =========================================================================
+
+    private bool HasOwnedStarter(UpgradeCategory category)
+    {
+        if (upgradeManager == null) return false;
+        UpgradePath p = upgradeManager.GetPathByCategory(category);
+        return p != null && p.unlockedIndices != null && p.unlockedIndices.Contains(0);
+    }
 
     private IEnumerator OpenStarterShopAfterCallRoutine()
     {
         currentStage = TutorialStage.StarterShopOpen;
         boughtStarterDisc = false;
         boughtStarterPlayer = false;
-        starterShopAutoCloseTimer = -1f;
+        boughtStarterRemote = false;
 
         // Wait one frame for phone card canvas to finish closing and restoring camera isolation
         yield return null;
+        if (!IsTutorialActive) yield break;
 
-        if (upgradeManager != null && upgradeMenu != null)
+        if (upgradeManager != null)
         {
-            UpgradePath dvdPath = upgradeManager.GetPathByCategory(UpgradeCategory.MoneyMultiplier);
-            if (dvdPath != null)
+            UpgradePath[] starterPaths = new UpgradePath[]
             {
-                upgradeMenu.OpenMenu(dvdPath);
+                upgradeManager.GetPathByCategory(UpgradeCategory.SpeedMultiplier),
+                upgradeManager.GetPathByCategory(UpgradeCategory.MoneyMultiplier),
+                upgradeManager.GetPathByCategory(UpgradeCategory.RemoteUpgrade)
+            };
+
+            for (int i = 0; i < starterPaths.Length; i++)
+            {
+                UpgradePath sp = starterPaths[i];
+                if (sp == null) continue;
+                sp.maxAvailableTierIndex = 0;
+                if (sp.tiers != null && sp.tiers.Count > 0 && sp.tiers[0].worldGameObject != null)
+                {
+                    sp.tiers[0].worldGameObject.SetActive(true);
+                }
             }
+
+            upgradeManager.SetupWorldUpgradeStations();
         }
 
-        UpdateStarterShopTipText();
+        SetUpgradeStationInteractable(true);
+
+        WorldSpaceUpgradeMenu menu = upgradeMenu != null ? upgradeMenu : WorldSpaceUpgradeMenu.FindBestMenuInstance();
+        upgradeMenu = menu;
+
+        if (menu != null)
+        {
+            menu.SetForcedTutorialPurchaseMode(true);
+
+            // 1. DVD Player on floor
+            menu.OpenMenuForCategory(UpgradeCategory.SpeedMultiplier);
+            ShowTipBanner($"Buy the Starter DVD Player ({CurrencyFormatter.Format(starterPlayerCostDecimal)})");
+            while (IsTutorialActive && !boughtStarterPlayer && !HasOwnedStarter(UpgradeCategory.SpeedMultiplier))
+            {
+                yield return null;
+            }
+            if (!IsTutorialActive) { menu.SetForcedTutorialPurchaseMode(false); yield break; }
+            boughtStarterPlayer = true;
+
+            yield return new WaitForSecondsRealtime(0.45f);
+            if (!IsTutorialActive) { menu.SetForcedTutorialPurchaseMode(false); yield break; }
+
+            // 2. Smooth glide to DVD Discs on desk
+            menu.TransitionToCategorySmooth(UpgradeCategory.MoneyMultiplier);
+            ShowTipBanner($"Buy the Starter DVD Disc ({CurrencyFormatter.Format(starterDiscCostDecimal)})");
+            while (IsTutorialActive && !boughtStarterDisc && !HasOwnedStarter(UpgradeCategory.MoneyMultiplier))
+            {
+                yield return null;
+            }
+            if (!IsTutorialActive) { menu.SetForcedTutorialPurchaseMode(false); yield break; }
+            boughtStarterDisc = true;
+
+            yield return new WaitForSecondsRealtime(0.45f);
+            if (!IsTutorialActive) { menu.SetForcedTutorialPurchaseMode(false); yield break; }
+
+            // 3. Smooth glide to TV Remote on desk
+            menu.TransitionToCategorySmooth(UpgradeCategory.RemoteUpgrade);
+            ShowTipBanner($"Buy the Starter TV Remote ({CurrencyFormatter.Format(starterRemoteCostDecimal)})");
+            while (IsTutorialActive && !boughtStarterRemote && !HasOwnedStarter(UpgradeCategory.RemoteUpgrade))
+            {
+                yield return null;
+            }
+            if (!IsTutorialActive) { menu.SetForcedTutorialPurchaseMode(false); yield break; }
+            boughtStarterRemote = true;
+
+            ShowTipBanner("Starter kit bought! Starting the TV...");
+            ActivateStarterDvdAndPlayerInWorld();
+
+            yield return new WaitForSecondsRealtime(0.65f);
+            menu.SetForcedTutorialPurchaseMode(false);
+            menu.CloseMenu();
+
+            float waitTimeout = 1.2f;
+            while ((menu.IsMenuOpen || menu.IsTransitioning) && waitTimeout > 0f)
+            {
+                waitTimeout -= Time.unscaledDeltaTime;
+                yield return null;
+            }
+
+            if (IsTutorialActive)
+            {
+                AdvanceToRemoteStage();
+            }
+        }
+        else
+        {
+            ShowTipBanner("Click the DVD Player on the floor, then the DVDs and Remote on your desk to buy your starter kit");
+            while (IsTutorialActive && !AreAllStarterItemsPurchased)
+            {
+                if (HasOwnedStarter(UpgradeCategory.MoneyMultiplier)) boughtStarterDisc = true;
+                if (HasOwnedStarter(UpgradeCategory.SpeedMultiplier)) boughtStarterPlayer = true;
+                if (HasOwnedStarter(UpgradeCategory.RemoteUpgrade)) boughtStarterRemote = true;
+                yield return null;
+            }
+            if (!IsTutorialActive) yield break;
+            ActivateStarterDvdAndPlayerInWorld();
+            yield return new WaitForSecondsRealtime(0.65f);
+            AdvanceToRemoteStage();
+        }
     }
 
     public void NotifyUpgradePurchasedOrEquipped(UpgradePath path, int tierIndex)
     {
-        if (!IsTutorialActive || currentStage != TutorialStage.StarterShopOpen || path == null) return;
+        if (!IsTutorialActive || currentStage != TutorialStage.StarterShopOpen || path == null || tierIndex != 0) return;
 
-        if (path.category == UpgradeCategory.MoneyMultiplier && tierIndex == 0 && path.unlockedIndices.Contains(0))
+        if (path.unlockedIndices != null && path.unlockedIndices.Contains(0))
         {
-            boughtStarterDisc = true;
-        }
-        else if (path.category == UpgradeCategory.SpeedMultiplier && tierIndex == 0 && path.unlockedIndices.Contains(0))
-        {
-            boughtStarterPlayer = true;
-        }
-
-        if (AreBothStarterItemsPurchased && !hasCompletedStarterShop)
-        {
-            ActivateStarterDvdAndPlayerInWorld();
-            starterShopAutoCloseTimer = 1.15f;
-        }
-
-        UpdateStarterShopTipText();
-    }
-
-    private void UpdateStarterShopTipText()
-    {
-        if (currentStage != TutorialStage.StarterShopOpen) return;
-
-        if (!boughtStarterDisc && !boughtStarterPlayer)
-        {
-            ShowTipBanner("Buy the Starter DVD Disc ($500) and Starter DVD Player ($500)");
-        }
-        else if (boughtStarterDisc && !boughtStarterPlayer)
-        {
-            ShowTipBanner("Switch to [2. DVD PLAYERS] and buy the Starter DVD Player ($500)");
-        }
-        else if (!boughtStarterDisc && boughtStarterPlayer)
-        {
-            ShowTipBanner("Switch to [1. DVD DISCS] and buy the Starter DVD Disc ($500)");
-        }
-        else
-        {
-            ShowTipBanner("Starter kit bought! Closing store...");
+            if (path.category == UpgradeCategory.MoneyMultiplier) boughtStarterDisc = true;
+            else if (path.category == UpgradeCategory.SpeedMultiplier) boughtStarterPlayer = true;
+            else if (path.category == UpgradeCategory.RemoteUpgrade) boughtStarterRemote = true;
         }
     }
 
@@ -1541,7 +1742,7 @@ public class TutorialManager : MonoBehaviour
     }
 
     // =========================================================================
-    // STAGE 12: PICK UP REMOTE, CLICK LOGO, AND CLOSE REMOTE
+    // STAGE 12: CLICK TV TO ZOOM IN, CLICK LOGO, AND STEP BACK
     // =========================================================================
 
     private void AdvanceToRemoteStage()
@@ -1551,10 +1752,12 @@ public class TutorialManager : MonoBehaviour
         hasPickedUpRemoteInTutorial = false;
         hasClickedRemoteInFocus = false;
 
-        SetRemoteAndTowelInteractable(true);
+        // Only allow clicking the TV to zoom in & test the Remote (keep Hammer/Towel locked so player cannot softlock)
+        SetUpgradeStationInteractable(false);
+        SetRemoteAndTowelInteractable(allowTvAndRemote: true, allowHammerAndTowel: false);
 
         PlayUiBeep(680f, 0.09f);
-        ShowTipBanner("Go to the TV and pick up the Remote");
+        ShowTipBanner("Click the TV to zoom in, click the bouncing DVD logo, then click outside the TV to step back");
     }
 
     public void NotifyRemotePickedUp()
@@ -1562,7 +1765,7 @@ public class TutorialManager : MonoBehaviour
         if (!IsTutorialActive || currentStage != TutorialStage.PickUpAndUseRemote) return;
         hasPickedUpRemoteInTutorial = true;
 
-        ShowTipBanner("Click the bouncing DVD logo — click outside the TV to put the remote down");
+        ShowTipBanner("Click directly on the bouncing DVD logo!");
     }
 
     public void NotifyRemoteClickedInFocus()
@@ -1571,7 +1774,7 @@ public class TutorialManager : MonoBehaviour
         if (!hasClickedRemoteInFocus)
         {
             hasClickedRemoteInFocus = true;
-            ShowTipBanner("Click outside the TV screen whenever you're ready to put the remote down");
+            ShowTipBanner("Nice! Click outside the TV to step back");
         }
     }
 
@@ -1585,18 +1788,25 @@ public class TutorialManager : MonoBehaviour
     }
 
     // =========================================================================
-    // STAGE 13: FINAL PROMPT — CHECK OUT THE DVD PLAYER UPGRADE STATION
+    // STAGE 13: LATER MECHANICS TIPS (UPGRADES, HAMMER, TOWEL, ROOM OBJECTS)
     // =========================================================================
 
     private void AdvanceToFinalPromptStage()
     {
         currentStage = TutorialStage.FinalPromptCheckPlayer;
-        finalPromptTimer = 14f;
 
-        // Enable the DVD Player upgrade trigger on the desk so the player can open the full store!
+        // Unlock all 3 upgrade stations (DVD Player, DVDs, Remote) plus Hammer, Towel, and TV hazards
+        if (upgradeManager != null)
+        {
+            foreach (var p in upgradeManager.upgradePaths)
+            {
+                if (p != null && p.maxAvailableTierIndex < 0) p.maxAvailableTierIndex = 0;
+            }
+            upgradeManager.SetupWorldUpgradeStations();
+        }
         SetUpgradeStationInteractable(true);
+        SetRemoteAndTowelInteractable(allowTvAndRemote: true, allowHammerAndTowel: true);
 
-        // Enable normal TV static hazard system now that the core tutorial is complete
         if (tvScreenHazard != null)
         {
             tvScreenHazard.enabled = true;
@@ -1606,17 +1816,108 @@ public class TutorialManager : MonoBehaviour
             }
         }
 
-        PlayUiBeep(780f, 0.12f);
-        ShowTipBanner("Look at the DVD Player on your desk to check out what else you can buy");
+        if (lateTutorialRoutine != null) StopCoroutine(lateTutorialRoutine);
+        lateTutorialRoutine = StartCoroutine(LateTutorialMechanicsRoutine());
+    }
+
+    private IEnumerator LateTutorialMechanicsRoutine()
+    {
+        // 1. Upgrades & Unknown Caller overview
+        PlayUiBeep(780f, 0.10f);
+        ShowTipBanner("Click the DVD Player on the floor, or the DVDs & Remote on your desk, to browse upgrades \u2014 answer the Unknown Number when new tiers unlock");
+        yield return WaitGameplaySeconds(8.5f);
+        if (!IsTutorialActive) yield break;
+
+        SetTutorialBannerVisible(false);
+        yield return WaitGameplaySeconds(7.5f);
+        if (!IsTutorialActive) yield break;
+
+        // 2. Interactive Hammer + TV static malfunction event (player fixes real static with Hammer)
+        if (tvScreenHazard == null) tvScreenHazard = FindObjectOfType<TVScreenHazard>(true);
+        if (tvScreenHazard != null)
+        {
+            tvScreenHazard.enabled = true;
+            tvScreenHazard.TriggerStaticMalfunction();
+
+            PlayUiBeep(620f, 0.12f);
+            ShowTipBanner("HAMMER: The TV glitched to static! Pick up the Hammer on your desk and hit the top of the TV to fix it");
+
+            while (IsTutorialActive && tvScreenHazard != null && tvScreenHazard.IsStaticActive)
+            {
+                yield return null;
+            }
+            if (!IsTutorialActive) yield break;
+
+            PlayUiBeep(780f, 0.10f);
+            ShowTipBanner("Nice! The Hammer fixes static glitches \u2014 you can also hit the TV while it's working to slam high bouncing logos down");
+            yield return WaitGameplaySeconds(5.0f);
+            if (!IsTutorialActive) yield break;
+        }
+        else
+        {
+            PlayUiBeep(700f, 0.09f);
+            ShowTipBanner("HAMMER: Pick up the Hammer on your desk and hit the top of the TV to fix static malfunctions and slam high bouncing logos down");
+            yield return WaitGameplaySeconds(9.0f);
+            if (!IsTutorialActive) yield break;
+        }
+
+        SetTutorialBannerVisible(false);
+        yield return WaitGameplaySeconds(7.0f);
+        if (!IsTutorialActive) yield break;
+
+        // 3. Towel mechanic
+        PlayUiBeep(700f, 0.09f);
+        ShowTipBanner("TOWEL: Dust builds up on the TV glass over time and cuts payouts \u2014 pick up the Towel on your desk and scrub the glass clean");
+        yield return WaitGameplaySeconds(9.0f);
+        if (!IsTutorialActive) yield break;
+
+        SetTutorialBannerVisible(false);
+        yield return WaitGameplaySeconds(7.0f);
+        if (!IsTutorialActive) yield break;
+
+        // 4. Permanent Upgrades & Consumable objects
+        PlayUiBeep(720f, 0.09f);
+        ShowTipBanner("ROOM ITEMS: Permanent Upgrades on the shelf give lasting passive boosts, while Consumables give short surges with side effects \u2014 hold click to buy");
+        yield return WaitGameplaySeconds(10.0f);
+        if (!IsTutorialActive) yield break;
+
+        CompleteTutorial();
+    }
+
+    private IEnumerator WaitGameplaySeconds(float duration)
+    {
+        float elapsed = 0f;
+        while (elapsed < duration)
+        {
+            if (!IsTutorialActive) yield break;
+            if (!PauseManager.IsGamePaused)
+            {
+                elapsed += Time.deltaTime;
+            }
+            yield return null;
+        }
     }
 
     private void CompleteTutorial()
     {
         if (isTutorialFinished) return;
+        if (lateTutorialRoutine != null)
+        {
+            StopCoroutine(lateTutorialRoutine);
+            lateTutorialRoutine = null;
+        }
         isTutorialFinished = true;
         currentStage = TutorialStage.Completed;
         TutorialCompletedInCurrentRun = true;
 
+        if (upgradeManager != null)
+        {
+            foreach (var p in upgradeManager.upgradePaths)
+            {
+                if (p != null && p.maxAvailableTierIndex < 0) p.maxAvailableTierIndex = 0;
+            }
+            upgradeManager.SetupWorldUpgradeStations();
+        }
         SetUpgradeStationInteractable(true);
         SetRemoteAndTowelInteractable(true);
 
@@ -1674,47 +1975,23 @@ public class TutorialManager : MonoBehaviour
                 break;
 
             case TutorialStage.StarterShopOpen:
-                // Keep tutorial banner visible on top of the fullscreen shop canvas
                 if (tutorialCanvas != null && tutorialCanvas.sortingOrder < 32765)
                 {
                     tutorialCanvas.sortingOrder = 32765;
                 }
                 if (tipBannerRect != null)
                 {
-                    tipBannerRect.anchoredPosition = new Vector2(0f, -940f);
+                    tipBannerRect.anchoredPosition = new Vector2(0f, -74f);
                 }
 
-                // Check if both starter items were bought
-                if (!AreBothStarterItemsPurchased && upgradeManager != null)
+                if (upgradeManager != null)
                 {
                     UpgradePath discPath = upgradeManager.GetPathByCategory(UpgradeCategory.MoneyMultiplier);
                     UpgradePath playerPath = upgradeManager.GetPathByCategory(UpgradeCategory.SpeedMultiplier);
+                    UpgradePath remotePath = upgradeManager.GetPathByCategory(UpgradeCategory.RemoteUpgrade);
                     if (discPath != null && discPath.unlockedIndices.Contains(0)) boughtStarterDisc = true;
                     if (playerPath != null && playerPath.unlockedIndices.Contains(0)) boughtStarterPlayer = true;
-                    if (AreBothStarterItemsPurchased)
-                    {
-                        ActivateStarterDvdAndPlayerInWorld();
-                        if (starterShopAutoCloseTimer < 0f) starterShopAutoCloseTimer = 1.15f;
-                        UpdateStarterShopTipText();
-                    }
-                }
-
-                if (AreBothStarterItemsPurchased)
-                {
-                    if (starterShopAutoCloseTimer > 0f)
-                    {
-                        starterShopAutoCloseTimer -= Time.unscaledDeltaTime;
-                        if (starterShopAutoCloseTimer <= 0f && upgradeMenu != null && upgradeMenu.IsMenuOpen)
-                        {
-                            upgradeMenu.CloseMenu();
-                        }
-                    }
-
-                    if (upgradeMenu == null || !upgradeMenu.IsMenuOpen)
-                    {
-                        if (tipBannerRect != null) tipBannerRect.anchoredPosition = new Vector2(0f, -74f);
-                        AdvanceToRemoteStage();
-                    }
+                    if (remotePath != null && remotePath.unlockedIndices.Contains(0)) boughtStarterRemote = true;
                 }
                 break;
 
@@ -1737,11 +2014,7 @@ public class TutorialManager : MonoBehaviour
                 break;
 
             case TutorialStage.FinalPromptCheckPlayer:
-                finalPromptTimer -= Time.unscaledDeltaTime;
-                if (WorldSpaceUpgradeMenu.IsFullscreenShopOpen || finalPromptTimer <= 0f)
-                {
-                    CompleteTutorial();
-                }
+                // Timed mechanics tips (Upgrades, Hammer, Towel, Room Objects) are driven by LateTutorialMechanicsRoutine
                 break;
         }
     }

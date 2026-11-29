@@ -1,15 +1,57 @@
-using UnityEngine;
-using UnityEngine.UI;
-using UnityEngine.EventSystems;
-using UnityEngine.InputSystem;
-using TMPro;
+using System;
 using System.Collections;
 using System.Collections.Generic;
+using TMPro;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
+using UnityEngine.Rendering.Universal;
+using UnityEngine.UI;
 
 public class WorldSpaceUpgradeMenu : MonoBehaviour
 {
     public static WorldSpaceUpgradeMenu ActiveMenu { get; private set; }
     public static bool IsFullscreenShopOpen => ActiveMenu != null && ActiveMenu.IsMenuOpen;
+
+    public static WorldSpaceUpgradeMenu FindBestMenuInstance()
+    {
+        if (ActiveMenu != null && ActiveMenu.gameObject.activeInHierarchy)
+        {
+            return ActiveMenu;
+        }
+
+        string activeScene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name;
+        WorldSpaceUpgradeMenu[] activeMenus = FindObjectsByType<WorldSpaceUpgradeMenu>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+        WorldSpaceUpgradeMenu fallback = null;
+        for (int i = 0; i < activeMenus.Length; i++)
+        {
+            WorldSpaceUpgradeMenu m = activeMenus[i];
+            if (m == null) continue;
+            if (string.IsNullOrEmpty(activeScene) || m.gameObject.scene.name == activeScene) return m;
+            if (fallback == null) fallback = m;
+        }
+        if (fallback != null) return fallback;
+
+        WorldSpaceUpgradeMenu[] allMenus = FindObjectsByType<WorldSpaceUpgradeMenu>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        WorldSpaceUpgradeMenu best = null;
+        for (int i = 0; i < allMenus.Length; i++)
+        {
+            WorldSpaceUpgradeMenu m = allMenus[i];
+            if (m == null) continue;
+            if (string.IsNullOrEmpty(activeScene) || m.gameObject.scene.name == activeScene)
+            {
+                best = m;
+                break;
+            }
+            if (best == null) best = m;
+        }
+
+        if (best != null && !best.gameObject.activeSelf)
+        {
+            best.gameObject.SetActive(true);
+        }
+        return best;
+    }
 
     public float openTransitionSpeed = 10f;
     public float closeTransitionSpeed = 25f;
@@ -30,6 +72,7 @@ public class WorldSpaceUpgradeMenu : MonoBehaviour
     public AudioClip clickSound;
     public AudioClip buySound;
     public AudioClip equipSound;
+    public AudioClip cantAffordSound;
 
     [Header("UI Visuals (Legacy WorldSpace References)")]
     public TextMeshProUGUI titleText;
@@ -46,7 +89,7 @@ public class WorldSpaceUpgradeMenu : MonoBehaviour
     public InteractableObject prevInteractable;
     public InteractableObject closeInteractable;
 
-    [Header("System 3: Top Tab Navigation ([DVD], [PLAYER], [REMOTE])")]
+    [Header("Legacy Tab Navigation Fields (Kept for Scene Compatibility)")]
     public Button dvdTabButton;
     public Button playerTabButton;
     public Button remoteTabButton;
@@ -58,6 +101,7 @@ public class WorldSpaceUpgradeMenu : MonoBehaviour
 
     public List<GameObject> objectsToDisable = new List<GameObject>();
     public bool IsMenuOpen { get; private set; } = false;
+    public bool IsForcedPurchaseMode { get; private set; } = false;
 
     public Transform previewAnchor;
     public float animationDuration = 0.8f;
@@ -70,161 +114,96 @@ public class WorldSpaceUpgradeMenu : MonoBehaviour
     public Color enabledCycleColor = Color.white;
     public Color disabledCycleColor = new Color(0.5f, 0.5f, 0.5f, 0.5f);
 
-    [Header("Fullscreen Shop Zoom-Fade Settings")]
-    public float shopZoomDuration = 0.36f;
-    public float shopZoomTargetFOV = 34f;
+    [Header("Zoom-In World-Space Upgrade Framing")]
+    public float shopZoomDuration = 0.32f;
+    public float shopZoomTargetFOV = 38f;
 
     private UpgradePath currentPath;
+    private UpgradeCategory currentCategory = UpgradeCategory.SpeedMultiplier;
+    private Transform currentStationAnchor;
     private int viewingIndex = 0;
-    private GameObject currentPreviewModel;
 
-    private bool isAnimatingAction = false;
-    private Vector3 originalScale;
-    private Vector3 targetScale;
+    // Runtime World-Space Scrollable Upgrade Menu UI
+    private Canvas worldMenuCanvas;
+    private RectTransform worldMenuCanvasRect;
+    private CanvasGroup worldMenuCanvasGroup;
+    private RectTransform menuPanelRect;
+    private TextMeshProUGUI headerCategoryTitleText;
+    private TextMeshProUGUI headerCategorySubtitleText;
+    private TextMeshProUGUI headerWalletText;
+    private Button headerCloseButton;
+    private Image headerCloseButtonImg;
 
-    // Fullscreen CRT Shop Runtime UI References
-    private Canvas fullscreenShopCanvas;
-    private CanvasGroup shopCanvasGroup;
-    private Image shopBackdropFadeImage;
-    private RectTransform shopMainWindowRect;
-    private TextMeshProUGUI shopWalletText;
-    private TextMeshProUGUI shopCategorySubtitleText;
+    private ScrollRect catalogScrollRect;
+    private RectTransform scrollViewportRect;
+    private RectTransform scrollContentRect;
+    private RectTransform scrollbarTrackRect;
+    private RectTransform scrollbarThumbRect;
+    private Button scrollUpButton;
+    private Button scrollDownButton;
 
-    private Button fsDvdTabBtn;
-    private Button fsPlayerTabBtn;
-    private Button fsRemoteTabBtn;
-    private Image fsDvdTabImg;
-    private Image fsPlayerTabImg;
-    private Image fsRemoteTabImg;
-    private TextMeshProUGUI fsDvdTabLabel;
-    private TextMeshProUGUI fsPlayerTabLabel;
-    private TextMeshProUGUI fsRemoteTabLabel;
-
-    private RectTransform catalogGridContainer;
-    private readonly List<ShopCatalogItemButton> catalogButtons = new List<ShopCatalogItemButton>();
-
-    private TextMeshProUGUI inspectorTierBadgeText;
-    private TextMeshProUGUI inspectorTitleText;
-    private TextMeshProUGUI inspectorCategoryTagText;
-    private TextMeshProUGUI inspectorStatsText;
-    private TextMeshProUGUI inspectorPriceText;
-    private TextMeshProUGUI inspectorStatusHintText;
-    private Button inspectorBuyEquipBtn;
-    private Image inspectorBuyEquipBtnImg;
-    private TextMeshProUGUI inspectorBuyEquipBtnLabel;
-    private Button inspectorPrevBtn;
-    private Button inspectorNextBtn;
-    private Button shopExitBtn;
-    private RectTransform inspectorPreviewBoxRect;
-    private Transform shop3DPreviewAnchor;
-    private Transform shop3DPreviewSpinner;
-    private GameObject shop3DPreviewInstance;
-    private Vector3 currentBasePreviewRotation = new Vector3(-32f, 0f, 18f);
-    private float previewSpinAngle = 0f;
-    private RectTransform shopVirtualCursorRect;
-    private Image shopVirtualCursorRingImg;
-    private Sprite cachedDefaultCursorSprite;
-    private Sprite cachedInteractCursorSprite;
-    private Vector2 cachedDefaultCursorSize = new Vector2(28f, 28f);
-    private Vector2 cachedInteractCursorSize = new Vector2(36f, 36f);
-    private float shopBackdropMaxAlpha = 0.99f;
+    private readonly List<TierRowWidgets> tierRows = new List<TierRowWidgets>();
+    private static readonly Dictionary<string, Sprite> cachedStaticThumbnails = new Dictionary<string, Sprite>();
+    private static Sprite whiteFallbackSprite;
 
     private Camera boundPlayerCamera;
-    private float savedCameraFOV = 60f;
-    private bool hasSavedCameraFOV = false;
-    private int savedCameraCullingMask = -1;
-    private CameraClearFlags savedCameraClearFlags;
-    private Color savedCameraBgColor;
-    private bool hasSavedCameraIsolation = false;
+    private SmoothCameraFollow cachedCameraFollow;
+    private GridCrawlerController cachedPlayerController;
+    private bool isTransitioning = false;
+    private bool isDraggingScrollbar = false;
+    private bool isDraggingContent = false;
+    private float dragStartScreenY = 0f;
+    private float dragStartNormalizedPos = 1f;
+    private float openInputCooldown = 0f;
+    private int lastHandledFrame = -1;
     private Coroutine activeTransitionRoutine;
 
-    private class ShopCatalogItemButton
+    private class TierRowWidgets
     {
         public GameObject rootObj;
-        public Button button;
+        public RectTransform rowRect;
         public Image bgImage;
-        public Image accentBarImage;
-        public TextMeshProUGUI indexLabel;
-        public TextMeshProUGUI nameLabel;
-        public TextMeshProUGUI statusPriceLabel;
+        public Image leftAccentImage;
+        public Image iconFrameImage;
+        public Image iconImage;
+        public TextMeshProUGUI nameText;
+        public TextMeshProUGUI descText;
+        public Button actionButton;
+        public RectTransform actionButtonRect;
+        public Image actionButtonImage;
+        public TextMeshProUGUI actionButtonLabel;
         public int tierIndex;
     }
 
     private void Awake()
     {
-        originalScale = transform.localScale;
-        if (originalScale == Vector3.zero) originalScale = new Vector3(0.002f, 0.002f, 0.002f);
         transform.localScale = Vector3.zero;
-        targetScale = Vector3.zero;
-
         ToggleAllHitboxes(false);
     }
 
     private void OnDestroy()
     {
-        if (hasSavedCameraIsolation)
-        {
-            RestoreShopCameraAndHudIsolation();
-        }
         if (ActiveMenu == this)
         {
             ActiveMenu = null;
-            GridCrawlerController.InputFrozen = false;
-            if (!PauseManager.IsGamePaused)
-            {
-                Cursor.lockState = CursorLockMode.Locked;
-                Cursor.visible = false;
-            }
         }
-    }
-
-    private void EnableShopCameraAndHudIsolation()
-    {
-        GridCrawlerController crawler = FindObjectOfType<GridCrawlerController>();
-        if (crawler != null)
+        if (worldMenuCanvas != null)
         {
-            crawler.SetHudCropPanelVisible(false);
-            crawler.SetFocusCursorVisuals(false, false, "");
+            Destroy(worldMenuCanvas.gameObject);
         }
-
-        if (boundPlayerCamera != null && !hasSavedCameraIsolation)
-        {
-            savedCameraCullingMask = boundPlayerCamera.cullingMask;
-            savedCameraClearFlags = boundPlayerCamera.clearFlags;
-            savedCameraBgColor = boundPlayerCamera.backgroundColor;
-            hasSavedCameraIsolation = true;
-
-            int uiLayer = LayerMask.NameToLayer("UI");
-            if (uiLayer < 0) uiLayer = 5;
-            boundPlayerCamera.cullingMask = (1 << uiLayer);
-            boundPlayerCamera.clearFlags = CameraClearFlags.SolidColor;
-            boundPlayerCamera.backgroundColor = new Color(0.02f, 0.04f, 0.07f, 1f);
-        }
-    }
-
-    private void RestoreShopCameraAndHudIsolation()
-    {
-        GridCrawlerController crawler = FindObjectOfType<GridCrawlerController>();
-        if (crawler != null)
-        {
-            crawler.SetHudCropPanelVisible(true);
-        }
-
-        if (hasSavedCameraIsolation && boundPlayerCamera != null)
-        {
-            boundPlayerCamera.cullingMask = savedCameraCullingMask;
-            boundPlayerCamera.clearFlags = savedCameraClearFlags;
-            boundPlayerCamera.backgroundColor = savedCameraBgColor;
-        }
-        hasSavedCameraIsolation = false;
     }
 
     public void EnsureUnifiedTabsExist() { }
     public void WireTabEvents() { }
 
+    public Canvas EnsureFullscreenShopCanvasBuilt()
+    {
+        EnsureWorldMenuBuilt();
+        return worldMenuCanvas;
+    }
+
     private void Update()
     {
-        // Always keep old worldspace canvas hidden at scale 0 so only the fullscreen CRT shop is used
         if (transform.localScale != Vector3.zero)
         {
             transform.localScale = Vector3.zero;
@@ -232,172 +211,70 @@ public class WorldSpaceUpgradeMenu : MonoBehaviour
 
         if (!IsMenuOpen) return;
 
-        // Keep OS cursor LOCKED and hidden so it never leaves the Unity Editor Game View tab!
-        if (!PauseManager.IsGamePaused)
+        if (openInputCooldown > 0f)
         {
-            if (Cursor.lockState != CursorLockMode.Locked) Cursor.lockState = CursorLockMode.Locked;
-            if (Cursor.visible) Cursor.visible = false;
-        }
-
-        UpdateShopVirtualCursorAndInput();
-
-        // Allow closing shop with Escape or Right-Click
-        if (!isAnimatingAction && Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
-        {
-            CloseMenu();
-            return;
-        }
-
-        // Rotate 3D preview model inside inspector box around vertical Y axis while preserving base tilt (like FloatingPreview)
-        if (shop3DPreviewInstance != null && shop3DPreviewSpinner != null && inspectorPreviewBoxRect != null && boundPlayerCamera != null)
-        {
-            Position3DPreviewInViewport();
-            previewSpinAngle = (previewSpinAngle + 52f * Time.unscaledDeltaTime) % 360f;
-            shop3DPreviewSpinner.localRotation = Quaternion.Euler(0f, previewSpinAngle, 0f) * Quaternion.Euler(currentBasePreviewRotation);
-        }
-
-        if (!isAnimatingAction && currentPath != null)
-        {
-            RefreshFullscreenShopLiveStates();
+            openInputCooldown -= Time.unscaledDeltaTime;
         }
     }
 
-    private void UpdateShopVirtualCursorAndInput()
+    private void LateUpdate()
     {
-        if (fullscreenShopCanvas == null) return;
+        if (!IsMenuOpen) return;
 
-        Vector2 vPos = GridCrawlerController.GetActiveVirtualScreenPos();
-        Camera uiCam = fullscreenShopCanvas.renderMode == RenderMode.ScreenSpaceCamera ? fullscreenShopCanvas.worldCamera : null;
-
-        if (shopVirtualCursorRect != null)
+        // Fallback input only if GridCrawlerController is missing or disabled (avoids same-frame click bleed-through on exit)
+        if (Time.frameCount != lastHandledFrame && (cachedPlayerController == null || !cachedPlayerController.enabled))
         {
-            shopVirtualCursorRect.SetAsLastSibling();
-            if (!shopVirtualCursorRect.gameObject.activeSelf) shopVirtualCursorRect.gameObject.SetActive(true);
-
-            RectTransform canvasRT = fullscreenShopCanvas.GetComponent<RectTransform>();
-            if (canvasRT != null && RectTransformUtility.ScreenPointToLocalPointInRectangle(canvasRT, vPos, uiCam, out Vector2 localPt))
+            Camera cam = ResolveMainPlayerCamera();
+            if (cam != null)
             {
-                shopVirtualCursorRect.anchoredPosition = localPt;
-            }
-        }
-
-        if (isAnimatingAction) return;
-
-        bool hoveringInteractive = false;
-        if (IsRectHovered(shopExitBtn, vPos, uiCam) ||
-            IsRectHovered(fsDvdTabBtn, vPos, uiCam) ||
-            IsRectHovered(fsPlayerTabBtn, vPos, uiCam) ||
-            IsRectHovered(fsRemoteTabBtn, vPos, uiCam) ||
-            IsRectHovered(inspectorPrevBtn, vPos, uiCam) ||
-            IsRectHovered(inspectorNextBtn, vPos, uiCam) ||
-            (inspectorBuyEquipBtn != null && inspectorBuyEquipBtn.interactable && IsRectHovered(inspectorBuyEquipBtn, vPos, uiCam)))
-        {
-            hoveringInteractive = true;
-        }
-        else
-        {
-            for (int i = 0; i < catalogButtons.Count; i++)
-            {
-                if (catalogButtons[i] != null && IsRectHovered(catalogButtons[i].button, vPos, uiCam))
-                {
-                    hoveringInteractive = true;
-                    break;
-                }
-            }
-        }
-
-        if (cachedDefaultCursorSprite == null || cachedInteractCursorSprite == null)
-        {
-            GridCrawlerController crawler = FindObjectOfType<GridCrawlerController>();
-            if (crawler != null)
-            {
-                if (crawler.defaultCrosshairImg != null && crawler.defaultCrosshairImg.sprite != null)
-                {
-                    cachedDefaultCursorSprite = crawler.defaultCrosshairImg.sprite;
-                    RectTransform rt = crawler.defaultCrosshairImg.rectTransform;
-                    cachedDefaultCursorSize = new Vector2(
-                        rt.sizeDelta.x * Mathf.Abs(rt.localScale.x) * 1.061f,
-                        rt.sizeDelta.y * Mathf.Abs(rt.localScale.y) * 1.061f);
-                    if (cachedDefaultCursorSize.sqrMagnitude < 16f) cachedDefaultCursorSize = new Vector2(20.7f, 31.8f);
-                }
-                if (crawler.interactCrosshairImg != null && crawler.interactCrosshairImg.sprite != null)
-                {
-                    cachedInteractCursorSprite = crawler.interactCrosshairImg.sprite;
-                    RectTransform rt = crawler.interactCrosshairImg.rectTransform;
-                    cachedInteractCursorSize = new Vector2(
-                        rt.sizeDelta.x * Mathf.Abs(rt.localScale.x) * 1.061f,
-                        rt.sizeDelta.y * Mathf.Abs(rt.localScale.y) * 1.061f);
-                    if (cachedInteractCursorSize.sqrMagnitude < 16f) cachedInteractCursorSize = new Vector2(51f, 51f);
-                }
-            }
-        }
-
-        if (shopVirtualCursorRingImg != null)
-        {
-            Sprite targetSprite = hoveringInteractive && cachedInteractCursorSprite != null
-                ? cachedInteractCursorSprite
-                : cachedDefaultCursorSprite;
-            // Align pivot with the pointer tip when showing the arrow cursor so button hitboxes match the visual tip 1:1!
-            shopVirtualCursorRect.pivot = hoveringInteractive ? new Vector2(0.5f, 0.5f) : new Vector2(0.28f, 0.82f);
-            if (targetSprite != null)
-            {
-                shopVirtualCursorRingImg.sprite = targetSprite;
-                shopVirtualCursorRingImg.color = new Color(1f, 0.953f, 0.918f, 1f);
-                shopVirtualCursorRect.sizeDelta = hoveringInteractive ? cachedInteractCursorSize : cachedDefaultCursorSize;
-            }
-            else
-            {
-                shopVirtualCursorRingImg.color = Color.white;
-                shopVirtualCursorRect.sizeDelta = new Vector2(21.2f, 31.8f);
-            }
-            shopVirtualCursorRect.localScale = Vector3.one;
-        }
-
-        bool leftClicked = Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame;
-        if (!leftClicked) return;
-
-        if (IsRectHovered(shopExitBtn, vPos, uiCam)) { CloseMenu(); return; }
-        if (IsRectHovered(fsDvdTabBtn, vPos, uiCam)) { SelectDvdTab(); return; }
-        if (IsRectHovered(fsPlayerTabBtn, vPos, uiCam)) { SelectPlayerTab(); return; }
-        if (IsRectHovered(fsRemoteTabBtn, vPos, uiCam)) { SelectRemoteTab(); return; }
-        if (IsRectHovered(inspectorPrevBtn, vPos, uiCam)) { CyclePrev(); return; }
-        if (IsRectHovered(inspectorNextBtn, vPos, uiCam)) { CycleNext(); return; }
-        if (inspectorBuyEquipBtn != null && inspectorBuyEquipBtn.interactable && IsRectHovered(inspectorBuyEquipBtn, vPos, uiCam))
-        {
-            OnBuyClicked();
-            return;
-        }
-
-        for (int i = 0; i < catalogButtons.Count; i++)
-        {
-            if (catalogButtons[i] != null && IsRectHovered(catalogButtons[i].button, vPos, uiCam))
-            {
-                SelectTierIndexFromGrid(catalogButtons[i].tierIndex);
-                return;
+                HandleMenuCursorAndInput(cam);
             }
         }
     }
 
-    private static bool IsRectHovered(Button btn, Vector2 screenPos, Camera uiCam)
-    {
-        if (btn == null || !btn.gameObject.activeInHierarchy) return false;
-        RectTransform rt = btn.GetComponent<RectTransform>();
-        return rt != null && RectTransformUtility.RectangleContainsScreenPoint(rt, screenPos, uiCam);
-    }
+    // =========================================================================
+    // PUBLIC ENTRY POINTS
+    // =========================================================================
 
     public void OpenMenuForPath(int pathIndex)
     {
-        if (UpgradeManager.Instance != null)
+        if (UpgradeManager.Instance == null) return;
+        UpgradeManager.Instance.EnsureRemoteUpgradePath();
+        int safeIdx = Mathf.Clamp(pathIndex, 0, Mathf.Max(0, UpgradeManager.Instance.upgradePaths.Count - 1));
+        UpgradePath p = UpgradeManager.Instance.upgradePaths[safeIdx];
+        if (p != null)
         {
-            UpgradeManager.Instance.EnsureRemoteUpgradePath();
-            int safeIdx = Mathf.Clamp(pathIndex, 0, Mathf.Max(0, UpgradeManager.Instance.upgradePaths.Count - 1));
-            OpenMenu(UpgradeManager.Instance.upgradePaths[safeIdx]);
+            OpenMenuForCategory(p.category, null);
         }
+    }
+
+    public void OpenMenuForCategory(UpgradeCategory category, Transform stationAnchor = null)
+    {
+        if (UpgradeManager.Instance == null) return;
+        UpgradeManager.Instance.EnsureRemoteUpgradePath();
+        UpgradePath path = UpgradeManager.Instance.GetPathByCategory(category);
+        if (path == null) return;
+
+        currentCategory = category;
+        currentStationAnchor = stationAnchor;
+        OpenMenu(path);
     }
 
     public void OpenMenu(UpgradePath path)
     {
-        if (isAnimatingAction || path == null) return;
+        if (isTransitioning || path == null || PauseManager.IsGamePaused) return;
+
+        if (!gameObject.activeInHierarchy)
+        {
+            WorldSpaceUpgradeMenu activeAlt = FindBestMenuInstance();
+            if (activeAlt != null && activeAlt != this)
+            {
+                activeAlt.currentStationAnchor = currentStationAnchor;
+                activeAlt.OpenMenu(path);
+                return;
+            }
+            gameObject.SetActive(true);
+        }
 
         if (UpgradeManager.Instance != null)
         {
@@ -410,14 +287,23 @@ public class WorldSpaceUpgradeMenu : MonoBehaviour
         }
         ActiveMenu = this;
 
+        if (TVFocusController.Instance != null && TVFocusController.Instance.IsInFocusMode)
+        {
+            TVFocusController.Instance.PutDownCurrentTool();
+        }
+
         currentPath = path;
-        isPlayerMenu = (currentPath.category == UpgradeCategory.SpeedMultiplier);
+        currentCategory = path.category;
+        isPlayerMenu = (currentCategory == UpgradeCategory.SpeedMultiplier);
         viewingIndex = Mathf.Clamp(path.equippedIndex, 0, Mathf.Max(0, path.tiers.Count - 1));
-        targetScale = Vector3.zero;
+        openInputCooldown = 0.14f;
+        isDraggingScrollbar = false;
+        isDraggingContent = false;
+
         transform.localScale = Vector3.zero;
         ToggleAllHitboxes(false);
 
-        EnsureFullscreenShopCanvasBuilt();
+        EnsureWorldMenuBuilt();
 
         if (!IsMenuOpen)
         {
@@ -425,116 +311,44 @@ public class WorldSpaceUpgradeMenu : MonoBehaviour
             if (audioSource != null && openSound != null) audioSource.PlayOneShot(openSound);
             if (objectsToDisable != null)
             {
-                foreach (var obj in objectsToDisable) { if (obj != null) obj.SetActive(false); }
+                for (int i = 0; i < objectsToDisable.Count; i++)
+                {
+                    if (objectsToDisable[i] != null) objectsToDisable[i].SetActive(false);
+                }
             }
 
+            EnterZoomStationFocus();
+
             if (activeTransitionRoutine != null) StopCoroutine(activeTransitionRoutine);
-            activeTransitionRoutine = StartCoroutine(OpenShopZoomFadeRoutine());
+            activeTransitionRoutine = StartCoroutine(OpenMenuFadeRoutine());
         }
         else
         {
-            RebuildCatalogGridForCurrentPath();
-            UpdateInspectorPanel(true);
+            RebuildTierRows();
+            RefreshCurrentCategoryView();
         }
-    }
-
-    private IEnumerator OpenShopZoomFadeRoutine()
-    {
-        isAnimatingAction = true;
-
-        // Freeze room movement & hide 3D room crosshair
-        GridCrawlerController.InputFrozen = true;
-        GridCrawlerController crawler = FindObjectOfType<GridCrawlerController>();
-        if (crawler != null)
-        {
-            crawler.SetFocusCursorVisuals(false, false, "");
-        }
-
-        // Keep OS cursor locked so it never leaves the Editor tab, and ensure gameplay CRT is used (never darker pause CRT!)
-        Cursor.lockState = CursorLockMode.Locked;
-        Cursor.visible = false;
-        CrtPostProcessManager.SetGameplayCrtActive();
-
-        boundPlayerCamera = ResolveMainPlayerCamera();
-        if (boundPlayerCamera != null)
-        {
-            if (!hasSavedCameraFOV)
-            {
-                savedCameraFOV = boundPlayerCamera.fieldOfView;
-                hasSavedCameraFOV = true;
-            }
-            fullscreenShopCanvas.renderMode = RenderMode.ScreenSpaceCamera;
-            fullscreenShopCanvas.worldCamera = boundPlayerCamera;
-            fullscreenShopCanvas.planeDistance = 0.25f;
-            fullscreenShopCanvas.sortingOrder = 32760;
-        }
-
-        EnableShopCameraAndHudIsolation();
-        fullscreenShopCanvas.gameObject.SetActive(true);
-        RebuildCatalogGridForCurrentPath();
-        UpdateInspectorPanel(true);
-        UpdateShopVirtualCursorAndInput();
-
-        float startFOV = boundPlayerCamera != null ? boundPlayerCamera.fieldOfView : 60f;
-        float endFOV = shopZoomTargetFOV;
-        float elapsed = 0f;
-        float dur = Mathf.Max(0.15f, shopZoomDuration);
-
-        Color baseBackdropCol = shopBackdropFadeImage != null ? shopBackdropFadeImage.color : new Color(0.03f, 0.05f, 0.08f, 0.99f);
-        if (shopCanvasGroup != null) shopCanvasGroup.alpha = 0f;
-        if (shopMainWindowRect != null) shopMainWindowRect.localScale = new Vector3(0.92f, 0.92f, 1f);
-        if (shopBackdropFadeImage != null) shopBackdropFadeImage.color = new Color(baseBackdropCol.r, baseBackdropCol.g, baseBackdropCol.b, 0f);
-
-        while (elapsed < dur)
-        {
-            elapsed += Time.unscaledDeltaTime;
-            float t = Mathf.Clamp01(elapsed / dur);
-            float smooth = t * t * (3f - 2f * t);
-
-            if (boundPlayerCamera != null)
-            {
-                boundPlayerCamera.fieldOfView = Mathf.Lerp(startFOV, endFOV, smooth);
-            }
-            if (shopBackdropFadeImage != null)
-            {
-                shopBackdropFadeImage.color = new Color(baseBackdropCol.r, baseBackdropCol.g, baseBackdropCol.b, Mathf.Lerp(0f, shopBackdropMaxAlpha, smooth));
-            }
-            if (shopCanvasGroup != null)
-            {
-                shopCanvasGroup.alpha = smooth;
-            }
-            if (shopMainWindowRect != null)
-            {
-                float sc = Mathf.Lerp(0.92f, 1.0f, smooth);
-                shopMainWindowRect.localScale = new Vector3(sc, sc, 1f);
-            }
-            UpdateShopVirtualCursorAndInput();
-            yield return null;
-        }
-
-        if (boundPlayerCamera != null) boundPlayerCamera.fieldOfView = endFOV;
-        if (shopBackdropFadeImage != null) shopBackdropFadeImage.color = new Color(baseBackdropCol.r, baseBackdropCol.g, baseBackdropCol.b, shopBackdropMaxAlpha);
-        if (shopCanvasGroup != null) shopCanvasGroup.alpha = 1f;
-        if (shopMainWindowRect != null) shopMainWindowRect.localScale = Vector3.one;
-
-        isAnimatingAction = false;
-        activeTransitionRoutine = null;
     }
 
     public void CloseMenu()
     {
-        if (!IsMenuOpen || isAnimatingAction) return;
+        if (!IsMenuOpen) return;
 
-        // While in the Tutorial Starter Store, require both starter items ($1,000 total) to be purchased before closing
-        if (TutorialManager.IsTutorialStarterShopActive && TutorialManager.Instance != null && !TutorialManager.Instance.AreBothStarterItemsPurchased)
+        if (activeTransitionRoutine != null)
         {
-            return;
+            StopCoroutine(activeTransitionRoutine);
+            activeTransitionRoutine = null;
         }
+        isTransitioning = false;
 
         if (audioSource != null && closeSound != null) audioSource.PlayOneShot(closeSound);
 
-        if (activeTransitionRoutine != null) StopCoroutine(activeTransitionRoutine);
-        activeTransitionRoutine = StartCoroutine(CloseShopZoomFadeRoutine());
+        if (!gameObject.activeInHierarchy)
+        {
+            CloseMenuImmediate();
+            return;
+        }
+
+        activeTransitionRoutine = StartCoroutine(CloseMenuFadeRoutine());
     }
 
     private void CloseMenuImmediate()
@@ -544,108 +358,57 @@ public class WorldSpaceUpgradeMenu : MonoBehaviour
             StopCoroutine(activeTransitionRoutine);
             activeTransitionRoutine = null;
         }
+
         IsMenuOpen = false;
-        isAnimatingAction = false;
+        isTransitioning = false;
+        isDraggingScrollbar = false;
+        isDraggingContent = false;
         if (ActiveMenu == this) ActiveMenu = null;
 
-        RestoreShopCameraAndHudIsolation();
-        if (boundPlayerCamera != null && hasSavedCameraFOV)
-        {
-            boundPlayerCamera.fieldOfView = savedCameraFOV;
-            hasSavedCameraFOV = false;
-        }
-        if (shop3DPreviewInstance != null) Destroy(shop3DPreviewInstance);
-        if (fullscreenShopCanvas != null) fullscreenShopCanvas.gameObject.SetActive(false);
+        if (worldMenuCanvas != null) worldMenuCanvas.gameObject.SetActive(false);
+
+        RestoreExplorationFromFocus(immediate: true);
 
         if (objectsToDisable != null)
         {
-            foreach (var obj in objectsToDisable) { if (obj != null) obj.SetActive(true); }
+            for (int i = 0; i < objectsToDisable.Count; i++)
+            {
+                if (objectsToDisable[i] != null) objectsToDisable[i].SetActive(true);
+            }
         }
-        GridCrawlerController.InputFrozen = false;
-        if (!PauseManager.IsGamePaused)
-        {
-            Cursor.lockState = CursorLockMode.Locked;
-            Cursor.visible = false;
-        }
-        CrtPostProcessManager.SetGameplayCrtActive();
     }
 
-    private IEnumerator CloseShopZoomFadeRoutine()
+    public bool IsTransitioning => isTransitioning;
+
+    public void SetForcedTutorialPurchaseMode(bool forced)
     {
-        isAnimatingAction = true;
-        IsMenuOpen = false;
-        if (ActiveMenu == this) ActiveMenu = null;
-
-        if (shop3DPreviewInstance != null)
+        IsForcedPurchaseMode = forced;
+        if (headerCloseButton != null)
         {
-            Destroy(shop3DPreviewInstance);
-            shop3DPreviewInstance = null;
+            headerCloseButton.gameObject.SetActive(!forced);
+        }
+    }
+
+    public void TransitionToCategorySmooth(UpgradeCategory category, Transform stationAnchor = null)
+    {
+        if (!IsMenuOpen)
+        {
+            OpenMenuForCategory(category, stationAnchor);
+            return;
         }
 
-        float startFOV = boundPlayerCamera != null ? boundPlayerCamera.fieldOfView : shopZoomTargetFOV;
-        float endFOV = hasSavedCameraFOV ? savedCameraFOV : 60f;
-        float elapsed = 0f;
-        float dur = Mathf.Max(0.15f, shopZoomDuration * 0.85f);
-        Color baseBackdropCol = shopBackdropFadeImage != null ? shopBackdropFadeImage.color : new Color(0.03f, 0.05f, 0.08f, shopBackdropMaxAlpha);
+        if (UpgradeManager.Instance == null) return;
+        UpgradeManager.Instance.EnsureRemoteUpgradePath();
+        UpgradePath targetPath = UpgradeManager.Instance.GetPathByCategory(category);
+        if (targetPath == null) return;
 
-        while (elapsed < dur)
+        if (activeTransitionRoutine != null)
         {
-            elapsed += Time.unscaledDeltaTime;
-            float t = Mathf.Clamp01(elapsed / dur);
-            float smooth = t * t * (3f - 2f * t);
-
-            if (boundPlayerCamera != null)
-            {
-                boundPlayerCamera.fieldOfView = Mathf.Lerp(startFOV, endFOV, smooth);
-            }
-            if (shopBackdropFadeImage != null)
-            {
-                shopBackdropFadeImage.color = new Color(baseBackdropCol.r, baseBackdropCol.g, baseBackdropCol.b, Mathf.Lerp(shopBackdropMaxAlpha, 0f, smooth));
-            }
-            if (shopCanvasGroup != null)
-            {
-                shopCanvasGroup.alpha = 1f - smooth;
-            }
-            if (shopMainWindowRect != null)
-            {
-                float sc = Mathf.Lerp(1.0f, 0.93f, smooth);
-                shopMainWindowRect.localScale = new Vector3(sc, sc, 1f);
-            }
-            yield return null;
+            StopCoroutine(activeTransitionRoutine);
+            activeTransitionRoutine = null;
         }
 
-        RestoreShopCameraAndHudIsolation();
-        if (boundPlayerCamera != null && hasSavedCameraFOV)
-        {
-            boundPlayerCamera.fieldOfView = savedCameraFOV;
-            hasSavedCameraFOV = false;
-        }
-
-        if (fullscreenShopCanvas != null)
-        {
-            fullscreenShopCanvas.gameObject.SetActive(false);
-        }
-
-        if (objectsToDisable != null)
-        {
-            foreach (var obj in objectsToDisable) { if (obj != null) obj.SetActive(true); }
-        }
-
-        GridCrawlerController.InputFrozen = false;
-        if (!PauseManager.IsGamePaused)
-        {
-            Cursor.lockState = CursorLockMode.Locked;
-            Cursor.visible = false;
-        }
-        GridCrawlerController crawler = FindObjectOfType<GridCrawlerController>();
-        if (crawler != null)
-        {
-            crawler.SetFocusCursorVisuals(true, false, "");
-        }
-        CrtPostProcessManager.SetGameplayCrtActive();
-
-        isAnimatingAction = false;
-        activeTransitionRoutine = null;
+        activeTransitionRoutine = StartCoroutine(SmoothSwitchCategoryRoutine(targetPath, category, stationAnchor));
     }
 
     public void SelectDvdTab() => SwitchToCategoryTab(UpgradeCategory.MoneyMultiplier);
@@ -654,95 +417,1417 @@ public class WorldSpaceUpgradeMenu : MonoBehaviour
 
     public void SwitchToCategoryTab(UpgradeCategory category)
     {
-        if (isAnimatingAction || UpgradeManager.Instance == null) return;
-        if (TutorialManager.IsTutorialStarterShopActive && category == UpgradeCategory.RemoteUpgrade) return;
-
+        if (isTransitioning || UpgradeManager.Instance == null) return;
         UpgradeManager.Instance.EnsureRemoteUpgradePath();
         UpgradePath targetPath = UpgradeManager.Instance.GetPathByCategory(category);
-        if (targetPath == null || targetPath == currentPath) return;
+        if (targetPath == null) return;
 
-        if (audioSource != null && clickSound != null) audioSource.PlayOneShot(clickSound);
-
-        currentPath = targetPath;
-        isPlayerMenu = (currentPath.category == UpgradeCategory.SpeedMultiplier);
-        viewingIndex = Mathf.Clamp(currentPath.equippedIndex, 0, Mathf.Max(0, currentPath.tiers.Count - 1));
-
-        RebuildCatalogGridForCurrentPath();
-        UpdateInspectorPanel(true);
-    }
-
-    public void SelectTierIndexFromGrid(int tierIdx)
-    {
-        if (isAnimatingAction || currentPath == null || currentPath.tiers == null) return;
-        if (tierIdx < 0 || tierIdx >= currentPath.tiers.Count) return;
-
-        if (viewingIndex != tierIdx)
+        if (currentPath != targetPath)
         {
-            if (audioSource != null && clickSound != null) audioSource.PlayOneShot(clickSound);
-            viewingIndex = tierIdx;
-            UpdateInspectorPanel(true);
-            RefreshFullscreenShopLiveStates();
+            currentPath = targetPath;
+            currentCategory = category;
+            isPlayerMenu = (category == UpgradeCategory.SpeedMultiplier);
+            viewingIndex = Mathf.Clamp(targetPath.equippedIndex, 0, Mathf.Max(0, targetPath.tiers.Count - 1));
+            if (IsMenuOpen)
+            {
+                EnterZoomStationFocus();
+                RebuildTierRows();
+                RefreshCurrentCategoryView();
+            }
+            else
+            {
+                OpenMenuForCategory(category, null);
+            }
         }
-    }
-
-    public void CycleNext()
-    {
-        int maxTiers = TutorialManager.IsTutorialStarterShopActive ? 1 : (currentPath != null && currentPath.tiers != null ? currentPath.tiers.Count : 0);
-        if (currentPath == null || currentPath.tiers == null || maxTiers <= 1 || isAnimatingAction) return;
-        viewingIndex = (viewingIndex + 1) % maxTiers;
-        if (audioSource != null && clickSound != null) audioSource.PlayOneShot(clickSound);
-        UpdateInspectorPanel(true);
-        RefreshFullscreenShopLiveStates();
-    }
-
-    public void CyclePrev()
-    {
-        int maxTiers = TutorialManager.IsTutorialStarterShopActive ? 1 : (currentPath != null && currentPath.tiers != null ? currentPath.tiers.Count : 0);
-        if (currentPath == null || currentPath.tiers == null || maxTiers <= 1 || isAnimatingAction) return;
-        viewingIndex = (viewingIndex - 1 + maxTiers) % maxTiers;
-        if (audioSource != null && clickSound != null) audioSource.PlayOneShot(clickSound);
-        UpdateInspectorPanel(true);
-        RefreshFullscreenShopLiveStates();
     }
 
     public void OnBuyClicked()
     {
-        if (isAnimatingAction || currentPath == null || UpgradeManager.Instance == null) return;
-        bool isUnlocked = currentPath.unlockedIndices.Contains(viewingIndex);
+        OnTierRowActionClicked(viewingIndex);
+    }
 
-        if (isUnlocked)
+    public void RefreshCurrentCategoryView()
+    {
+        RefreshLiveRowStates();
+    }
+
+    // =========================================================================
+    // CAMERA FOCUS FRAMING (3D OBJECT AT BOTTOM, SCROLLABLE MENU ABOVE)
+    // =========================================================================
+
+    private void EnterZoomStationFocus()
+    {
+        boundPlayerCamera = ResolveMainPlayerCamera();
+        cachedCameraFollow = boundPlayerCamera != null
+            ? boundPlayerCamera.GetComponent<SmoothCameraFollow>()
+            : FindObjectOfType<SmoothCameraFollow>(true);
+        cachedPlayerController = FindObjectOfType<GridCrawlerController>(true);
+
+        if (cachedPlayerController != null)
         {
-            if (currentPath.equippedIndex != viewingIndex)
+            cachedPlayerController.SetTVFocusMode(true);
+            cachedPlayerController.SetHudCropPanelVisible(true);
+        }
+
+        Cursor.lockState = CursorLockMode.Locked;
+        Cursor.visible = false;
+        CrtPostProcessManager.SetGameplayCrtActive();
+
+        ComputeStationFocusPose(
+            out Vector3 focusCamPos,
+            out Quaternion focusCamRot,
+            out float focusFOV,
+            out Vector3 menuWorldPos,
+            out Quaternion menuWorldRot,
+            out float menuWorldScale);
+
+        if (cachedCameraFollow != null && cachedCameraFollow.enabled)
+        {
+            cachedCameraFollow.EnterFocusMode(focusCamPos, focusCamRot, focusFOV);
+        }
+
+        if (worldMenuCanvas != null && worldMenuCanvasRect != null)
+        {
+            worldMenuCanvas.renderMode = RenderMode.WorldSpace;
+            worldMenuCanvas.worldCamera = boundPlayerCamera;
+            worldMenuCanvas.sortingOrder = 5; // Under HUD (sortingOrder 10) so virtual crosshair & top-left money/pause stay crisp on top
+
+            worldMenuCanvasRect.position = menuWorldPos;
+            worldMenuCanvasRect.rotation = menuWorldRot;
+            worldMenuCanvasRect.localScale = Vector3.one * menuWorldScale;
+        }
+    }
+
+    private void ComputeStationFocusPose(
+        out Vector3 focusCamPos,
+        out Quaternion focusCamRot,
+        out float focusFOV,
+        out Vector3 menuWorldPos,
+        out Quaternion menuWorldRot,
+        out float menuWorldScale)
+    {
+        Bounds stationBounds = ResolveStationWorldBounds();
+        Vector3 objCenter = stationBounds.center;
+
+        // Approach horizontally from the player's viewing direction so walls/furniture never block the lens
+        Vector3 camRefPos = boundPlayerCamera != null ? boundPlayerCamera.transform.position : (objCenter + new Vector3(0f, 1.2f, -1.5f));
+        Vector3 toCamXZ = camRefPos - objCenter;
+        toCamXZ.y = 0f;
+        if (toCamXZ.sqrMagnitude < 0.01f)
+        {
+            toCamXZ = -Vector3.forward;
+        }
+        toCamXZ.Normalize();
+
+        float maxHoriz = Mathf.Max(stationBounds.size.x, stationBounds.size.z);
+        float maxExtent = Mathf.Clamp(Mathf.Max(maxHoriz, stationBounds.size.y), 0.16f, 0.55f);
+
+        focusFOV = Mathf.Clamp(shopZoomTargetFOV, 32f, 46f);
+        float dist = Mathf.Clamp(maxExtent * 2.55f, 0.68f, 1.22f);
+
+        // Pitch slightly downward onto floor/desk items so their silhouette reads cleanly
+        float pitchRad = (currentCategory == UpgradeCategory.SpeedMultiplier ? 13f : 16f) * Mathf.Deg2Rad;
+        Vector3 lookDir = (-toCamXZ * Mathf.Cos(pitchRad) - Vector3.up * Mathf.Sin(pitchRad)).normalized;
+        focusCamRot = Quaternion.LookRotation(lookDir, Vector3.up);
+
+        float frustumH = 2f * dist * Mathf.Tan(focusFOV * 0.5f * Mathf.Deg2Rad);
+
+        // Aim camera slightly ABOVE the object center so the physical 3D object sits in the bottom ~28% of the frame,
+        // well above the 13% bottom vignette & stat bars, while the scrollable list fills the upper ~50% safely inside the 87% top crop bar.
+        Vector3 camUp = focusCamRot * Vector3.up;
+        Vector3 aimPoint = objCenter + camUp * (frustumH * 0.215f);
+        focusCamPos = aimPoint - lookDir * dist;
+
+        // Place World-Space menu floating cleanly just above the physical object, shifted slightly toward the camera
+        // so background walls/furniture never z-clip the UI panel.
+        float panelDist = dist * 0.84f;
+        float panelFrustumH = 2f * panelDist * Mathf.Tan(focusFOV * 0.5f * Mathf.Deg2Rad);
+        menuWorldPos = focusCamPos + lookDir * panelDist + camUp * (panelFrustumH * 0.105f);
+        menuWorldRot = focusCamRot;
+        menuWorldScale = (panelFrustumH * 0.50f) / 520f;
+    }
+
+    private Bounds ResolveStationWorldBounds()
+    {
+        if (UpgradeManager.Instance != null && currentPath != null &&
+            UpgradeManager.Instance.TryGetPathVisualBounds(currentPath, out Bounds visualBounds))
+        {
+            return visualBounds;
+        }
+
+        if (currentStationAnchor != null)
+        {
+            Collider col = currentStationAnchor.GetComponent<Collider>();
+            if (col != null) return col.bounds;
+            Renderer r = currentStationAnchor.GetComponentInChildren<Renderer>(true);
+            if (r != null) return r.bounds;
+            return new Bounds(currentStationAnchor.position, new Vector3(0.32f, 0.16f, 0.32f));
+        }
+
+        if (currentCategory == UpgradeCategory.MoneyMultiplier)
+        {
+            return new Bounds(new Vector3(-0.08f, 0.93f, -3.09f), new Vector3(0.28f, 0.16f, 0.28f));
+        }
+        if (currentCategory == UpgradeCategory.RemoteUpgrade)
+        {
+            return new Bounds(new Vector3(1.71f, 1.08f, -3.45f), new Vector3(0.18f, 0.08f, 0.22f));
+        }
+        return new Bounds(new Vector3(1.29f, 0.29f, -2.60f), new Vector3(0.36f, 0.14f, 0.32f));
+    }
+
+    private void RestoreExplorationFromFocus(bool immediate)
+    {
+        if (cachedCameraFollow != null && cachedCameraFollow.enabled)
+        {
+            cachedCameraFollow.ExitFocusMode(immediate ? 0f : 0.30f);
+        }
+
+        if (cachedPlayerController != null)
+        {
+            cachedPlayerController.SetTVFocusMode(false);
+            cachedPlayerController.SuppressInteractionsFor(0.35f);
+        }
+
+        if (!PauseManager.IsGamePaused)
+        {
+            Cursor.lockState = CursorLockMode.Locked;
+            Cursor.visible = false;
+        }
+        CrtPostProcessManager.SetGameplayCrtActive();
+    }
+
+    private void TryRebuildAndRefreshRows()
+    {
+        try
+        {
+            RebuildTierRows();
+            RefreshLiveRowStates();
+        }
+        catch (Exception ex)
+        {
+            Debug.LogWarning($"[WorldSpaceUpgradeMenu] Failed rebuilding tier rows: {ex.Message}");
+        }
+    }
+
+    private IEnumerator OpenMenuFadeRoutine()
+    {
+        isTransitioning = true;
+        try
+        {
+            if (worldMenuCanvas != null)
             {
-                if (audioSource != null && equipSound != null) audioSource.PlayOneShot(equipSound);
-                UpgradeManager.Instance.FinalizeEquip(currentPath, viewingIndex);
-                UpdateInspectorPanel(false);
-                RefreshFullscreenShopLiveStates();
+                worldMenuCanvas.gameObject.SetActive(true);
             }
+            if (headerCloseButton != null)
+            {
+                headerCloseButton.gameObject.SetActive(!IsForcedPurchaseMode);
+            }
+
+            TryRebuildAndRefreshRows();
+
+            float dur = Mathf.Max(0.14f, shopZoomDuration * 0.72f);
+            float elapsed = 0f;
+            if (worldMenuCanvasGroup != null) worldMenuCanvasGroup.alpha = 0f;
+            if (menuPanelRect != null) menuPanelRect.localScale = new Vector3(0.92f, 0.92f, 1f);
+
+            while (elapsed < dur)
+            {
+                elapsed += Time.unscaledDeltaTime;
+                float t = Mathf.Clamp01(elapsed / dur);
+                float smooth = t * t * (3f - 2f * t);
+                if (worldMenuCanvasGroup != null) worldMenuCanvasGroup.alpha = smooth;
+                if (menuPanelRect != null)
+                {
+                    float s = Mathf.Lerp(0.92f, 1f, smooth);
+                    menuPanelRect.localScale = new Vector3(s, s, 1f);
+                }
+                yield return null;
+            }
+
+            if (worldMenuCanvasGroup != null) worldMenuCanvasGroup.alpha = 1f;
+            if (menuPanelRect != null) menuPanelRect.localScale = Vector3.one;
+        }
+        finally
+        {
+            isTransitioning = false;
+            activeTransitionRoutine = null;
+        }
+    }
+
+    private IEnumerator SmoothSwitchCategoryRoutine(UpgradePath targetPath, UpgradeCategory category, Transform stationAnchor)
+    {
+        isTransitioning = true;
+        openInputCooldown = 0.25f;
+        isDraggingScrollbar = false;
+        isDraggingContent = false;
+        try
+        {
+            float fadeOutDur = 0.15f;
+            float elapsed = 0f;
+            float startAlpha = worldMenuCanvasGroup != null ? worldMenuCanvasGroup.alpha : 1f;
+            while (elapsed < fadeOutDur)
+            {
+                elapsed += Time.unscaledDeltaTime;
+                float t = Mathf.Clamp01(elapsed / fadeOutDur);
+                float smooth = t * t * (3f - 2f * t);
+                if (worldMenuCanvasGroup != null) worldMenuCanvasGroup.alpha = Mathf.Lerp(startAlpha, 0f, smooth);
+                if (menuPanelRect != null)
+                {
+                    float s = Mathf.Lerp(1f, 0.94f, smooth);
+                    menuPanelRect.localScale = new Vector3(s, s, 1f);
+                }
+                yield return null;
+            }
+
+            currentPath = targetPath;
+            currentCategory = category;
+            currentStationAnchor = stationAnchor;
+            isPlayerMenu = (category == UpgradeCategory.SpeedMultiplier);
+            viewingIndex = Mathf.Clamp(targetPath.equippedIndex, 0, Mathf.Max(0, targetPath.tiers.Count - 1));
+
+            if (headerCloseButton != null)
+            {
+                headerCloseButton.gameObject.SetActive(!IsForcedPurchaseMode);
+            }
+
+            EnterZoomStationFocus();
+            TryRebuildAndRefreshRows();
+
+            if (worldMenuCanvasGroup != null) worldMenuCanvasGroup.alpha = 0f;
+            if (menuPanelRect != null) menuPanelRect.localScale = new Vector3(0.94f, 0.94f, 1f);
+
+            yield return new WaitForSecondsRealtime(0.18f);
+
+            float fadeInDur = 0.20f;
+            elapsed = 0f;
+            while (elapsed < fadeInDur)
+            {
+                elapsed += Time.unscaledDeltaTime;
+                float t = Mathf.Clamp01(elapsed / fadeInDur);
+                float smooth = t * t * (3f - 2f * t);
+                if (worldMenuCanvasGroup != null) worldMenuCanvasGroup.alpha = smooth;
+                if (menuPanelRect != null)
+                {
+                    float s = Mathf.Lerp(0.94f, 1f, smooth);
+                    menuPanelRect.localScale = new Vector3(s, s, 1f);
+                }
+                yield return null;
+            }
+
+            if (worldMenuCanvasGroup != null) worldMenuCanvasGroup.alpha = 1f;
+            if (menuPanelRect != null) menuPanelRect.localScale = Vector3.one;
+        }
+        finally
+        {
+            isTransitioning = false;
+            activeTransitionRoutine = null;
+        }
+    }
+
+    private IEnumerator CloseMenuFadeRoutine()
+    {
+        isTransitioning = true;
+        try
+        {
+            IsMenuOpen = false;
+            if (ActiveMenu == this) ActiveMenu = null;
+
+            RestoreExplorationFromFocus(immediate: false);
+
+            float dur = Mathf.Max(0.12f, shopZoomDuration * 0.55f);
+            float elapsed = 0f;
+            float startAlpha = worldMenuCanvasGroup != null ? worldMenuCanvasGroup.alpha : 1f;
+
+            while (elapsed < dur)
+            {
+                elapsed += Time.unscaledDeltaTime;
+                float t = Mathf.Clamp01(elapsed / dur);
+                float smooth = t * t * (3f - 2f * t);
+                if (worldMenuCanvasGroup != null) worldMenuCanvasGroup.alpha = Mathf.Lerp(startAlpha, 0f, smooth);
+                if (menuPanelRect != null)
+                {
+                    float s = Mathf.Lerp(1f, 0.92f, smooth);
+                    menuPanelRect.localScale = new Vector3(s, s, 1f);
+                }
+                yield return null;
+            }
+
+            if (worldMenuCanvas != null) worldMenuCanvas.gameObject.SetActive(false);
+
+            if (objectsToDisable != null)
+            {
+                for (int i = 0; i < objectsToDisable.Count; i++)
+                {
+                    if (objectsToDisable[i] != null) objectsToDisable[i].SetActive(true);
+                }
+            }
+        }
+        finally
+        {
+            isTransitioning = false;
+            activeTransitionRoutine = null;
+        }
+    }
+
+    // =========================================================================
+    // VIRTUAL CURSOR INPUT, SCROLLING & CLICK-OUTSIDE EXIT
+    // =========================================================================
+
+    public void HandleMenuCursorAndInput(Camera cam)
+    {
+        lastHandledFrame = Time.frameCount;
+        if (!IsMenuOpen || worldMenuCanvas == null || PauseManager.IsGamePaused) return;
+        if (cam == null) cam = boundPlayerCamera != null ? boundPlayerCamera : ResolveMainPlayerCamera();
+        if (cam == null) return;
+
+        Vector2 vPos = GridCrawlerController.GetActiveVirtualScreenPos();
+
+        bool escPressed = false;
+        bool rightClicked = false;
+        bool leftClicked = false;
+        bool leftHeld = false;
+        float scrollWheelY = 0f;
+
+        try
+        {
+            if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame) escPressed = true;
+            if (Mouse.current != null)
+            {
+                rightClicked = Mouse.current.rightButton.wasPressedThisFrame;
+                leftClicked = Mouse.current.leftButton.wasPressedThisFrame;
+                leftHeld = Mouse.current.leftButton.isPressed;
+                scrollWheelY = Mouse.current.scroll.ReadValue().y;
+            }
+        }
+        catch { }
+
+        if (Mathf.Abs(scrollWheelY) < 0.01f)
+        {
+            try { scrollWheelY = Input.mouseScrollDelta.y * 120f; } catch { }
+        }
+
+        if (!IsForcedPurchaseMode && openInputCooldown <= 0f && (escPressed || rightClicked))
+        {
+            CloseMenu();
+            return;
+        }
+
+        // Handle scroll wheel over panel
+        bool isInsideMenu = menuPanelRect != null && RectTransformUtility.RectangleContainsScreenPoint(menuPanelRect, vPos, cam);
+        if (Mathf.Abs(scrollWheelY) > 0.01f && catalogScrollRect != null && isInsideMenu)
+        {
+            ApplyScrollStep(scrollWheelY);
+        }
+
+        // Scrollbar drag or content drag
+        if (!leftHeld)
+        {
+            isDraggingScrollbar = false;
+            isDraggingContent = false;
         }
         else
         {
-            if (UpgradeManager.Instance.TryPurchaseUpgrade(currentPath, viewingIndex))
+            if (isDraggingScrollbar && scrollbarTrackRect != null && catalogScrollRect != null)
             {
-                if (audioSource != null && buySound != null) audioSource.PlayOneShot(buySound);
-                // Automatically equip newly purchased upgrade right away!
-                UpgradeManager.Instance.FinalizeEquip(currentPath, viewingIndex);
-                UpdateInspectorPanel(false);
-                RefreshFullscreenShopLiveStates();
+                if (RectTransformUtility.ScreenPointToLocalPointInRectangle(scrollbarTrackRect, vPos, cam, out Vector2 trackPt))
+                {
+                    Rect tr = scrollbarTrackRect.rect;
+                    float norm = Mathf.InverseLerp(tr.yMin + 14f, tr.yMax - 14f, trackPt.y);
+                    catalogScrollRect.verticalNormalizedPosition = Mathf.Clamp01(norm);
+                }
+            }
+            else if (isDraggingContent && catalogScrollRect != null && scrollContentRect != null && scrollViewportRect != null)
+            {
+                float deltaScreenY = vPos.y - dragStartScreenY;
+                float scrollableH = Mathf.Max(1f, scrollContentRect.rect.height - scrollViewportRect.rect.height);
+                if (scrollableH > 1f)
+                {
+                    float normDelta = -deltaScreenY / Mathf.Max(160f, scrollableH * 0.65f);
+                    catalogScrollRect.verticalNormalizedPosition = Mathf.Clamp01(dragStartNormalizedPos + normDelta);
+                }
+            }
+        }
+
+        UpdateScrollbarThumbVisual();
+
+        if (!isTransitioning && currentPath != null)
+        {
+            RefreshLiveRowStates();
+        }
+
+        bool isInsideViewport = scrollViewportRect != null && RectTransformUtility.RectangleContainsScreenPoint(scrollViewportRect, vPos, cam);
+        bool hoveringClose = !IsForcedPurchaseMode && headerCloseButton != null && headerCloseButton.gameObject.activeInHierarchy && RectTransformUtility.RectangleContainsScreenPoint(headerCloseButton.GetComponent<RectTransform>(), vPos, cam);
+        bool hoveringScrollUp = scrollUpButton != null && scrollUpButton.gameObject.activeInHierarchy && RectTransformUtility.RectangleContainsScreenPoint(scrollUpButton.GetComponent<RectTransform>(), vPos, cam);
+        bool hoveringScrollDown = scrollDownButton != null && scrollDownButton.gameObject.activeInHierarchy && RectTransformUtility.RectangleContainsScreenPoint(scrollDownButton.GetComponent<RectTransform>(), vPos, cam);
+        bool hoveringScrollbar = scrollbarTrackRect != null && scrollbarTrackRect.gameObject.activeInHierarchy && RectTransformUtility.RectangleContainsScreenPoint(scrollbarTrackRect, vPos, cam);
+
+        int hoveredActionTier = -1;
+        string hoverHint = "";
+
+        if (isInsideViewport)
+        {
+            for (int i = 0; i < tierRows.Count; i++)
+            {
+                TierRowWidgets row = tierRows[i];
+                if (row == null || row.actionButtonRect == null || !row.rootObj.activeInHierarchy) continue;
+
+                if (RectTransformUtility.RectangleContainsScreenPoint(row.actionButtonRect, vPos, cam))
+                {
+                    if (row.actionButton != null && row.actionButton.interactable)
+                    {
+                        hoveredActionTier = row.tierIndex;
+                    }
+                    break;
+                }
+            }
+        }
+
+        bool hoveringInteractive = hoveringClose || hoveringScrollUp || hoveringScrollDown || hoveringScrollbar || hoveredActionTier >= 0;
+        if (!isInsideMenu && !IsForcedPurchaseMode)
+        {
+            hoverHint = "Exit";
+            hoveringInteractive = true;
+        }
+
+        if (cachedPlayerController != null)
+        {
+            cachedPlayerController.SetFocusCursorVisuals(true, hoveringInteractive, hoverHint);
+        }
+
+        if (isTransitioning || openInputCooldown > 0f || !leftClicked) return;
+
+        if (!isInsideMenu)
+        {
+            if (!IsForcedPurchaseMode) CloseMenu();
+            return;
+        }
+
+        if (hoveringClose)
+        {
+            CloseMenu();
+            return;
+        }
+
+        if (hoveringScrollUp)
+        {
+            ApplyScrollStep(160f);
+            if (audioSource != null && clickSound != null) audioSource.PlayOneShot(clickSound, 0.55f);
+            return;
+        }
+
+        if (hoveringScrollDown)
+        {
+            ApplyScrollStep(-160f);
+            if (audioSource != null && clickSound != null) audioSource.PlayOneShot(clickSound, 0.55f);
+            return;
+        }
+
+        if (hoveringScrollbar)
+        {
+            isDraggingScrollbar = true;
+            if (RectTransformUtility.ScreenPointToLocalPointInRectangle(scrollbarTrackRect, vPos, cam, out Vector2 trackPt))
+            {
+                Rect tr = scrollbarTrackRect.rect;
+                catalogScrollRect.verticalNormalizedPosition = Mathf.Clamp01(Mathf.InverseLerp(tr.yMin + 14f, tr.yMax - 14f, trackPt.y));
+                UpdateScrollbarThumbVisual();
+            }
+            return;
+        }
+
+        if (hoveredActionTier >= 0)
+        {
+            OnTierRowActionClicked(hoveredActionTier);
+            return;
+        }
+
+        if (isInsideViewport && catalogScrollRect != null)
+        {
+            isDraggingContent = true;
+            dragStartScreenY = vPos.y;
+            dragStartNormalizedPos = catalogScrollRect.verticalNormalizedPosition;
+        }
+    }
+
+    private void ApplyScrollStep(float wheelDelta)
+    {
+        if (catalogScrollRect == null || scrollContentRect == null || scrollViewportRect == null) return;
+        float scrollableH = scrollContentRect.rect.height - scrollViewportRect.rect.height;
+        if (scrollableH <= 1f)
+        {
+            catalogScrollRect.verticalNormalizedPosition = 1f;
+            return;
+        }
+
+        float notches = Mathf.Clamp(Mathf.Abs(wheelDelta) / 120f, 0.35f, 3f) * Mathf.Sign(wheelDelta);
+        float deltaNorm = (notches * 115f) / scrollableH;
+        catalogScrollRect.verticalNormalizedPosition = Mathf.Clamp01(catalogScrollRect.verticalNormalizedPosition + deltaNorm);
+        UpdateScrollbarThumbVisual();
+    }
+
+    private void UpdateScrollbarThumbVisual()
+    {
+        if (scrollbarTrackRect == null || scrollbarThumbRect == null || scrollContentRect == null || scrollViewportRect == null || catalogScrollRect == null)
+            return;
+
+        float contentH = scrollContentRect.rect.height;
+        float viewportH = scrollViewportRect.rect.height;
+        bool needsScroll = contentH > viewportH + 4f;
+
+        scrollbarTrackRect.gameObject.SetActive(needsScroll);
+        if (scrollUpButton != null) scrollUpButton.gameObject.SetActive(needsScroll);
+        if (scrollDownButton != null) scrollDownButton.gameObject.SetActive(needsScroll);
+        if (!needsScroll) return;
+
+        float ratio = Mathf.Clamp(viewportH / Mathf.Max(1f, contentH), 0.14f, 1f);
+        float trackH = Mathf.Max(40f, scrollbarTrackRect.rect.height - 8f);
+        float thumbH = Mathf.Max(26f, trackH * ratio);
+        float travel = Mathf.Max(0f, trackH - thumbH);
+        float norm = Mathf.Clamp01(catalogScrollRect.verticalNormalizedPosition);
+
+        scrollbarThumbRect.sizeDelta = new Vector2(10f, thumbH);
+        scrollbarThumbRect.anchoredPosition = new Vector2(0f, 4f + norm * travel);
+    }
+
+    // =========================================================================
+    // BUY / EQUIP ACTIONS & LIVE ROW UPDATES
+    // =========================================================================
+
+    public void OnTierRowActionClicked(int tierIndex)
+    {
+        if (isTransitioning || currentPath == null || UpgradeManager.Instance == null) return;
+        if (currentPath.tiers == null || tierIndex < 0 || tierIndex >= currentPath.tiers.Count) return;
+
+        viewingIndex = tierIndex;
+
+        if (!UpgradeManager.Instance.IsTierAvailableToBuy(currentPath, tierIndex))
+        {
+            if (audioSource != null && cantAffordSound != null) audioSource.PlayOneShot(cantAffordSound);
+            else if (audioSource != null && clickSound != null) audioSource.PlayOneShot(clickSound, 0.5f);
+            return;
+        }
+
+        bool isOwned = currentPath.unlockedIndices != null && currentPath.unlockedIndices.Contains(tierIndex);
+        if (isOwned)
+        {
+            if (currentPath.equippedIndex != tierIndex)
+            {
+                if (audioSource != null && equipSound != null) audioSource.PlayOneShot(equipSound);
+                UpgradeManager.Instance.FinalizeEquip(currentPath, tierIndex);
+                RefreshLiveRowStates();
+            }
+            return;
+        }
+
+        if (UpgradeManager.Instance.TryPurchaseUpgrade(currentPath, tierIndex))
+        {
+            if (audioSource != null && buySound != null) audioSource.PlayOneShot(buySound);
+            UpgradeManager.Instance.FinalizeEquip(currentPath, tierIndex);
+            RefreshLiveRowStates();
+        }
+        else
+        {
+            if (audioSource != null && cantAffordSound != null) audioSource.PlayOneShot(cantAffordSound);
+            else if (audioSource != null && clickSound != null) audioSource.PlayOneShot(clickSound, 0.6f);
+        }
+    }
+
+    private void RebuildTierRows()
+    {
+        if (scrollContentRect == null || currentPath == null || currentPath.tiers == null) return;
+
+        for (int i = 0; i < tierRows.Count; i++)
+        {
+            if (tierRows[i] != null && tierRows[i].rootObj != null)
+            {
+                Destroy(tierRows[i].rootObj);
+            }
+        }
+        tierRows.Clear();
+
+        UpdateCategoryHeaderLabels();
+
+        TMP_FontAsset sharedFont = ResolveSharedTMPFont();
+        Sprite whiteSpr = GetWhiteSprite();
+
+        for (int i = 0; i < currentPath.tiers.Count; i++)
+        {
+            UpgradeTier tier = currentPath.tiers[i];
+            if (tier == null) continue;
+
+            int capturedIdx = i;
+            GameObject rowObj = CreateUIPanel($"TierRow_{i}", scrollContentRect, new Color(0.08f, 0.12f, 0.17f, 0.94f));
+            RectTransform rowRT = rowObj.GetComponent<RectTransform>();
+            rowRT.sizeDelta = new Vector2(0f, 92f);
+
+            LayoutElement rowLE = rowObj.AddComponent<LayoutElement>();
+            rowLE.preferredHeight = 92f;
+            rowLE.minHeight = 92f;
+
+            Image rowBg = rowObj.GetComponent<Image>();
+            rowBg.sprite = whiteSpr;
+            rowBg.maskable = true;
+            rowBg.raycastTarget = false;
+
+            // Left accent bar
+            GameObject accentObj = CreateUIPanel("Accent", rowObj.transform, new Color(0.28f, 0.72f, 0.88f, 0.9f));
+            RectTransform accentRT = accentObj.GetComponent<RectTransform>();
+            accentRT.anchorMin = new Vector2(0f, 0f);
+            accentRT.anchorMax = new Vector2(0f, 1f);
+            accentRT.pivot = new Vector2(0f, 0.5f);
+            accentRT.sizeDelta = new Vector2(5f, 0f);
+            accentRT.anchoredPosition = Vector2.zero;
+            Image accentImg = accentObj.GetComponent<Image>();
+            accentImg.sprite = whiteSpr;
+            accentImg.maskable = true;
+            accentImg.raycastTarget = false;
+
+            // Static 3D model preview icon frame (non-animated!)
+            GameObject iconFrameObj = CreateUIPanel("IconFrame", rowObj.transform, new Color(0.04f, 0.06f, 0.09f, 0.96f));
+            RectTransform iconFrameRT = iconFrameObj.GetComponent<RectTransform>();
+            iconFrameRT.anchorMin = new Vector2(0f, 0.5f);
+            iconFrameRT.anchorMax = new Vector2(0f, 0.5f);
+            iconFrameRT.pivot = new Vector2(0f, 0.5f);
+            iconFrameRT.sizeDelta = new Vector2(76f, 76f);
+            iconFrameRT.anchoredPosition = new Vector2(14f, 0f);
+            Image iconFrameImg = iconFrameObj.GetComponent<Image>();
+            iconFrameImg.sprite = whiteSpr;
+            iconFrameImg.maskable = true;
+            iconFrameImg.raycastTarget = false;
+
+            GameObject iconImgObj = new GameObject("StaticModelIcon", typeof(RectTransform), typeof(Image));
+            iconImgObj.layer = rowObj.layer;
+            iconImgObj.transform.SetParent(iconFrameObj.transform, false);
+            RectTransform iconImgRT = iconImgObj.GetComponent<RectTransform>();
+            iconImgRT.anchorMin = new Vector2(0.06f, 0.06f);
+            iconImgRT.anchorMax = new Vector2(0.94f, 0.94f);
+            iconImgRT.offsetMin = Vector2.zero;
+            iconImgRT.offsetMax = Vector2.zero;
+            Image iconImg = iconImgObj.GetComponent<Image>();
+            iconImg.preserveAspect = true;
+            iconImg.maskable = true;
+            iconImg.raycastTarget = false;
+
+            Sprite thumb = GetOrRenderStaticTierThumbnail(currentPath.category, i, tier);
+            if (thumb != null)
+            {
+                iconImg.sprite = thumb;
+            }
+            else
+            {
+                iconImg.sprite = whiteSpr;
+            }
+
+            // Tier Name & Stats text
+            TextMeshProUGUI nameTMP = CreateUIText(
+                "TierName",
+                rowObj.transform,
+                tier.tierName.ToUpperInvariant(),
+                23f,
+                FontStyles.Bold,
+                TextAlignmentOptions.Left,
+                Color.white,
+                sharedFont);
+            nameTMP.maskable = true;
+            RectTransform nameRT = nameTMP.rectTransform;
+            nameRT.anchorMin = new Vector2(0f, 0.52f);
+            nameRT.anchorMax = new Vector2(1f, 0.94f);
+            nameRT.offsetMin = new Vector2(104f, 0f);
+            nameRT.offsetMax = new Vector2(-224f, -4f);
+
+            TextMeshProUGUI descTMP = CreateUIText(
+                "TierDesc",
+                rowObj.transform,
+                BuildTierStatDescription(currentPath.category, tier),
+                17f,
+                FontStyles.Normal,
+                TextAlignmentOptions.Left,
+                new Color(0.76f, 0.85f, 0.92f, 0.95f),
+                sharedFont);
+            descTMP.maskable = true;
+            descTMP.textWrappingMode = TextWrappingModes.Normal;
+            descTMP.enableAutoSizing = true;
+            descTMP.fontSizeMin = 13f;
+            descTMP.fontSizeMax = 17f;
+            RectTransform descRT = descTMP.rectTransform;
+            descRT.anchorMin = new Vector2(0f, 0.06f);
+            descRT.anchorMax = new Vector2(1f, 0.52f);
+            descRT.offsetMin = new Vector2(104f, 4f);
+            descRT.offsetMax = new Vector2(-224f, 0f);
+
+            // Right Action Button ([ BUY & EQUIP ] / [ EQUIP ] / [ EQUIPPED ] / [ LOCKED ])
+            Button actionBtn = CreateUIButton(
+                "ActionBtn",
+                rowObj.transform,
+                "LOCKED",
+                17f,
+                new Color(0.20f, 0.24f, 0.28f, 0.9f),
+                Color.white,
+                sharedFont,
+                out Image actionBtnImg,
+                out TextMeshProUGUI actionBtnLabel);
+            actionBtnImg.sprite = whiteSpr;
+            actionBtnImg.maskable = true;
+            actionBtnLabel.maskable = true;
+            actionBtnLabel.enableAutoSizing = true;
+            actionBtnLabel.fontSizeMin = 12f;
+            actionBtnLabel.fontSizeMax = 18f;
+            RectTransform actionRT = actionBtn.GetComponent<RectTransform>();
+            actionRT.anchorMin = new Vector2(1f, 0.5f);
+            actionRT.anchorMax = new Vector2(1f, 0.5f);
+            actionRT.pivot = new Vector2(1f, 0.5f);
+            actionRT.sizeDelta = new Vector2(204f, 64f);
+            actionRT.anchoredPosition = new Vector2(-12f, 0f);
+            actionBtn.onClick.AddListener(() => OnTierRowActionClicked(capturedIdx));
+
+            tierRows.Add(new TierRowWidgets
+            {
+                rootObj = rowObj,
+                rowRect = rowRT,
+                bgImage = rowBg,
+                leftAccentImage = accentImg,
+                iconFrameImage = iconFrameImg,
+                iconImage = iconImg,
+                nameText = nameTMP,
+                descText = descTMP,
+                actionButton = actionBtn,
+                actionButtonRect = actionRT,
+                actionButtonImage = actionBtnImg,
+                actionButtonLabel = actionBtnLabel,
+                tierIndex = i
+            });
+        }
+
+        Canvas.ForceUpdateCanvases();
+        if (scrollContentRect != null) LayoutRebuilder.ForceRebuildLayoutImmediate(scrollContentRect);
+
+        // Scroll comfortably near top (or active tier if partway down)
+        if (catalogScrollRect != null)
+        {
+            if (currentPath.tiers.Count > 4 && currentPath.equippedIndex > 2)
+            {
+                float approxNorm = 1f - ((float)currentPath.equippedIndex / Mathf.Max(1, currentPath.tiers.Count - 3));
+                catalogScrollRect.verticalNormalizedPosition = Mathf.Clamp01(approxNorm);
+            }
+            else
+            {
+                catalogScrollRect.verticalNormalizedPosition = 1f;
+            }
+        }
+        UpdateScrollbarThumbVisual();
+    }
+
+    private void UpdateCategoryHeaderLabels()
+    {
+        if (headerCategoryTitleText != null)
+        {
+            switch (currentCategory)
+            {
+                case UpgradeCategory.SpeedMultiplier:
+                    headerCategoryTitleText.text = "DVD PLAYERS";
+                    break;
+                case UpgradeCategory.MoneyMultiplier:
+                    headerCategoryTitleText.text = "DVD DISCS";
+                    break;
+                case UpgradeCategory.RemoteUpgrade:
+                    headerCategoryTitleText.text = "TV REMOTES";
+                    break;
+            }
+        }
+
+        if (headerCategorySubtitleText != null)
+        {
+            switch (currentCategory)
+            {
+                case UpgradeCategory.SpeedMultiplier:
+                    headerCategorySubtitleText.text = "Upgrades Bounce Speed & Physical Player Deck";
+                    break;
+                case UpgradeCategory.MoneyMultiplier:
+                    headerCategorySubtitleText.text = "Upgrades Bounce Payout & TV Screen Video";
+                    break;
+                case UpgradeCategory.RemoteUpgrade:
+                    headerCategorySubtitleText.text = "Upgrades Screen Abilities & Remote Minigames";
+                    break;
+            }
+        }
+    }
+
+    private string BuildTierStatDescription(UpgradeCategory category, UpgradeTier tier)
+    {
+        if (tier == null) return "";
+        if (category == UpgradeCategory.MoneyMultiplier)
+        {
+            decimal baseEdge = (UpgradeManager.Instance != null && UpgradeManager.Instance.bouncer != null)
+                ? UpgradeManager.Instance.bouncer.edgeReward
+                : 0.01m;
+            decimal bounceMoney = baseEdge * (decimal)tier.multiplierValue;
+            return $"{CurrencyFormatter.Format(bounceMoney)} / bounce  (x{tier.multiplierValue:N0})";
+        }
+        if (category == UpgradeCategory.SpeedMultiplier)
+        {
+            return $"Bounce Velocity: x{tier.multiplierValue:0.00}";
+        }
+        return !string.IsNullOrEmpty(tier.customDescription)
+            ? tier.customDescription
+            : "Special TV Remote Mode";
+    }
+
+    private void RefreshLiveRowStates()
+    {
+        if (currentPath == null || currentPath.tiers == null) return;
+
+        decimal wallet = (UpgradeManager.Instance != null && UpgradeManager.Instance.bouncer != null)
+            ? UpgradeManager.Instance.bouncer.currentMoney
+            : 0m;
+
+        if (headerWalletText != null)
+        {
+            headerWalletText.text = CurrencyFormatter.Format(wallet);
+        }
+
+        for (int i = 0; i < tierRows.Count; i++)
+        {
+            TierRowWidgets row = tierRows[i];
+            if (row == null || row.tierIndex < 0 || row.tierIndex >= currentPath.tiers.Count) continue;
+
+            UpgradeTier tier = currentPath.tiers[row.tierIndex];
+            bool isAvailable = UpgradeManager.Instance == null || UpgradeManager.Instance.IsTierAvailableToBuy(currentPath, row.tierIndex);
+            bool isOwned = currentPath.unlockedIndices != null && currentPath.unlockedIndices.Contains(row.tierIndex);
+            bool isEquipped = currentPath.equippedIndex == row.tierIndex;
+            decimal cost = UpgradeManager.Instance != null ? UpgradeManager.Instance.GetTierCost(tier) : (decimal)tier.cost;
+            bool canAfford = wallet >= cost;
+
+            if (!isAvailable)
+            {
+                // Locked: gray out icon AND redact tier name + description
+                row.bgImage.color = new Color(0.06f, 0.08f, 0.11f, 0.86f);
+                row.leftAccentImage.color = new Color(0.28f, 0.30f, 0.33f, 0.55f);
+                row.iconFrameImage.color = new Color(0.05f, 0.06f, 0.08f, 0.85f);
+                row.iconImage.color = new Color(0.16f, 0.18f, 0.21f, 0.45f);
+                row.nameText.color = new Color(0.45f, 0.48f, 0.52f, 0.65f);
+                row.nameText.text = "??????????";
+                row.descText.color = new Color(0.38f, 0.40f, 0.44f, 0.60f);
+                row.descText.text = "Wait for Unknown Number call";
+
+                row.actionButton.interactable = false;
+                row.actionButtonImage.color = new Color(0.18f, 0.20f, 0.23f, 0.85f);
+                row.actionButtonLabel.color = new Color(0.55f, 0.58f, 0.62f, 0.80f);
+                row.actionButtonLabel.text = "LOCKED";
+            }
+            else if (isEquipped)
+            {
+                row.bgImage.color = new Color(0.11f, 0.23f, 0.31f, 0.96f);
+                row.leftAccentImage.color = new Color(0.32f, 0.94f, 1.0f, 1.0f);
+                row.iconFrameImage.color = new Color(0.06f, 0.12f, 0.18f, 0.98f);
+                row.iconImage.color = Color.white;
+                row.nameText.color = new Color(0.62f, 0.96f, 1.0f, 1.0f);
+                row.nameText.text = tier.tierName.ToUpperInvariant();
+                row.descText.color = new Color(0.84f, 0.94f, 0.98f, 0.95f);
+                row.descText.text = BuildTierStatDescription(currentPath.category, tier);
+
+                row.actionButton.interactable = false;
+                row.actionButtonImage.color = new Color(0.14f, 0.40f, 0.50f, 0.95f);
+                row.actionButtonLabel.color = new Color(0.75f, 0.98f, 1.0f, 1.0f);
+                row.actionButtonLabel.text = "EQUIPPED";
+            }
+            else if (isOwned)
+            {
+                row.bgImage.color = new Color(0.09f, 0.15f, 0.22f, 0.95f);
+                row.leftAccentImage.color = new Color(0.32f, 0.86f, 0.54f, 1.0f);
+                row.iconFrameImage.color = new Color(0.05f, 0.08f, 0.12f, 0.96f);
+                row.iconImage.color = Color.white;
+                row.nameText.color = Color.white;
+                row.nameText.text = tier.tierName.ToUpperInvariant();
+                row.descText.color = new Color(0.76f, 0.86f, 0.92f, 0.95f);
+                row.descText.text = BuildTierStatDescription(currentPath.category, tier);
+
+                row.actionButton.interactable = true;
+                row.actionButtonImage.color = new Color(0.18f, 0.64f, 0.86f, 1.0f);
+                row.actionButtonLabel.color = Color.white;
+                row.actionButtonLabel.text = "EQUIP";
+            }
+            else
+            {
+                row.bgImage.color = new Color(0.09f, 0.13f, 0.19f, 0.95f);
+                row.leftAccentImage.color = canAfford
+                    ? new Color(1.0f, 0.82f, 0.26f, 1.0f)
+                    : new Color(0.60f, 0.24f, 0.24f, 0.88f);
+                row.iconFrameImage.color = new Color(0.05f, 0.08f, 0.12f, 0.96f);
+                row.iconImage.color = Color.white;
+                row.nameText.color = Color.white;
+                row.nameText.text = tier.tierName.ToUpperInvariant();
+                row.descText.color = new Color(0.76f, 0.86f, 0.92f, 0.95f);
+                row.descText.text = BuildTierStatDescription(currentPath.category, tier);
+
+                row.actionButton.interactable = true;
+                if (canAfford)
+                {
+                    row.actionButtonImage.color = new Color(0.18f, 0.72f, 0.40f, 1.0f);
+                    row.actionButtonLabel.color = Color.white;
+                    row.actionButtonLabel.text = $"BUY {CurrencyFormatter.Format(cost)}";
+                }
+                else
+                {
+                    row.actionButtonImage.color = new Color(0.42f, 0.16f, 0.18f, 0.92f);
+                    row.actionButtonLabel.color = new Color(1.0f, 0.80f, 0.80f, 0.95f);
+                    row.actionButtonLabel.text = $"BUY {CurrencyFormatter.Format(cost)}";
+                }
             }
         }
     }
 
     // =========================================================================
-    // FULLSCREEN CRT SHOP BUILDER & UI LOGIC (RESPECTS HIERARCHY EDITS)
+    // STATIC (NON-ANIMATED) 3D MODEL PREVIEW ICON SNAPSHOT RENDERER
     // =========================================================================
+
+    private Sprite GetOrRenderStaticTierThumbnail(UpgradeCategory category, int tierIdx, UpgradeTier tier)
+    {
+        if (tier == null) return null;
+        string cacheKey = $"{category}_{tierIdx}_{tier.tierName}";
+        if (cachedStaticThumbnails.TryGetValue(cacheKey, out Sprite cached) && cached != null)
+        {
+            return cached;
+        }
+
+        GameObject sourceObj = ResolvePreviewSourceObject(category, tier);
+        if (sourceObj == null) return null;
+
+        Sprite generated = RenderStaticModelThumbnail(category, tier, sourceObj);
+        if (generated != null)
+        {
+            cachedStaticThumbnails[cacheKey] = generated;
+        }
+        return generated;
+    }
+
+    private GameObject ResolvePreviewSourceObject(UpgradeCategory category, UpgradeTier tier)
+    {
+        if (tier == null) return null;
+
+        if (category == UpgradeCategory.RemoteUpgrade)
+        {
+            if (tier.previewPrefab != null && tier.previewPrefab.name != "remote") return tier.previewPrefab;
+            if (tier.worldGameObject != null && tier.worldGameObject.name != "remote") return tier.worldGameObject;
+            GameObject foundRemote = UpgradeManager.FindRemoteVisualObjectInScene();
+            if (foundRemote != null) return foundRemote;
+        }
+
+        if (tier.previewPrefab != null) return tier.previewPrefab;
+        if (tier.worldGameObject != null) return tier.worldGameObject;
+
+        if (currentPath != null && currentPath.tiers != null && currentPath.tiers.Count > 0 && currentPath.tiers[0] != null)
+        {
+            if (currentPath.tiers[0].previewPrefab != null) return currentPath.tiers[0].previewPrefab;
+            if (currentPath.tiers[0].worldGameObject != null) return currentPath.tiers[0].worldGameObject;
+        }
+
+        return null;
+    }
+
+    private static Sprite RenderStaticModelThumbnail(UpgradeCategory category, UpgradeTier tier, GameObject sourceObj)
+    {
+        const int thumbSize = 128;
+        const int previewLayer = 31;
+
+        GameObject tempRoot = null;
+        RenderTexture rt = null;
+        Camera cam = null;
+        RenderTexture prevActive = RenderTexture.active;
+
+        try
+        {
+            tempRoot = new GameObject("TempThumbnailRenderRoot");
+            tempRoot.transform.position = new Vector3(0f, -850f, 0f);
+
+            GameObject pivot = new GameObject("ModelPivot");
+            pivot.transform.SetParent(tempRoot.transform, false);
+            pivot.transform.localPosition = Vector3.zero;
+            pivot.transform.localRotation = Quaternion.identity;
+
+            GameObject model = Instantiate(sourceObj, pivot.transform);
+            model.SetActive(true);
+            model.transform.localPosition = Vector3.zero;
+            model.transform.localRotation = Quaternion.identity;
+
+            // Preserve relative local scale of prefab root without inheriting zero scale
+            if (model.transform.localScale.sqrMagnitude < 0.0001f)
+            {
+                model.transform.localScale = Vector3.one;
+            }
+
+            // Strip components that could trigger side effects in the temporary clone
+            MonoBehaviour[] scripts = model.GetComponentsInChildren<MonoBehaviour>(true);
+            for (int i = 0; i < scripts.Length; i++)
+            {
+                if (scripts[i] != null) DestroyImmediate(scripts[i]);
+            }
+            Collider[] cols = model.GetComponentsInChildren<Collider>(true);
+            for (int i = 0; i < cols.Length; i++)
+            {
+                if (cols[i] != null) DestroyImmediate(cols[i]);
+            }
+            Animator[] anims = model.GetComponentsInChildren<Animator>(true);
+            for (int i = 0; i < anims.Length; i++)
+            {
+                if (anims[i] != null) DestroyImmediate(anims[i]);
+            }
+            ParticleSystem[] pss = model.GetComponentsInChildren<ParticleSystem>(true);
+            for (int i = 0; i < pss.Length; i++)
+            {
+                if (pss[i] != null) DestroyImmediate(pss[i].gameObject);
+            }
+            AudioSource[] auds = model.GetComponentsInChildren<AudioSource>(true);
+            for (int i = 0; i < auds.Length; i++)
+            {
+                if (auds[i] != null) DestroyImmediate(auds[i]);
+            }
+
+            // If cloned remote parent container has child tier variants, keep only one mesh child
+            if (category == UpgradeCategory.RemoteUpgrade && model.transform.childCount > 1)
+            {
+                MeshRenderer rootMr = model.GetComponent<MeshRenderer>();
+                if (rootMr != null) rootMr.enabled = false;
+                bool keptOne = false;
+                for (int i = model.transform.childCount - 1; i >= 0; i--)
+                {
+                    Transform ch = model.transform.GetChild(i);
+                    if (ch == null) continue;
+                    if (!keptOne && ch.GetComponentInChildren<MeshRenderer>(true) != null)
+                    {
+                        ch.gameObject.SetActive(true);
+                        keptOne = true;
+                    }
+                    else
+                    {
+                        DestroyImmediate(ch.gameObject);
+                    }
+                }
+            }
+
+            // Collect all mesh renderers and put onto temp layer 31
+            Renderer[] rends = model.GetComponentsInChildren<Renderer>(true);
+            List<Renderer> validRends = new List<Renderer>();
+            for (int i = 0; i < rends.Length; i++)
+            {
+                Renderer r = rends[i];
+                if (r == null) continue;
+                if (!(r is MeshRenderer || r is SkinnedMeshRenderer))
+                {
+                    r.enabled = false;
+                    continue;
+                }
+                if (r.gameObject == model && model.transform.childCount > 0 && !r.enabled)
+                {
+                    continue;
+                }
+                r.gameObject.SetActive(true);
+                r.enabled = true;
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                r.receiveShadows = false;
+                validRends.Add(r);
+            }
+
+            SetLayerRecursively(pivot, previewLayer);
+
+            if (validRends.Count == 0)
+            {
+                return null;
+            }
+
+            Bounds b = validRends[0].bounds;
+            for (int i = 1; i < validRends.Count; i++) b.Encapsulate(validRends[i].bounds);
+
+            // Normalize oversized/tiny prefabs (e.g. remote_tier0 at ~160 scale) to unit size before framing
+            float initialMaxDim = Mathf.Max(b.size.x, Mathf.Max(b.size.y, b.size.z));
+            if (initialMaxDim > 0.0001f)
+            {
+                model.transform.localScale *= (1.0f / initialMaxDim);
+                b = validRends[0].bounds;
+                for (int i = 1; i < validRends.Count; i++) b.Encapsulate(validRends[i].bounds);
+            }
+
+            // Center unrotated model bounds onto pivot origin
+            model.transform.position += (pivot.transform.position - b.center);
+
+            // Apply clean static 3/4 display rotation
+            Quaternion staticRot;
+            if (category == UpgradeCategory.MoneyMultiplier)
+                staticRot = Quaternion.Euler(46f, -148f, 16f);
+            else if (category == UpgradeCategory.SpeedMultiplier)
+                staticRot = Quaternion.Euler(20f, -145f, 0f);
+            else
+                staticRot = Quaternion.Euler(-24f, 145f, 16f);
+
+            pivot.transform.rotation = staticRot;
+
+            Bounds rotBounds = validRends[0].bounds;
+            for (int i = 1; i < validRends.Count; i++) rotBounds.Encapsulate(validRends[i].bounds);
+
+            float maxHalfExtent = Mathf.Max(0.01f, Mathf.Max(rotBounds.extents.x, rotBounds.extents.y));
+            float camDist = Mathf.Max(0.5f, rotBounds.extents.z + maxHalfExtent * 3.0f);
+
+            GameObject camObj = new GameObject("ThumbnailCam");
+            camObj.transform.SetParent(tempRoot.transform, false);
+            camObj.transform.position = rotBounds.center - Vector3.forward * camDist;
+            camObj.transform.rotation = Quaternion.identity;
+
+            cam = camObj.AddComponent<Camera>();
+            cam.enabled = false;
+            cam.orthographic = true;
+            cam.orthographicSize = maxHalfExtent * 1.16f;
+            cam.nearClipPlane = 0.02f;
+            cam.farClipPlane = Mathf.Max(20f, camDist * 4f);
+            cam.aspect = 1f;
+            cam.cullingMask = (1 << previewLayer);
+            cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.backgroundColor = new Color(0f, 0f, 0f, 0f);
+            cam.allowMSAA = false;
+
+            UniversalAdditionalCameraData uacd = camObj.AddComponent<UniversalAdditionalCameraData>();
+            if (uacd != null) uacd.renderPostProcessing = false;
+
+            GameObject lightObj = new GameObject("ThumbnailKeyLight");
+            lightObj.transform.SetParent(tempRoot.transform, false);
+            lightObj.transform.rotation = Quaternion.Euler(34f, -38f, 0f);
+            Light keyLight = lightObj.AddComponent<Light>();
+            keyLight.type = LightType.Directional;
+            keyLight.intensity = 1.45f;
+            keyLight.color = Color.white;
+            keyLight.shadows = LightShadows.None;
+
+            rt = RenderTexture.GetTemporary(
+                thumbSize,
+                thumbSize,
+                16,
+                RenderTextureFormat.ARGB32,
+                RenderTextureReadWrite.sRGB);
+
+            cam.targetTexture = rt;
+            cam.Render();
+
+            RenderTexture.active = rt;
+            Texture2D tex = new Texture2D(thumbSize, thumbSize, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            tex.filterMode = FilterMode.Bilinear;
+            tex.ReadPixels(new Rect(0, 0, thumbSize, thumbSize), 0, 0);
+            tex.Apply(false, true);
+
+            return Sprite.Create(tex, new Rect(0, 0, thumbSize, thumbSize), new Vector2(0.5f, 0.5f), 100f);
+        }
+        catch (Exception ex)
+        {
+            Debug.LogWarning($"[WorldSpaceUpgradeMenu] Thumbnail render failed for {tier?.tierName}: {ex.Message}");
+            return null;
+        }
+        finally
+        {
+            if (cam != null) cam.targetTexture = null;
+            RenderTexture.active = prevActive;
+            if (rt != null) RenderTexture.ReleaseTemporary(rt);
+            if (tempRoot != null) DestroyImmediate(tempRoot);
+        }
+    }
+
+    // =========================================================================
+    // RUNTIME WORLD-SPACE CANVAS CONSTRUCTION
+    // =========================================================================
+
+    private void EnsureWorldMenuBuilt()
+    {
+        if (Application.isPlaying && EventSystem.current == null)
+        {
+            new GameObject("EventSystem", typeof(EventSystem), typeof(UnityEngine.InputSystem.UI.InputSystemUIInputModule));
+        }
+
+        if (worldMenuCanvas != null) return;
+
+        int uiLayer = LayerMask.NameToLayer("UI");
+        if (uiLayer < 0) uiLayer = 5;
+
+        GameObject canvasObj = new GameObject("WorldSpaceStationMenuCanvas");
+        canvasObj.layer = uiLayer;
+
+        worldMenuCanvas = canvasObj.AddComponent<Canvas>();
+        worldMenuCanvas.renderMode = RenderMode.WorldSpace;
+        worldMenuCanvas.sortingOrder = 5;
+        worldMenuCanvas.worldCamera = ResolveMainPlayerCamera();
+
+        worldMenuCanvasRect = canvasObj.GetComponent<RectTransform>();
+        worldMenuCanvasRect.sizeDelta = new Vector2(900f, 520f);
+        worldMenuCanvasRect.pivot = new Vector2(0.5f, 0.5f);
+
+        GraphicRaycaster gr = canvasObj.AddComponent<GraphicRaycaster>();
+        gr.blockingObjects = GraphicRaycaster.BlockingObjects.None;
+        gr.ignoreReversedGraphics = true;
+
+        worldMenuCanvasGroup = canvasObj.AddComponent<CanvasGroup>();
+        worldMenuCanvasGroup.blocksRaycasts = true;
+        worldMenuCanvasGroup.interactable = true;
+
+        TMP_FontAsset sharedFont = ResolveSharedTMPFont();
+        Sprite whiteSpr = GetWhiteSprite();
+
+        // Outer border frame
+        GameObject panelBorder = CreateUIPanel("MenuOuterBorder", canvasObj.transform, new Color(0.22f, 0.72f, 0.88f, 0.85f));
+        menuPanelRect = panelBorder.GetComponent<RectTransform>();
+        StretchFull(menuPanelRect);
+        menuPanelRect.pivot = new Vector2(0.5f, 0.5f);
+        menuPanelRect.localScale = Vector3.one;
+        Image borderImg = panelBorder.GetComponent<Image>();
+        borderImg.sprite = whiteSpr;
+        borderImg.raycastTarget = true;
+
+        // Inner CRT Glass Body
+        GameObject panelBody = CreateUIPanel("MenuInnerBody", panelBorder.transform, new Color(0.04f, 0.06f, 0.09f, 0.90f));
+        RectTransform bodyRT = panelBody.GetComponent<RectTransform>();
+        bodyRT.anchorMin = Vector2.zero;
+        bodyRT.anchorMax = Vector2.one;
+        bodyRT.offsetMin = new Vector2(4f, 4f);
+        bodyRT.offsetMax = new Vector2(-4f, -4f);
+        Image bodyImg = panelBody.GetComponent<Image>();
+        bodyImg.sprite = whiteSpr;
+        bodyImg.raycastTarget = false;
+
+        // Header Bar
+        GameObject headerPanel = CreateUIPanel("HeaderBar", panelBody.transform, new Color(0.07f, 0.11f, 0.16f, 0.96f));
+        RectTransform headerRT = headerPanel.GetComponent<RectTransform>();
+        headerRT.anchorMin = new Vector2(0f, 1f);
+        headerRT.anchorMax = new Vector2(1f, 1f);
+        headerRT.pivot = new Vector2(0.5f, 1f);
+        headerRT.sizeDelta = new Vector2(0f, 70f);
+        headerRT.anchoredPosition = Vector2.zero;
+        headerPanel.GetComponent<Image>().sprite = whiteSpr;
+
+        headerCategoryTitleText = CreateUIText("CategoryTitle", headerPanel.transform, "UPGRADES", 30f, FontStyles.Bold, TextAlignmentOptions.Left, new Color(0.45f, 0.94f, 1.0f), sharedFont);
+        RectTransform titleRT = headerCategoryTitleText.rectTransform;
+        titleRT.anchorMin = new Vector2(0f, 0.45f);
+        titleRT.anchorMax = new Vector2(0.62f, 0.96f);
+        titleRT.offsetMin = new Vector2(20f, 0f);
+        titleRT.offsetMax = new Vector2(0f, -4f);
+
+        headerCategorySubtitleText = CreateUIText("CategorySubtitle", headerPanel.transform, "", 16f, FontStyles.Normal, TextAlignmentOptions.Left, new Color(0.74f, 0.85f, 0.94f, 0.92f), sharedFont);
+        RectTransform subRT = headerCategorySubtitleText.rectTransform;
+        subRT.anchorMin = new Vector2(0f, 0.04f);
+        subRT.anchorMax = new Vector2(0.62f, 0.46f);
+        subRT.offsetMin = new Vector2(20f, 2f);
+        subRT.offsetMax = Vector2.zero;
+
+        headerWalletText = CreateUIText("WalletText", headerPanel.transform, "$0", 28f, FontStyles.Bold, TextAlignmentOptions.Right, new Color(0.42f, 1.0f, 0.56f), sharedFont);
+        RectTransform walRT = headerWalletText.rectTransform;
+        walRT.anchorMin = new Vector2(0.62f, 0f);
+        walRT.anchorMax = new Vector2(1f, 1f);
+        walRT.offsetMin = new Vector2(0f, 4f);
+        walRT.offsetMax = new Vector2(-74f, -4f);
+
+        headerCloseButton = CreateUIButton("CloseBtn", headerPanel.transform, "X", 24f, new Color(0.46f, 0.14f, 0.18f, 0.96f), Color.white, sharedFont, out headerCloseButtonImg, out _);
+        headerCloseButtonImg.sprite = whiteSpr;
+        RectTransform closeRT = headerCloseButton.GetComponent<RectTransform>();
+        closeRT.anchorMin = new Vector2(1f, 0.5f);
+        closeRT.anchorMax = new Vector2(1f, 0.5f);
+        closeRT.pivot = new Vector2(1f, 0.5f);
+        closeRT.sizeDelta = new Vector2(48f, 46f);
+        closeRT.anchoredPosition = new Vector2(-14f, 0f);
+        headerCloseButton.onClick.AddListener(CloseMenu);
+
+        // Scrollable Tier Area (leaves 28px right strip for scrollbar + ▲ / ▼ buttons)
+        GameObject scrollArea = new GameObject("ScrollView", typeof(RectTransform), typeof(ScrollRect));
+        scrollArea.layer = uiLayer;
+        scrollArea.transform.SetParent(panelBody.transform, false);
+        RectTransform scrollRT = scrollArea.GetComponent<RectTransform>();
+        scrollRT.anchorMin = new Vector2(0f, 0f);
+        scrollRT.anchorMax = new Vector2(1f, 1f);
+        scrollRT.offsetMin = new Vector2(10f, 10f);
+        scrollRT.offsetMax = new Vector2(-36f, -76f);
+
+        catalogScrollRect = scrollArea.GetComponent<ScrollRect>();
+        catalogScrollRect.horizontal = false;
+        catalogScrollRect.vertical = true;
+        catalogScrollRect.movementType = ScrollRect.MovementType.Clamped;
+        catalogScrollRect.scrollSensitivity = 36f;
+
+        GameObject viewportObj = new GameObject("Viewport", typeof(RectTransform), typeof(RectMask2D), typeof(Image));
+        viewportObj.layer = uiLayer;
+        viewportObj.transform.SetParent(scrollArea.transform, false);
+        scrollViewportRect = viewportObj.GetComponent<RectTransform>();
+        StretchFull(scrollViewportRect);
+        Image vpImg = viewportObj.GetComponent<Image>();
+        vpImg.sprite = whiteSpr;
+        vpImg.color = new Color(0f, 0f, 0f, 0.01f);
+        vpImg.raycastTarget = false;
+
+        GameObject contentObj = new GameObject("Content", typeof(RectTransform), typeof(VerticalLayoutGroup), typeof(ContentSizeFitter));
+        contentObj.layer = uiLayer;
+        contentObj.transform.SetParent(viewportObj.transform, false);
+        scrollContentRect = contentObj.GetComponent<RectTransform>();
+        scrollContentRect.anchorMin = new Vector2(0f, 1f);
+        scrollContentRect.anchorMax = new Vector2(1f, 1f);
+        scrollContentRect.pivot = new Vector2(0.5f, 1f);
+        scrollContentRect.anchoredPosition = Vector2.zero;
+        scrollContentRect.sizeDelta = Vector2.zero;
+
+        VerticalLayoutGroup vlg = contentObj.GetComponent<VerticalLayoutGroup>();
+        vlg.spacing = 8f;
+        vlg.padding = new RectOffset(4, 4, 4, 6);
+        vlg.childAlignment = TextAnchor.UpperCenter;
+        vlg.childControlWidth = true;
+        vlg.childControlHeight = false;
+        vlg.childForceExpandWidth = true;
+        vlg.childForceExpandHeight = false;
+
+        ContentSizeFitter csf = contentObj.GetComponent<ContentSizeFitter>();
+        csf.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
+        csf.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+        catalogScrollRect.viewport = scrollViewportRect;
+        catalogScrollRect.content = scrollContentRect;
+
+        // Right-side Scrollbar Track + Up/Down buttons
+        scrollUpButton = CreateUIButton("ScrollUpBtn", panelBody.transform, "\u25B2", 14f, new Color(0.14f, 0.22f, 0.30f, 0.95f), new Color(0.75f, 0.94f, 1f), sharedFont, out Image upImg, out _);
+        upImg.sprite = whiteSpr;
+        RectTransform upRT = scrollUpButton.GetComponent<RectTransform>();
+        upRT.anchorMin = new Vector2(1f, 1f);
+        upRT.anchorMax = new Vector2(1f, 1f);
+        upRT.pivot = new Vector2(1f, 1f);
+        upRT.sizeDelta = new Vector2(22f, 24f);
+        upRT.anchoredPosition = new Vector2(-8f, -78f);
+        scrollUpButton.onClick.AddListener(() => ApplyScrollStep(160f));
+
+        scrollDownButton = CreateUIButton("ScrollDownBtn", panelBody.transform, "\u25BC", 14f, new Color(0.14f, 0.22f, 0.30f, 0.95f), new Color(0.75f, 0.94f, 1f), sharedFont, out Image dnImg, out _);
+        dnImg.sprite = whiteSpr;
+        RectTransform dnRT = scrollDownButton.GetComponent<RectTransform>();
+        dnRT.anchorMin = new Vector2(1f, 0f);
+        dnRT.anchorMax = new Vector2(1f, 0f);
+        dnRT.pivot = new Vector2(1f, 0f);
+        dnRT.sizeDelta = new Vector2(22f, 24f);
+        dnRT.anchoredPosition = new Vector2(-8f, 12f);
+        scrollDownButton.onClick.AddListener(() => ApplyScrollStep(-160f));
+
+        GameObject trackObj = CreateUIPanel("ScrollbarTrack", panelBody.transform, new Color(0.08f, 0.12f, 0.17f, 0.95f));
+        scrollbarTrackRect = trackObj.GetComponent<RectTransform>();
+        scrollbarTrackRect.anchorMin = new Vector2(1f, 0f);
+        scrollbarTrackRect.anchorMax = new Vector2(1f, 1f);
+        scrollbarTrackRect.pivot = new Vector2(1f, 0.5f);
+        scrollbarTrackRect.offsetMin = new Vector2(-26f, 40f);
+        scrollbarTrackRect.offsetMax = new Vector2(-12f, -106f);
+        trackObj.GetComponent<Image>().sprite = whiteSpr;
+
+        GameObject thumbObj = CreateUIPanel("ScrollbarThumb", trackObj.transform, new Color(0.32f, 0.80f, 0.96f, 0.95f));
+        scrollbarThumbRect = thumbObj.GetComponent<RectTransform>();
+        scrollbarThumbRect.anchorMin = new Vector2(0.5f, 0f);
+        scrollbarThumbRect.anchorMax = new Vector2(0.5f, 0f);
+        scrollbarThumbRect.pivot = new Vector2(0.5f, 0f);
+        scrollbarThumbRect.sizeDelta = new Vector2(10f, 80f);
+        scrollbarThumbRect.anchoredPosition = new Vector2(0f, 4f);
+        thumbObj.GetComponent<Image>().sprite = whiteSpr;
+
+        canvasObj.SetActive(false);
+    }
 
     private Camera ResolveMainPlayerCamera()
     {
-        SmoothCameraFollow smoothCam = FindObjectOfType<SmoothCameraFollow>(true);
-        if (smoothCam != null)
+        SmoothCameraFollow scf = FindObjectOfType<SmoothCameraFollow>(true);
+        if (scf != null)
         {
-            Camera c = smoothCam.GetComponent<Camera>();
+            Camera c = scf.GetComponent<Camera>();
             if (c != null && c.targetTexture == null) return c;
         }
         GridCrawlerController crawler = FindObjectOfType<GridCrawlerController>(true);
@@ -760,1066 +1845,29 @@ public class WorldSpaceUpgradeMenu : MonoBehaviour
         return null;
     }
 
-    private Canvas FindExistingFullscreenShopCanvasInScene()
+    private TMP_FontAsset ResolveSharedTMPFont()
     {
-        Canvas[] allCanvases = Resources.FindObjectsOfTypeAll<Canvas>();
-        string activeSceneName = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name;
-        for (int i = 0; i < allCanvases.Length; i++)
+        if (titleText != null && titleText.font != null) return titleText.font;
+        if (UpgradeManager.Instance != null && UpgradeManager.Instance.bouncer != null &&
+            UpgradeManager.Instance.bouncer.totalMoneyText != null &&
+            UpgradeManager.Instance.bouncer.totalMoneyText.font != null)
         {
-            Canvas c = allCanvases[i];
-            if (c != null && c.gameObject.name == "FullscreenUpgradeShopCanvas" && c.gameObject.scene.name == activeSceneName)
-            {
-                return c;
-            }
+            return UpgradeManager.Instance.bouncer.totalMoneyText.font;
         }
-        return null;
+        return TMP_Settings.defaultFontAsset;
     }
 
-    public Canvas EnsureFullscreenShopCanvasBuilt()
+    private static Sprite GetWhiteSprite()
     {
-        if (Application.isPlaying && EventSystem.current == null)
-        {
-            GameObject es = new GameObject("EventSystem", typeof(EventSystem), typeof(UnityEngine.InputSystem.UI.InputSystemUIInputModule));
-        }
-
-        if (fullscreenShopCanvas == null)
-        {
-            fullscreenShopCanvas = FindExistingFullscreenShopCanvasInScene();
-        }
-
-        TMP_FontAsset sharedFont = titleText != null ? titleText.font : null;
-        int uiLayer = LayerMask.NameToLayer("UI");
-        if (uiLayer < 0) uiLayer = 5;
-
-        GameObject canvasObj;
-        bool isNewCanvas = false;
-        if (fullscreenShopCanvas == null)
-        {
-            canvasObj = new GameObject("FullscreenUpgradeShopCanvas");
-            canvasObj.layer = uiLayer;
-            fullscreenShopCanvas = canvasObj.AddComponent<Canvas>();
-            isNewCanvas = true;
-        }
-        else
-        {
-            canvasObj = fullscreenShopCanvas.gameObject;
-            canvasObj.layer = uiLayer;
-        }
-
-        boundPlayerCamera = ResolveMainPlayerCamera();
-        if (boundPlayerCamera != null)
-        {
-            fullscreenShopCanvas.renderMode = RenderMode.ScreenSpaceCamera;
-            fullscreenShopCanvas.worldCamera = boundPlayerCamera;
-            fullscreenShopCanvas.planeDistance = 0.25f;
-        }
-        else
-        {
-            fullscreenShopCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
-        }
-        fullscreenShopCanvas.sortingOrder = 32760;
-
-        CanvasScaler scaler = canvasObj.GetComponent<CanvasScaler>();
-        if (scaler == null)
-        {
-            scaler = canvasObj.AddComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1920f, 1080f);
-            scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
-            scaler.matchWidthOrHeight = 0.5f;
-        }
-
-        if (canvasObj.GetComponent<GraphicRaycaster>() == null)
-        {
-            canvasObj.AddComponent<GraphicRaycaster>();
-        }
-        shopCanvasGroup = canvasObj.GetComponent<CanvasGroup>();
-        if (shopCanvasGroup == null) shopCanvasGroup = canvasObj.AddComponent<CanvasGroup>();
-
-        // 1. Opaque CRT Backdrop (alpha 0.99 so 3D room never bleeds through, while gameplay CRT stays bright!)
-        GameObject backdropObj = GetOrCreateUIPanel("ShopBackdropFade", canvasObj.transform, new Color(0.03f, 0.05f, 0.08f, 0.99f), out bool createdBackdrop);
-        RectTransform backdropRT = backdropObj.GetComponent<RectTransform>();
-        backdropRT.anchorMin = Vector2.zero;
-        backdropRT.anchorMax = Vector2.one;
-        backdropRT.offsetMin = Vector2.zero;
-        backdropRT.offsetMax = Vector2.zero;
-        shopBackdropFadeImage = backdropObj.GetComponent<Image>();
-        shopBackdropFadeImage.raycastTarget = false;
-        shopBackdropFadeImage.color = new Color(0.03f, 0.05f, 0.08f, 0.99f);
-        shopBackdropMaxAlpha = 0.99f;
-
-        // 2. Main Shop Window Frame (1760 x 960)
-        GameObject windowBorder = GetOrCreateUIPanel("ShopWindowBorder", canvasObj.transform, new Color(0.28f, 0.88f, 1.0f, 0.92f), out bool createdBorder);
-        shopMainWindowRect = windowBorder.GetComponent<RectTransform>();
-        if (createdBorder)
-        {
-            shopMainWindowRect.anchorMin = new Vector2(0.5f, 0.5f);
-            shopMainWindowRect.anchorMax = new Vector2(0.5f, 0.5f);
-            shopMainWindowRect.sizeDelta = new Vector2(1760f, 960f);
-            shopMainWindowRect.anchoredPosition = Vector2.zero;
-        }
-
-        GameObject windowInner = GetOrCreateUIPanel("ShopWindowInner", windowBorder.transform, new Color(0.09f, 0.14f, 0.21f, 0.95f), out bool createdInner);
-        if (createdInner)
-        {
-            RectTransform innerRT = windowInner.GetComponent<RectTransform>();
-            innerRT.anchorMin = Vector2.zero;
-            innerRT.anchorMax = Vector2.one;
-            innerRT.offsetMin = new Vector2(3f, 3f);
-            innerRT.offsetMax = new Vector2(-3f, -3f);
-        }
-
-        // 3. Top Header Bar
-        GameObject headerBar = GetOrCreateUIPanel("HeaderBar", windowInner.transform, new Color(0.13f, 0.20f, 0.30f, 1f), out bool createdHeader);
-        if (createdHeader)
-        {
-            RectTransform headerRT = headerBar.GetComponent<RectTransform>();
-            headerRT.anchorMin = new Vector2(0f, 1f);
-            headerRT.anchorMax = new Vector2(1f, 1f);
-            headerRT.pivot = new Vector2(0.5f, 1f);
-            headerRT.sizeDelta = new Vector2(0f, 76f);
-            headerRT.anchoredPosition = Vector2.zero;
-        }
-
-        TextMeshProUGUI headerTitle = GetOrCreateUIText("ShopTitle", headerBar.transform, "RETRO DVD & HARDWARE CATALOG", 30f, FontStyles.Bold, TextAlignmentOptions.MidlineLeft, new Color(0.50f, 0.95f, 1f, 1f), sharedFont, out bool createdHTitle);
-        if (createdHTitle)
-        {
-            RectTransform htRT = headerTitle.GetComponent<RectTransform>();
-            htRT.anchorMin = new Vector2(0f, 0f);
-            htRT.anchorMax = new Vector2(0.5f, 1f);
-            htRT.offsetMin = new Vector2(28f, 0f);
-            htRT.offsetMax = Vector2.zero;
-        }
-
-        // Wallet Badge in Header
-        GameObject walletBox = GetOrCreateUIPanel("WalletBox", headerBar.transform, new Color(0.06f, 0.24f, 0.15f, 0.96f), out bool createdWallet);
-        if (createdWallet)
-        {
-            RectTransform wbRT = walletBox.GetComponent<RectTransform>();
-            wbRT.anchorMin = new Vector2(1f, 0.5f);
-            wbRT.anchorMax = new Vector2(1f, 0.5f);
-            wbRT.pivot = new Vector2(1f, 0.5f);
-            wbRT.sizeDelta = new Vector2(380f, 52f);
-            wbRT.anchoredPosition = new Vector2(-235f, 0f);
-        }
-
-        shopWalletText = GetOrCreateUIText("WalletText", walletBox.transform, "BALANCE: $0.00", 24f, FontStyles.Bold, TextAlignmentOptions.Center, new Color(0.42f, 1f, 0.62f, 1f), sharedFont, out bool createdWTxt);
-        if (createdWTxt) StretchFull(shopWalletText.GetComponent<RectTransform>());
-
-        // Exit Shop Button in Header
-        shopExitBtn = GetOrCreateUIButton("ExitShopBtn", headerBar.transform, "[ EXIT SHOP (ESC) ]", 20f, new Color(0.76f, 0.20f, 0.24f, 1f), Color.white, sharedFont, out _, out _, out bool createdExit);
-        if (createdExit)
-        {
-            RectTransform exitRT = shopExitBtn.GetComponent<RectTransform>();
-            exitRT.anchorMin = new Vector2(1f, 0.5f);
-            exitRT.anchorMax = new Vector2(1f, 0.5f);
-            exitRT.pivot = new Vector2(1f, 0.5f);
-            exitRT.sizeDelta = new Vector2(195f, 52f);
-            exitRT.anchoredPosition = new Vector2(-22f, 0f);
-        }
-        shopExitBtn.onClick.RemoveListener(CloseMenu);
-        shopExitBtn.onClick.AddListener(CloseMenu);
-
-        // 4. Category Tabs Bar
-        GameObject tabStrip = GetOrCreateUIPanel("CategoryTabStrip", windowInner.transform, new Color(0.09f, 0.14f, 0.21f, 1f), out bool createdTabs);
-        if (createdTabs)
-        {
-            RectTransform tabStripRT = tabStrip.GetComponent<RectTransform>();
-            tabStripRT.anchorMin = new Vector2(0f, 1f);
-            tabStripRT.anchorMax = new Vector2(1f, 1f);
-            tabStripRT.pivot = new Vector2(0.5f, 1f);
-            tabStripRT.sizeDelta = new Vector2(0f, 68f);
-            tabStripRT.anchoredPosition = new Vector2(0f, -78f);
-        }
-
-        fsDvdTabBtn = GetOrCreateUIButton("Tab_DVD", tabStrip.transform, "[ 1. DVD DISCS (BOUNCE VALUE) ]", 21f, inactiveTabColor, Color.white, sharedFont, out fsDvdTabImg, out fsDvdTabLabel, out bool createdT1);
-        if (createdT1)
-        {
-            RectTransform t1 = fsDvdTabBtn.GetComponent<RectTransform>();
-            t1.anchorMin = new Vector2(0.015f, 0.12f);
-            t1.anchorMax = new Vector2(0.335f, 0.88f);
-            t1.offsetMin = Vector2.zero;
-            t1.offsetMax = Vector2.zero;
-        }
-        fsDvdTabBtn.onClick.RemoveListener(SelectDvdTab);
-        fsDvdTabBtn.onClick.AddListener(SelectDvdTab);
-
-        fsPlayerTabBtn = GetOrCreateUIButton("Tab_Player", tabStrip.transform, "[ 2. DVD PLAYERS (SPEED) ]", 21f, inactiveTabColor, Color.white, sharedFont, out fsPlayerTabImg, out fsPlayerTabLabel, out bool createdT2);
-        if (createdT2)
-        {
-            RectTransform t2 = fsPlayerTabBtn.GetComponent<RectTransform>();
-            t2.anchorMin = new Vector2(0.345f, 0.12f);
-            t2.anchorMax = new Vector2(0.655f, 0.88f);
-            t2.offsetMin = Vector2.zero;
-            t2.offsetMax = Vector2.zero;
-        }
-        fsPlayerTabBtn.onClick.RemoveListener(SelectPlayerTab);
-        fsPlayerTabBtn.onClick.AddListener(SelectPlayerTab);
-
-        fsRemoteTabBtn = GetOrCreateUIButton("Tab_Remote", tabStrip.transform, "[ 3. TV REMOTES & MINIGAMES ]", 21f, inactiveTabColor, Color.white, sharedFont, out fsRemoteTabImg, out fsRemoteTabLabel, out bool createdT3);
-        if (createdT3)
-        {
-            RectTransform t3 = fsRemoteTabBtn.GetComponent<RectTransform>();
-            t3.anchorMin = new Vector2(0.665f, 0.12f);
-            t3.anchorMax = new Vector2(0.985f, 0.88f);
-            t3.offsetMin = Vector2.zero;
-            t3.offsetMax = Vector2.zero;
-        }
-        fsRemoteTabBtn.onClick.RemoveListener(SelectRemoteTab);
-        fsRemoteTabBtn.onClick.AddListener(SelectRemoteTab);
-
-        // 5. Left Column: Full Category Catalog Grid
-        GameObject leftPanel = GetOrCreateUIPanel("LeftCatalogPanel", windowInner.transform, new Color(0.07f, 0.11f, 0.17f, 0.96f), out bool createdLeft);
-        if (createdLeft)
-        {
-            RectTransform leftRT = leftPanel.GetComponent<RectTransform>();
-            leftRT.anchorMin = new Vector2(0.015f, 0.025f);
-            leftRT.anchorMax = new Vector2(0.615f, 0.825f);
-            leftRT.offsetMin = Vector2.zero;
-            leftRT.offsetMax = Vector2.zero;
-        }
-
-        shopCategorySubtitleText = GetOrCreateUIText("CatalogHeader", leftPanel.transform, "SELECT AN UPGRADE TIER:", 19f, FontStyles.Bold, TextAlignmentOptions.MidlineLeft, new Color(0.70f, 0.90f, 1.0f, 1f), sharedFont, out bool createdSub);
-        if (createdSub)
-        {
-            RectTransform subRT = shopCategorySubtitleText.GetComponent<RectTransform>();
-            subRT.anchorMin = new Vector2(0f, 1f);
-            subRT.anchorMax = new Vector2(1f, 1f);
-            subRT.pivot = new Vector2(0.5f, 1f);
-            subRT.sizeDelta = new Vector2(0f, 42f);
-            subRT.offsetMin = new Vector2(18f, -42f);
-            subRT.offsetMax = new Vector2(-18f, 0f);
-        }
-
-        Transform existingGrid = leftPanel.transform.Find("CatalogGridContainer");
-        if (existingGrid == null)
-        {
-            GameObject gridObj = new GameObject("CatalogGridContainer", typeof(RectTransform), typeof(GridLayoutGroup));
-            gridObj.layer = canvasObj.layer;
-            gridObj.transform.SetParent(leftPanel.transform, false);
-            catalogGridContainer = gridObj.GetComponent<RectTransform>();
-            catalogGridContainer.anchorMin = new Vector2(0f, 0f);
-            catalogGridContainer.anchorMax = new Vector2(1f, 1f);
-            catalogGridContainer.offsetMin = new Vector2(16f, 16f);
-            catalogGridContainer.offsetMax = new Vector2(-16f, -46f);
-
-            GridLayoutGroup glg = gridObj.GetComponent<GridLayoutGroup>();
-            glg.cellSize = new Vector2(500f, 92f);
-            glg.spacing = new Vector2(16f, 10f);
-            glg.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
-            glg.constraintCount = 2;
-            glg.childAlignment = TextAnchor.UpperCenter;
-        }
-        else
-        {
-            catalogGridContainer = existingGrid.GetComponent<RectTransform>();
-        }
-
-        // 6. Right Column: Detailed Selected Upgrade Inspector & Purchase Panel
-        GameObject rightPanel = GetOrCreateUIPanel("RightInspectorPanel", windowInner.transform, new Color(0.11f, 0.16f, 0.24f, 0.98f), out bool createdRight);
-        if (createdRight)
-        {
-            RectTransform rightRT = rightPanel.GetComponent<RectTransform>();
-            rightRT.anchorMin = new Vector2(0.63f, 0.025f);
-            rightRT.anchorMax = new Vector2(0.985f, 0.825f);
-            rightRT.offsetMin = Vector2.zero;
-            rightRT.offsetMax = Vector2.zero;
-        }
-
-        // Tier Badge + Prev/Next Row at top of Inspector
-        inspectorPrevBtn = GetOrCreateUIButton("PrevTierBtn", rightPanel.transform, "< PREV", 18f, new Color(0.18f, 0.28f, 0.38f, 1f), Color.white, sharedFont, out _, out _, out bool createdPrev);
-        if (createdPrev)
-        {
-            RectTransform prevRT = inspectorPrevBtn.GetComponent<RectTransform>();
-            prevRT.anchorMin = new Vector2(0.04f, 0.90f);
-            prevRT.anchorMax = new Vector2(0.28f, 0.97f);
-            prevRT.offsetMin = Vector2.zero;
-            prevRT.offsetMax = Vector2.zero;
-        }
-        inspectorPrevBtn.onClick.RemoveListener(CyclePrev);
-        inspectorPrevBtn.onClick.AddListener(CyclePrev);
-
-        inspectorTierBadgeText = GetOrCreateUIText("TierBadge", rightPanel.transform, "TIER 1 OF 14", 20f, FontStyles.Bold, TextAlignmentOptions.Center, new Color(1f, 0.88f, 0.35f, 1f), sharedFont, out bool createdBadge);
-        if (createdBadge)
-        {
-            RectTransform badgeRT = inspectorTierBadgeText.GetComponent<RectTransform>();
-            badgeRT.anchorMin = new Vector2(0.29f, 0.90f);
-            badgeRT.anchorMax = new Vector2(0.71f, 0.97f);
-            badgeRT.offsetMin = Vector2.zero;
-            badgeRT.offsetMax = Vector2.zero;
-        }
-
-        inspectorNextBtn = GetOrCreateUIButton("NextTierBtn", rightPanel.transform, "NEXT >", 18f, new Color(0.18f, 0.28f, 0.38f, 1f), Color.white, sharedFont, out _, out _, out bool createdNext);
-        if (createdNext)
-        {
-            RectTransform nextRT = inspectorNextBtn.GetComponent<RectTransform>();
-            nextRT.anchorMin = new Vector2(0.72f, 0.90f);
-            nextRT.anchorMax = new Vector2(0.96f, 0.97f);
-            nextRT.offsetMin = Vector2.zero;
-            nextRT.offsetMax = Vector2.zero;
-        }
-        inspectorNextBtn.onClick.RemoveListener(CycleNext);
-        inspectorNextBtn.onClick.AddListener(CycleNext);
-
-        // Selected Tier Title
-        inspectorTitleText = GetOrCreateUIText("InspectorTitle", rightPanel.transform, "STOCK CLICKER", 32f, FontStyles.Bold, TextAlignmentOptions.Center, Color.white, sharedFont, out bool createdITitle);
-        inspectorTitleText.enableWordWrapping = true;
-        if (createdITitle)
-        {
-            RectTransform titleRT = inspectorTitleText.GetComponent<RectTransform>();
-            titleRT.anchorMin = new Vector2(0.05f, 0.78f);
-            titleRT.anchorMax = new Vector2(0.95f, 0.89f);
-            titleRT.offsetMin = Vector2.zero;
-            titleRT.offsetMax = Vector2.zero;
-        }
-
-        // 3D Preview Viewport Frame inside Inspector
-        GameObject previewFrame = GetOrCreateUIPanel("PreviewViewportFrame", rightPanel.transform, new Color(0.05f, 0.08f, 0.12f, 0.96f), out bool createdPFrame);
-        inspectorPreviewBoxRect = previewFrame.GetComponent<RectTransform>();
-        if (createdPFrame)
-        {
-            inspectorPreviewBoxRect.anchorMin = new Vector2(0.08f, 0.44f);
-            inspectorPreviewBoxRect.anchorMax = new Vector2(0.92f, 0.76f);
-            inspectorPreviewBoxRect.offsetMin = Vector2.zero;
-            inspectorPreviewBoxRect.offsetMax = Vector2.zero;
-        }
-
-        inspectorCategoryTagText = GetOrCreateUIText("PreviewTag", previewFrame.transform, "HARDWARE PREVIEW", 15f, FontStyles.Bold, TextAlignmentOptions.TopLeft, new Color(0.45f, 0.85f, 1.0f, 0.75f), sharedFont, out bool createdPTag);
-        if (createdPTag)
-        {
-            RectTransform pTagRT = inspectorCategoryTagText.GetComponent<RectTransform>();
-            pTagRT.anchorMin = Vector2.zero;
-            pTagRT.anchorMax = Vector2.one;
-            pTagRT.offsetMin = new Vector2(12f, 8f);
-            pTagRT.offsetMax = new Vector2(-12f, -8f);
-        }
-
-        Transform existingAnchor = previewFrame.transform.Find("Shop3DPreviewAnchor");
-        if (existingAnchor == null)
-        {
-            GameObject anchorGO = new GameObject("Shop3DPreviewAnchor");
-            anchorGO.layer = canvasObj.layer;
-            anchorGO.transform.SetParent(previewFrame.transform, false);
-            shop3DPreviewAnchor = anchorGO.transform;
-        }
-        else
-        {
-            shop3DPreviewAnchor = existingAnchor;
-        }
-
-        Transform existingSpinner = shop3DPreviewAnchor.Find("PreviewSpinner");
-        if (existingSpinner == null)
-        {
-            GameObject spinnerGO = new GameObject("PreviewSpinner");
-            spinnerGO.layer = canvasObj.layer;
-            spinnerGO.transform.SetParent(shop3DPreviewAnchor, false);
-            shop3DPreviewSpinner = spinnerGO.transform;
-        }
-        else
-        {
-            shop3DPreviewSpinner = existingSpinner;
-        }
-
-        // Stats / Ability Box
-        GameObject statsBox = GetOrCreateUIPanel("StatsBox", rightPanel.transform, new Color(0.07f, 0.12f, 0.18f, 1f), out bool createdSBox);
-        if (createdSBox)
-        {
-            RectTransform statsBoxRT = statsBox.GetComponent<RectTransform>();
-            statsBoxRT.anchorMin = new Vector2(0.06f, 0.27f);
-            statsBoxRT.anchorMax = new Vector2(0.94f, 0.42f);
-            statsBoxRT.offsetMin = Vector2.zero;
-            statsBoxRT.offsetMax = Vector2.zero;
-        }
-
-        inspectorStatsText = GetOrCreateUIText("InspectorStats", statsBox.transform, "Direct Impulse Hit + Bonus Cash", 23f, FontStyles.Bold, TextAlignmentOptions.Center, new Color(0.48f, 1.0f, 0.75f, 1f), sharedFont, out bool createdIStats);
-        inspectorStatsText.enableWordWrapping = true;
-        if (createdIStats)
-        {
-            RectTransform stRT = inspectorStatsText.GetComponent<RectTransform>();
-            stRT.anchorMin = Vector2.zero;
-            stRT.anchorMax = Vector2.one;
-            stRT.offsetMin = new Vector2(16f, 8f);
-            stRT.offsetMax = new Vector2(-16f, -8f);
-        }
-
-        // Price & Ownership Readout
-        inspectorPriceText = GetOrCreateUIText("InspectorPrice", rightPanel.transform, "COST: $0.00", 26f, FontStyles.Bold, TextAlignmentOptions.Center, new Color(1f, 0.88f, 0.30f, 1f), sharedFont, out bool createdIPrice);
-        if (createdIPrice)
-        {
-            RectTransform prRT = inspectorPriceText.GetComponent<RectTransform>();
-            prRT.anchorMin = new Vector2(0.06f, 0.18f);
-            prRT.anchorMax = new Vector2(0.94f, 0.26f);
-            prRT.offsetMin = Vector2.zero;
-            prRT.offsetMax = Vector2.zero;
-        }
-
-        // Big Action Button ([ BUY & EQUIP ] / [ EQUIP ] / [ EQUIPPED ])
-        inspectorBuyEquipBtn = GetOrCreateUIButton("InspectorBuyBtn", rightPanel.transform, "EQUIPPED", 28f, new Color(0.18f, 0.65f, 0.36f, 1f), Color.white, sharedFont, out inspectorBuyEquipBtnImg, out inspectorBuyEquipBtnLabel, out bool createdBuyBtn);
-        if (createdBuyBtn)
-        {
-            RectTransform buyRT = inspectorBuyEquipBtn.GetComponent<RectTransform>();
-            buyRT.anchorMin = new Vector2(0.06f, 0.05f);
-            buyRT.anchorMax = new Vector2(0.94f, 0.16f);
-            buyRT.offsetMin = Vector2.zero;
-            buyRT.offsetMax = Vector2.zero;
-        }
-        inspectorBuyEquipBtn.onClick.RemoveListener(OnBuyClicked);
-        inspectorBuyEquipBtn.onClick.AddListener(OnBuyClicked);
-
-        // 7. In-Canvas Virtual CRT Cursor (uses the exact in-game cursor sprite while OS cursor stays locked!)
-        EnsureShopVirtualCursorBuilt(canvasObj.transform);
-
-        SetLayerRecursively(canvasObj, uiLayer);
-
-        if (isNewCanvas && !IsMenuOpen)
-        {
-            canvasObj.SetActive(false);
-        }
-
-        return fullscreenShopCanvas;
-    }
-
-    private void EnsureShopVirtualCursorBuilt(Transform canvasRoot)
-    {
-        Transform existing = canvasRoot.Find("ShopVirtualCursor");
-        GameObject curObj;
-        if (existing != null)
-        {
-            curObj = existing.gameObject;
-            // Remove any old custom procedural diamond cursor children ("Ring", "InnerCut", "CenterDot")
-            for (int i = curObj.transform.childCount - 1; i >= 0; i--)
-            {
-                DestroyImmediate(curObj.transform.GetChild(i).gameObject);
-            }
-        }
-        else
-        {
-            curObj = new GameObject("ShopVirtualCursor", typeof(RectTransform));
-            curObj.transform.SetParent(canvasRoot, false);
-        }
-
-        curObj.layer = canvasRoot.gameObject.layer;
-        shopVirtualCursorRect = curObj.GetComponent<RectTransform>();
-        shopVirtualCursorRect.anchorMin = new Vector2(0.5f, 0.5f);
-        shopVirtualCursorRect.anchorMax = new Vector2(0.5f, 0.5f);
-        shopVirtualCursorRect.pivot = new Vector2(0.5f, 0.5f);
-        shopVirtualCursorRect.localRotation = Quaternion.identity;
-        shopVirtualCursorRect.localScale = Vector3.one;
-
-        shopVirtualCursorRingImg = curObj.GetComponent<Image>() ?? curObj.AddComponent<Image>();
-        shopVirtualCursorRingImg.raycastTarget = false;
-        shopVirtualCursorRingImg.preserveAspect = true;
-        shopVirtualCursorRingImg.color = Color.white;
-
-        GridCrawlerController crawler = FindObjectOfType<GridCrawlerController>();
-        if (crawler != null)
-        {
-            if (crawler.defaultCrosshairImg != null && crawler.defaultCrosshairImg.sprite != null)
-            {
-                cachedDefaultCursorSprite = crawler.defaultCrosshairImg.sprite;
-                RectTransform rt = crawler.defaultCrosshairImg.rectTransform;
-                cachedDefaultCursorSize = new Vector2(
-                    rt.sizeDelta.x * Mathf.Abs(rt.localScale.x) * 1.061f,
-                    rt.sizeDelta.y * Mathf.Abs(rt.localScale.y) * 1.061f);
-                if (cachedDefaultCursorSize.sqrMagnitude < 16f) cachedDefaultCursorSize = new Vector2(20.7f, 31.8f);
-            }
-            if (crawler.interactCrosshairImg != null && crawler.interactCrosshairImg.sprite != null)
-            {
-                cachedInteractCursorSprite = crawler.interactCrosshairImg.sprite;
-                RectTransform rt = crawler.interactCrosshairImg.rectTransform;
-                cachedInteractCursorSize = new Vector2(
-                    rt.sizeDelta.x * Mathf.Abs(rt.localScale.x) * 1.061f,
-                    rt.sizeDelta.y * Mathf.Abs(rt.localScale.y) * 1.061f);
-                if (cachedInteractCursorSize.sqrMagnitude < 16f) cachedInteractCursorSize = new Vector2(51f, 51f);
-            }
-        }
-
-        shopVirtualCursorRect.pivot = new Vector2(0.28f, 0.82f);
-        if (cachedDefaultCursorSprite != null)
-        {
-            shopVirtualCursorRingImg.sprite = cachedDefaultCursorSprite;
-            shopVirtualCursorRingImg.color = new Color(1f, 0.953f, 0.918f, 1f);
-            shopVirtualCursorRect.sizeDelta = cachedDefaultCursorSize;
-        }
-        else
-        {
-            shopVirtualCursorRect.sizeDelta = new Vector2(21.2f, 31.8f);
-        }
-    }
-
-    private void RebuildCatalogGridForCurrentPath()
-    {
-        if (catalogGridContainer == null || currentPath == null || currentPath.tiers == null) return;
-
-        for (int i = 0; i < catalogButtons.Count; i++)
-        {
-            if (catalogButtons[i] != null && catalogButtons[i].rootObj != null)
-            {
-                Destroy(catalogButtons[i].rootObj);
-            }
-        }
-        catalogButtons.Clear();
-
-        TMP_FontAsset sharedFont = titleText != null ? titleText.font : null;
-        bool isStarterOnly = TutorialManager.IsTutorialStarterShopActive;
-        int tierCount = isStarterOnly ? Mathf.Min(1, currentPath.tiers.Count) : currentPath.tiers.Count;
-
-        if (isStarterOnly && viewingIndex != 0)
-        {
-            viewingIndex = 0;
-        }
-
-        if (fsRemoteTabBtn != null)
-        {
-            fsRemoteTabBtn.gameObject.SetActive(!isStarterOnly);
-        }
-        if (inspectorPrevBtn != null)
-        {
-            inspectorPrevBtn.gameObject.SetActive(!isStarterOnly);
-        }
-        if (inspectorNextBtn != null)
-        {
-            inspectorNextBtn.gameObject.SetActive(!isStarterOnly);
-        }
-        if (shopExitBtn != null)
-        {
-            bool canExit = !isStarterOnly || (TutorialManager.Instance != null && TutorialManager.Instance.AreBothStarterItemsPurchased);
-            shopExitBtn.gameObject.SetActive(canExit);
-        }
-
-        // Compute exact 2-column cell size dynamically from CatalogGridContainer so both columns have the exact same item count & identical aligned dimensions!
-        GridLayoutGroup glg = catalogGridContainer.GetComponent<GridLayoutGroup>();
-        if (glg != null)
-        {
-            int rows = Mathf.Max(1, Mathf.CeilToInt(tierCount / 2f));
-            float availW = catalogGridContainer.rect.width;
-            float availH = catalogGridContainer.rect.height;
-            if (availW < 200f) availW = 1020f;
-            if (availH < 200f) availH = 700f;
-
-            float spacingX = 16f;
-            float spacingY = rows > 6 ? 8f : 11f;
-            float cellW = Mathf.Floor((availW - spacingX) * 0.5f);
-            float cellH = Mathf.Floor((availH - spacingY * (rows - 1)) / rows);
-            cellH = Mathf.Clamp(cellH, 74f, 108f);
-
-            glg.padding = new RectOffset(0, 0, 0, 0);
-            glg.cellSize = new Vector2(cellW, cellH);
-            glg.spacing = new Vector2(spacingX, spacingY);
-            glg.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
-            glg.constraintCount = 2;
-            glg.childAlignment = TextAnchor.UpperCenter;
-        }
-
-        if (shopCategorySubtitleText != null)
-        {
-            string catLabel = currentPath.category == UpgradeCategory.MoneyMultiplier
-                ? "DVD DISCS — MULTIPLIES BOUNCE PAYOUT & TV BACKGROUND VIDEO"
-                : (currentPath.category == UpgradeCategory.SpeedMultiplier
-                    ? "DVD PLAYERS — MULTIPLIES LOGO VELOCITY & CHASSIS MODEL"
-                    : "TV REMOTES — CLICK TO EQUIP ANY UNLOCKED ABILITY OR MINIGAME");
-            shopCategorySubtitleText.text = catLabel;
-        }
-
-        // Highlight active category tab
-        HighlightCategoryTab(fsDvdTabImg, fsDvdTabLabel, currentPath.category == UpgradeCategory.MoneyMultiplier);
-        HighlightCategoryTab(fsPlayerTabImg, fsPlayerTabLabel, currentPath.category == UpgradeCategory.SpeedMultiplier);
-        HighlightCategoryTab(fsRemoteTabImg, fsRemoteTabLabel, currentPath.category == UpgradeCategory.RemoteUpgrade);
-
-        for (int i = 0; i < tierCount; i++)
-        {
-            int capturedIdx = i;
-            UpgradeTier tier = currentPath.tiers[i];
-
-            GameObject cardObj = CreateUIPanel($"TierCard_{i}", catalogGridContainer, new Color(0.11f, 0.16f, 0.24f, 1f));
-            Button btn = cardObj.AddComponent<Button>();
-            Image bgImg = cardObj.GetComponent<Image>();
-            btn.targetGraphic = bgImg;
-            btn.onClick.AddListener(() => SelectTierIndexFromGrid(capturedIdx));
-
-            // Left status bar accent
-            GameObject accentObj = CreateUIPanel("AccentBar", cardObj.transform, new Color(0.35f, 0.78f, 0.98f, 1f));
-            RectTransform accRT = accentObj.GetComponent<RectTransform>();
-            accRT.anchorMin = new Vector2(0f, 0f);
-            accRT.anchorMax = new Vector2(0f, 1f);
-            accRT.pivot = new Vector2(0f, 0.5f);
-            accRT.sizeDelta = new Vector2(8f, 0f);
-            accRT.anchoredPosition = Vector2.zero;
-
-            TextMeshProUGUI idxTxt = CreateUIText("IndexTxt", cardObj.transform, $"#{i + 1:00}", 17f, FontStyles.Bold, TextAlignmentOptions.MidlineLeft, new Color(0.62f, 0.82f, 0.96f, 0.95f), sharedFont);
-            RectTransform idxRT = idxTxt.GetComponent<RectTransform>();
-            idxRT.anchorMin = new Vector2(0f, 0.52f);
-            idxRT.anchorMax = new Vector2(0.25f, 0.94f);
-            idxRT.offsetMin = new Vector2(18f, 0f);
-            idxRT.offsetMax = Vector2.zero;
-
-            TextMeshProUGUI statusTxt = CreateUIText("StatusPriceTxt", cardObj.transform, "$0", 17f, FontStyles.Bold, TextAlignmentOptions.MidlineRight, new Color(1f, 0.88f, 0.30f, 1f), sharedFont);
-            RectTransform stRT = statusTxt.GetComponent<RectTransform>();
-            stRT.anchorMin = new Vector2(0.26f, 0.52f);
-            stRT.anchorMax = new Vector2(1f, 0.94f);
-            stRT.offsetMin = Vector2.zero;
-            stRT.offsetMax = new Vector2(-14f, 0f);
-
-            TextMeshProUGUI nameTxt = CreateUIText("NameTxt", cardObj.transform, tier != null ? tier.tierName : $"Tier {i + 1}", 20f, FontStyles.Bold, TextAlignmentOptions.MidlineLeft, Color.white, sharedFont);
-            RectTransform nmRT = nameTxt.GetComponent<RectTransform>();
-            nmRT.anchorMin = new Vector2(0f, 0.06f);
-            nmRT.anchorMax = new Vector2(1f, 0.54f);
-            nmRT.offsetMin = new Vector2(18f, 0f);
-            nmRT.offsetMax = new Vector2(-12f, 0f);
-
-            catalogButtons.Add(new ShopCatalogItemButton
-            {
-                rootObj = cardObj,
-                button = btn,
-                bgImage = bgImg,
-                accentBarImage = accentObj.GetComponent<Image>(),
-                indexLabel = idxTxt,
-                nameLabel = nameTxt,
-                statusPriceLabel = statusTxt,
-                tierIndex = i
-            });
-        }
-
-        RefreshFullscreenShopLiveStates();
-    }
-
-    private void HighlightCategoryTab(Image tabImg, TextMeshProUGUI tabLabel, bool isActive)
-    {
-        if (tabImg != null)
-        {
-            tabImg.color = isActive ? new Color(0.22f, 0.82f, 0.98f, 1f) : new Color(0.13f, 0.19f, 0.28f, 1f);
-        }
-        if (tabLabel != null)
-        {
-            tabLabel.color = isActive ? new Color(0.03f, 0.06f, 0.10f, 1f) : new Color(0.82f, 0.90f, 0.98f, 1f);
-        }
-    }
-
-    private void UpdateInspectorPanel(bool respawn3DModel)
-    {
-        if (currentPath == null || currentPath.tiers == null || viewingIndex < 0 || viewingIndex >= currentPath.tiers.Count) return;
-
-        UpgradeTier tier = currentPath.tiers[viewingIndex];
-        if (inspectorTierBadgeText != null)
-        {
-            inspectorTierBadgeText.text = $"TIER {viewingIndex + 1} OF {currentPath.tiers.Count}";
-        }
-        if (inspectorTitleText != null)
-        {
-            inspectorTitleText.text = tier.tierName.ToUpperInvariant();
-        }
-
-        if (inspectorStatsText != null)
-        {
-            if (currentPath.category == UpgradeCategory.MoneyMultiplier)
-            {
-                decimal baseEdge = (UpgradeManager.Instance != null && UpgradeManager.Instance.bouncer != null)
-                    ? UpgradeManager.Instance.bouncer.edgeReward
-                    : 0.01m;
-                decimal bounceMoney = baseEdge * (decimal)tier.multiplierValue;
-                inspectorStatsText.text = $"PAYOUT: {CurrencyFormatter.Format(bounceMoney)} / BOUNCE\n(Multiplier: x{tier.multiplierValue:N0})";
-            }
-            else if (currentPath.category == UpgradeCategory.SpeedMultiplier)
-            {
-                inspectorStatsText.text = $"BOUNCE VELOCITY: x{tier.multiplierValue:0.00}\nUpgrades Physical Player Deck & Logo";
-            }
-            else if (currentPath.category == UpgradeCategory.RemoteUpgrade)
-            {
-                inspectorStatsText.text = !string.IsNullOrEmpty(tier.customDescription)
-                    ? tier.customDescription
-                    : "TV Remote Special Function";
-            }
-        }
-
-        if (respawn3DModel)
-        {
-            SpawnShop3DPreview(tier);
-        }
-
-        RefreshFullscreenShopLiveStates();
-    }
-
-    private GameObject ResolvePreviewSourceObject(UpgradeTier tier)
-    {
-        if (tier == null) return null;
-
-        if (currentPath != null && currentPath.category == UpgradeCategory.RemoteUpgrade)
-        {
-            // If tier points to the parent 'remote' hitbox container, prefer the actual 3D 'RemoteControlTV' child mesh!
-            if (tier.previewPrefab != null && tier.previewPrefab.name != "remote") return tier.previewPrefab;
-            if (tier.worldGameObject != null && tier.worldGameObject.name != "remote") return tier.worldGameObject;
-
-            GameObject foundRemote = UpgradeManager.FindRemoteVisualObjectInScene();
-            if (foundRemote != null) return foundRemote;
-
-            if (currentPath.tiers != null && currentPath.tiers.Count > 0 && currentPath.tiers[0] != null)
-            {
-                if (currentPath.tiers[0].previewPrefab != null) return currentPath.tiers[0].previewPrefab;
-                if (currentPath.tiers[0].worldGameObject != null) return currentPath.tiers[0].worldGameObject;
-            }
-        }
-
-        if (tier.previewPrefab != null) return tier.previewPrefab;
-        if (tier.worldGameObject != null) return tier.worldGameObject;
-        return null;
-    }
-
-    private void SpawnShop3DPreview(UpgradeTier tier)
-    {
-        if (shop3DPreviewInstance != null)
-        {
-            Destroy(shop3DPreviewInstance);
-            shop3DPreviewInstance = null;
-        }
-
-        if (tier == null || shop3DPreviewAnchor == null) return;
-        if (shop3DPreviewSpinner == null)
-        {
-            Transform existingSpinner = shop3DPreviewAnchor.Find("PreviewSpinner");
-            if (existingSpinner != null) shop3DPreviewSpinner = existingSpinner;
-            else
-            {
-                GameObject sp = new GameObject("PreviewSpinner");
-                sp.transform.SetParent(shop3DPreviewAnchor, false);
-                shop3DPreviewSpinner = sp.transform;
-            }
-        }
-
-        GameObject sourceObj = ResolvePreviewSourceObject(tier);
-        if (sourceObj == null) return;
-
-        Position3DPreviewInViewport();
-        shop3DPreviewSpinner.localPosition = Vector3.zero;
-        shop3DPreviewSpinner.localRotation = Quaternion.identity;
-        shop3DPreviewSpinner.localScale = Vector3.one;
-
-        shop3DPreviewInstance = Instantiate(sourceObj, shop3DPreviewSpinner);
-        shop3DPreviewInstance.SetActive(true);
-        int uiLayer = fullscreenShopCanvas != null ? fullscreenShopCanvas.gameObject.layer : 5;
-        SetLayerRecursively(shop3DPreviewInstance, uiLayer);
-
-        // Strip any runtime/interaction components & particles from the 3D preview clone
-        MonoBehaviour[] scripts = shop3DPreviewInstance.GetComponentsInChildren<MonoBehaviour>(true);
-        for (int i = 0; i < scripts.Length; i++)
-        {
-            if (scripts[i] != null) Destroy(scripts[i]);
-        }
-        Collider[] cols = shop3DPreviewInstance.GetComponentsInChildren<Collider>(true);
-        for (int i = 0; i < cols.Length; i++)
-        {
-            if (cols[i] != null) Destroy(cols[i]);
-        }
-        ParticleSystem[] particles = shop3DPreviewInstance.GetComponentsInChildren<ParticleSystem>(true);
-        for (int i = 0; i < particles.Length; i++)
-        {
-            if (particles[i] != null) Destroy(particles[i].gameObject);
-        }
-
-        // If sourceObj was the parent 'remote' container with multiple tier clones, keep only the first visual remote mesh
-        if (currentPath != null && currentPath.category == UpgradeCategory.RemoteUpgrade && shop3DPreviewInstance.transform.childCount > 1)
-        {
-            MeshRenderer rootMr = shop3DPreviewInstance.GetComponent<MeshRenderer>();
-            if (rootMr != null) rootMr.enabled = false;
-
-            bool keptOneChild = false;
-            for (int i = 0; i < shop3DPreviewInstance.transform.childCount; i++)
-            {
-                Transform ch = shop3DPreviewInstance.transform.GetChild(i);
-                if (ch == null) continue;
-                if (!keptOneChild && ch.GetComponentInChildren<MeshRenderer>(true) != null)
-                {
-                    ch.gameObject.SetActive(true);
-                    keptOneChild = true;
-                }
-                else
-                {
-                    Destroy(ch.gameObject);
-                }
-            }
-        }
-
-        shop3DPreviewInstance.transform.localPosition = Vector3.zero;
-        shop3DPreviewInstance.transform.localRotation = Quaternion.identity;
-        shop3DPreviewInstance.transform.localScale = Vector3.one;
-
-        // Collect only MeshRenderers and SkinnedMeshRenderers (excluding invisible root cube on 'remote')
-        Renderer[] allRends = shop3DPreviewInstance.GetComponentsInChildren<Renderer>(true);
-        List<Renderer> validMeshRends = new List<Renderer>();
-        for (int i = 0; i < allRends.Length; i++)
-        {
-            Renderer r = allRends[i];
-            if (r == null) continue;
-            if (!(r is MeshRenderer || r is SkinnedMeshRenderer))
-            {
-                r.enabled = false;
-                continue;
-            }
-            if (r.gameObject == shop3DPreviewInstance && shop3DPreviewInstance.transform.childCount > 0 && !r.enabled)
-            {
-                continue;
-            }
-            r.gameObject.SetActive(true);
-            r.enabled = true;
-            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            r.receiveShadows = false;
-            validMeshRends.Add(r);
-        }
-
-        if (validMeshRends.Count > 0)
-        {
-            Bounds combined = validMeshRends[0].bounds;
-            for (int i = 1; i < validMeshRends.Count; i++) combined.Encapsulate(validMeshRends[i].bounds);
-
-            // Offset the model inside shop3DPreviewSpinner so its geometric bounds center sits exactly at (0,0,0)!
-            Vector3 localCenter = shop3DPreviewSpinner.InverseTransformPoint(combined.center);
-            float maxDim = Mathf.Max(0.001f, Mathf.Max(combined.size.x, Mathf.Max(combined.size.y, combined.size.z)));
-            float desiredWorldSize = 0.058f;
-            float uniformScale = desiredWorldSize / maxDim;
-
-            shop3DPreviewInstance.transform.localScale = Vector3.one * uniformScale;
-            shop3DPreviewInstance.transform.localPosition = -localCenter * uniformScale;
-        }
-
-        // Determine 3D showcase tilt so flat discs, DVD players, and remotes all rotate visibly around the vertical Y axis
-        if (currentPath != null && currentPath.category == UpgradeCategory.MoneyMultiplier)
-        {
-            currentBasePreviewRotation = new Vector3(58f, 0f, 24f);
-        }
-        else if (currentPath != null && currentPath.category == UpgradeCategory.SpeedMultiplier)
-        {
-            currentBasePreviewRotation = new Vector3(14f, 0f, 0f);
-        }
-        else
-        {
-            currentBasePreviewRotation = new Vector3(-28f, 0f, 15f);
-        }
-
-        shop3DPreviewSpinner.localRotation = Quaternion.Euler(0f, previewSpinAngle, 0f) * Quaternion.Euler(currentBasePreviewRotation);
-    }
-
-    private void Position3DPreviewInViewport()
-    {
-        if (shop3DPreviewAnchor == null || inspectorPreviewBoxRect == null || boundPlayerCamera == null) return;
-        Vector3 boxCenterWorld = inspectorPreviewBoxRect.TransformPoint(inspectorPreviewBoxRect.rect.center);
-        Vector3 toCam = (boundPlayerCamera.transform.position - boxCenterWorld).normalized;
-        shop3DPreviewAnchor.position = boxCenterWorld + toCam * 0.045f;
-        // Align anchor directly along the camera's sightline to the preview box center to eliminate the ~25-degree off-center frustum angle shift!
-        shop3DPreviewAnchor.rotation = Quaternion.LookRotation(-toCam, boundPlayerCamera.transform.up);
-    }
-
-    private void RefreshFullscreenShopLiveStates()
-    {
-        if (currentPath == null || currentPath.tiers == null) return;
-
-        decimal wallet = (UpgradeManager.Instance != null && UpgradeManager.Instance.bouncer != null)
-            ? UpgradeManager.Instance.bouncer.currentMoney
-            : 0m;
-
-        if (shopWalletText != null)
-        {
-            shopWalletText.text = $"BALANCE: {CurrencyFormatter.Format(wallet)}";
-        }
-
-        if (shopExitBtn != null)
-        {
-            bool canExit = !TutorialManager.IsTutorialStarterShopActive ||
-                           (TutorialManager.Instance != null && TutorialManager.Instance.AreBothStarterItemsPurchased);
-            if (shopExitBtn.gameObject.activeSelf != canExit)
-            {
-                shopExitBtn.gameObject.SetActive(canExit);
-            }
-        }
-
-        // Update all catalog grid cards
-        for (int i = 0; i < catalogButtons.Count; i++)
-        {
-            ShopCatalogItemButton item = catalogButtons[i];
-            if (item == null || item.tierIndex >= currentPath.tiers.Count) continue;
-
-            UpgradeTier t = currentPath.tiers[item.tierIndex];
-            bool unlocked = currentPath.unlockedIndices.Contains(item.tierIndex);
-            bool equipped = currentPath.equippedIndex == item.tierIndex;
-            bool selected = viewingIndex == item.tierIndex;
-            decimal cost = UpgradeManager.Instance != null ? UpgradeManager.Instance.GetTierCost(t) : (decimal)t.cost;
-            bool affordable = wallet >= cost;
-
-            if (equipped)
-            {
-                item.statusPriceLabel.text = "★ EQUIPPED";
-                item.statusPriceLabel.color = new Color(0.35f, 0.95f, 1f, 1f);
-                item.accentBarImage.color = new Color(0.35f, 0.95f, 1f, 1f);
-            }
-            else if (unlocked)
-            {
-                item.statusPriceLabel.text = "OWNED";
-                item.statusPriceLabel.color = new Color(0.40f, 0.98f, 0.55f, 1f);
-                item.accentBarImage.color = new Color(0.30f, 0.88f, 0.48f, 1f);
-            }
-            else
-            {
-                item.statusPriceLabel.text = CurrencyFormatter.Format(cost);
-                item.statusPriceLabel.color = affordable
-                    ? new Color(1f, 0.88f, 0.30f, 1f)
-                    : new Color(0.95f, 0.35f, 0.35f, 0.9f);
-                item.accentBarImage.color = affordable
-                    ? new Color(1f, 0.82f, 0.25f, 1f)
-                    : new Color(0.45f, 0.20f, 0.22f, 0.8f);
-            }
-
-            if (selected)
-            {
-                item.bgImage.color = new Color(0.16f, 0.28f, 0.42f, 1f);
-                item.nameLabel.color = new Color(1f, 0.96f, 0.65f, 1f);
-            }
-            else
-            {
-                item.bgImage.color = equipped
-                    ? new Color(0.09f, 0.19f, 0.26f, 0.98f)
-                    : new Color(0.07f, 0.10f, 0.15f, 0.95f);
-                item.nameLabel.color = Color.white;
-            }
-        }
-
-        // Update Inspector Action Button
-        if (viewingIndex >= 0 && viewingIndex < currentPath.tiers.Count)
-        {
-            UpgradeTier selTier = currentPath.tiers[viewingIndex];
-            bool isUnlocked = currentPath.unlockedIndices.Contains(viewingIndex);
-            bool isEquipped = currentPath.equippedIndex == viewingIndex;
-            decimal selCost = UpgradeManager.Instance != null ? UpgradeManager.Instance.GetTierCost(selTier) : (decimal)selTier.cost;
-            bool canAfford = wallet >= selCost;
-
-            if (inspectorPriceText != null)
-            {
-                if (isEquipped)
-                {
-                    inspectorPriceText.text = "STATUS: CURRENTLY ACTIVE";
-                    inspectorPriceText.color = new Color(0.38f, 0.95f, 1f, 1f);
-                }
-                else if (isUnlocked)
-                {
-                    inspectorPriceText.text = "STATUS: OWNED — READY TO EQUIP";
-                    inspectorPriceText.color = new Color(0.42f, 0.98f, 0.58f, 1f);
-                }
-                else
-                {
-                    inspectorPriceText.text = $"PRICE: {CurrencyFormatter.Format(selCost)}";
-                    inspectorPriceText.color = canAfford
-                        ? new Color(1f, 0.88f, 0.30f, 1f)
-                        : new Color(1f, 0.35f, 0.35f, 1f);
-                }
-            }
-
-            if (inspectorBuyEquipBtn != null && inspectorBuyEquipBtnImg != null && inspectorBuyEquipBtnLabel != null)
-            {
-                if (isEquipped)
-                {
-                    inspectorBuyEquipBtn.interactable = false;
-                    inspectorBuyEquipBtnImg.color = new Color(0.18f, 0.34f, 0.42f, 0.9f);
-                    inspectorBuyEquipBtnLabel.text = "★ EQUIPPED ★";
-                }
-                else if (isUnlocked)
-                {
-                    inspectorBuyEquipBtn.interactable = true;
-                    inspectorBuyEquipBtnImg.color = new Color(0.18f, 0.72f, 0.92f, 1f);
-                    inspectorBuyEquipBtnLabel.text = "EQUIP NOW";
-                }
-                else if (canAfford)
-                {
-                    inspectorBuyEquipBtn.interactable = true;
-                    inspectorBuyEquipBtnImg.color = new Color(0.18f, 0.78f, 0.42f, 1f);
-                    inspectorBuyEquipBtnLabel.text = $"BUY & EQUIP ({CurrencyFormatter.Format(selCost)})";
-                }
-                else
-                {
-                    inspectorBuyEquipBtn.interactable = false;
-                    inspectorBuyEquipBtnImg.color = new Color(0.42f, 0.16f, 0.18f, 0.85f);
-                    inspectorBuyEquipBtnLabel.text = $"INSUFFICIENT FUNDS ({CurrencyFormatter.Format(selCost)})";
-                }
-            }
-        }
-    }
-
-    // =========================================================================
-    // UI CONSTRUCTION HELPERS
-    // =========================================================================
-
-    private static GameObject GetOrCreateUIPanel(string name, Transform parent, Color bgColor, out bool createdNew)
-    {
-        Transform existing = parent.Find(name);
-        if (existing != null)
-        {
-            createdNew = false;
-            if (existing.GetComponent<Image>() == null)
-            {
-                Image img = existing.gameObject.AddComponent<Image>();
-                img.color = bgColor;
-            }
-            return existing.gameObject;
-        }
-        createdNew = true;
-        return CreateUIPanel(name, parent, bgColor);
-    }
-
-    private static TextMeshProUGUI GetOrCreateUIText(
-        string name,
-        Transform parent,
-        string content,
-        float fontSize,
-        FontStyles style,
-        TextAlignmentOptions align,
-        Color color,
-        TMP_FontAsset font,
-        out bool createdNew)
-    {
-        Transform existing = parent.Find(name);
-        if (existing != null)
-        {
-            createdNew = false;
-            TextMeshProUGUI tmp = existing.GetComponent<TextMeshProUGUI>();
-            if (tmp == null) tmp = existing.gameObject.AddComponent<TextMeshProUGUI>();
-            if (tmp.font == null && font != null) tmp.font = font;
-            tmp.raycastTarget = false;
-            return tmp;
-        }
-        createdNew = true;
-        return CreateUIText(name, parent, content, fontSize, style, align, color, font);
-    }
-
-    private static Button GetOrCreateUIButton(
-        string name,
-        Transform parent,
-        string label,
-        float fontSize,
-        Color bgColor,
-        Color textColor,
-        TMP_FontAsset font,
-        out Image bgImg,
-        out TextMeshProUGUI txtComp,
-        out bool createdNew)
-    {
-        Transform existing = parent.Find(name);
-        if (existing != null)
-        {
-            createdNew = false;
-            bgImg = existing.GetComponent<Image>() ?? existing.gameObject.AddComponent<Image>();
-            Button btn = existing.GetComponent<Button>() ?? existing.gameObject.AddComponent<Button>();
-            btn.targetGraphic = bgImg;
-            Transform labelT = existing.Find("Label");
-            if (labelT != null)
-            {
-                txtComp = labelT.GetComponent<TextMeshProUGUI>() ?? labelT.gameObject.AddComponent<TextMeshProUGUI>();
-                if (txtComp.font == null && font != null) txtComp.font = font;
-            }
-            else
-            {
-                txtComp = CreateUIText("Label", existing, label, fontSize, FontStyles.Bold, TextAlignmentOptions.Center, textColor, font);
-                StretchFull(txtComp.GetComponent<RectTransform>());
-            }
-            return btn;
-        }
-        createdNew = true;
-        return CreateUIButton(name, parent, label, fontSize, bgColor, textColor, font, out bgImg, out txtComp);
+        if (whiteFallbackSprite == null)
+        {
+            Texture2D tex = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+            Color[] cols = new Color[] { Color.white, Color.white, Color.white, Color.white };
+            tex.SetPixels(cols);
+            tex.Apply(false, true);
+            whiteFallbackSprite = Sprite.Create(tex, new Rect(0, 0, 2, 2), new Vector2(0.5f, 0.5f));
+        }
+        return whiteFallbackSprite;
     }
 
     private static GameObject CreateUIPanel(string name, Transform parent, Color bgColor)
@@ -1829,6 +1877,7 @@ public class WorldSpaceUpgradeMenu : MonoBehaviour
         go.transform.SetParent(parent, false);
         Image img = go.GetComponent<Image>();
         img.color = bgColor;
+        img.raycastTarget = false;
         return go;
     }
 
@@ -1869,6 +1918,7 @@ public class WorldSpaceUpgradeMenu : MonoBehaviour
     {
         GameObject go = CreateUIPanel(name, parent, bgColor);
         bgImg = go.GetComponent<Image>();
+        bgImg.raycastTarget = true;
         Button btn = go.AddComponent<Button>();
         btn.targetGraphic = bgImg;
 
@@ -1897,13 +1947,35 @@ public class WorldSpaceUpgradeMenu : MonoBehaviour
 
     private void ToggleAllHitboxes(bool state)
     {
-        if (buyInteractable != null && buyInteractable.GetComponent<Collider>() != null)
-            buyInteractable.GetComponent<Collider>().enabled = state;
-        if (nextInteractable != null && nextInteractable.GetComponent<Collider>() != null)
-            nextInteractable.GetComponent<Collider>().enabled = state;
-        if (prevInteractable != null && prevInteractable.GetComponent<Collider>() != null)
-            prevInteractable.GetComponent<Collider>().enabled = state;
-        if (closeInteractable != null && closeInteractable.GetComponent<Collider>() != null)
-            closeInteractable.GetComponent<Collider>().enabled = state;
+        InteractableObject[] legacyFields = new InteractableObject[]
+        {
+            buyInteractable,
+            nextInteractable,
+            prevInteractable,
+            closeInteractable,
+            dvdTabInteractable,
+            playerTabInteractable,
+            remoteTabInteractable
+        };
+        for (int i = 0; i < legacyFields.Length; i++)
+        {
+            InteractableObject io = legacyFields[i];
+            if (io == null) continue;
+            io.enabled = state;
+            Collider c = io.GetComponent<Collider>();
+            if (c != null) c.enabled = state;
+        }
+
+        Collider[] childCols = GetComponentsInChildren<Collider>(true);
+        for (int i = 0; i < childCols.Length; i++)
+        {
+            if (childCols[i] != null) childCols[i].enabled = state;
+        }
+
+        InteractableObject[] childIos = GetComponentsInChildren<InteractableObject>(true);
+        for (int i = 0; i < childIos.Length; i++)
+        {
+            if (childIos[i] != null) childIos[i].enabled = state;
+        }
     }
 }

@@ -1,5 +1,5 @@
 {
-    "lastUpdatedTimestamp": "2026-11-24 10:53:43",
+    "lastUpdatedTimestamp": "2026-11-29 17:37:49",
     "entries": [
         {
             "isPrefabAsset": false,
@@ -31594,6 +31594,13 @@
                     "materialAssetPath": "Assets/materials/EMMISSIVES 1.mat",
                     "materialName": "EMMISSIVES 1_backup",
                     "wasNull": false
+                },
+                {
+                    "slotIndex": 1,
+                    "materialGuid": "d05ac5dad91f8ac4099fd6f0795baff4",
+                    "materialAssetPath": "Assets/Shaders/DrawnShader.mat",
+                    "materialName": "DrawnShader",
+                    "wasNull": false
                 }
             ]
         },
@@ -31615,6 +31622,13 @@
                     "materialGuid": "4545216d9d744594183d7e786985be10",
                     "materialAssetPath": "Assets/materials/EMMISSIVES.mat",
                     "materialName": "EMMISSIVES_backup",
+                    "wasNull": false
+                },
+                {
+                    "slotIndex": 1,
+                    "materialGuid": "d05ac5dad91f8ac4099fd6f0795baff4",
+                    "materialAssetPath": "Assets/Shaders/DrawnShader.mat",
+                    "materialName": "DrawnShader",
                     "wasNull": false
                 }
             ]
@@ -32211,6 +32225,13 @@
                     "materialGuid": "e72b2fec91a8fdf48948a8eef19dfa5f",
                     "materialAssetPath": "Assets/3DAssets/DVDPlayer/Base 1.mat",
                     "materialName": "Base 1_backup",
+                    "wasNull": false
+                },
+                {
+                    "slotIndex": 1,
+                    "materialGuid": "d05ac5dad91f8ac4099fd6f0795baff4",
+                    "materialAssetPath": "Assets/Shaders/DrawnShader.mat",
+                    "materialName": "DrawnShader",
                     "wasNull": false
                 }
             ]
@@ -33465,8 +33486,8 @@
             "sceneName": "01Day",
             "rendererGlobalObjectId": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-4535342659812024158-135419321",
             "gameObjectGlobalObjectId": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-5949321586149183240-135419321",
-            "hierarchyPath": "BoosterObjects/energyINACTIVE/Soda can_LOD0",
-            "indexedHierarchyPath": "BoosterObjects[18]/energyINACTIVE[0]/Soda can_LOD0[0]",
+            "hierarchyPath": "BoosterObjects/holderForTempBoosters/energyINACTIVE/Soda can_LOD0",
+            "indexedHierarchyPath": "BoosterObjects[18]/holderForTempBoosters[6]/energyINACTIVE[0]/Soda can_LOD0[0]",
             "rendererTypeName": "UnityEngine.MeshRenderer",
             "rendererComponentIndex": 0,
             "slots": [
@@ -33494,8 +33515,8 @@
             "sceneName": "01Day",
             "rendererGlobalObjectId": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-1127762282191404000-135419321",
             "gameObjectGlobalObjectId": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-3044540938731113636-135419321",
-            "hierarchyPath": "BoosterObjects/energyINACTIVE/Soda can_LOD1",
-            "indexedHierarchyPath": "BoosterObjects[18]/energyINACTIVE[0]/Soda can_LOD1[1]",
+            "hierarchyPath": "BoosterObjects/holderForTempBoosters/energyINACTIVE/Soda can_LOD1",
+            "indexedHierarchyPath": "BoosterObjects[18]/holderForTempBoosters[6]/energyINACTIVE[0]/Soda can_LOD1[1]",
             "rendererTypeName": "UnityEngine.MeshRenderer",
             "rendererComponentIndex": 0,
             "slots": [
@@ -33523,8 +33544,8 @@
             "sceneName": "01Day",
             "rendererGlobalObjectId": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-4727725115694866810-135419321",
             "gameObjectGlobalObjectId": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-4253207982381224358-135419321",
-            "hierarchyPath": "BoosterObjects/energyINACTIVE/Soda can_LOD2",
-            "indexedHierarchyPath": "BoosterObjects[18]/energyINACTIVE[0]/Soda can_LOD2[2]",
+            "hierarchyPath": "BoosterObjects/holderForTempBoosters/energyINACTIVE/Soda can_LOD2",
+            "indexedHierarchyPath": "BoosterObjects[18]/holderForTempBoosters[6]/energyINACTIVE[0]/Soda can_LOD2[2]",
             "rendererTypeName": "UnityEngine.MeshRenderer",
             "rendererComponentIndex": 0,
             "slots": [
@@ -33552,8 +33573,8 @@
             "sceneName": "01Day",
             "rendererGlobalObjectId": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-4535342659812024158-272473308",
             "gameObjectGlobalObjectId": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-5949321586149183240-272473308",
-            "hierarchyPath": "BoosterObjects/energyACTIVE/Soda can_LOD0",
-            "indexedHierarchyPath": "BoosterObjects[18]/energyACTIVE[1]/Soda can_LOD0[0]",
+            "hierarchyPath": "BoosterObjects/holderForTempBoosters/energyACTIVE/Soda can_LOD0",
+            "indexedHierarchyPath": "BoosterObjects[18]/holderForTempBoosters[6]/energyACTIVE[1]/Soda can_LOD0[0]",
             "rendererTypeName": "UnityEngine.MeshRenderer",
             "rendererComponentIndex": 0,
             "slots": [
@@ -33581,8 +33602,8 @@
             "sceneName": "01Day",
             "rendererGlobalObjectId": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-1127762282191404000-272473308",
             "gameObjectGlobalObjectId": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-3044540938731113636-272473308",
-            "hierarchyPath": "BoosterObjects/energyACTIVE/Soda can_LOD1",
-            "indexedHierarchyPath": "BoosterObjects[18]/energyACTIVE[1]/Soda can_LOD1[1]",
+            "hierarchyPath": "BoosterObjects/holderForTempBoosters/energyACTIVE/Soda can_LOD1",
+            "indexedHierarchyPath": "BoosterObjects[18]/holderForTempBoosters[6]/energyACTIVE[1]/Soda can_LOD1[1]",
             "rendererTypeName": "UnityEngine.MeshRenderer",
             "rendererComponentIndex": 0,
             "slots": [
@@ -33610,8 +33631,8 @@
             "sceneName": "01Day",
             "rendererGlobalObjectId": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-4727725115694866810-272473308",
             "gameObjectGlobalObjectId": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-4253207982381224358-272473308",
-            "hierarchyPath": "BoosterObjects/energyACTIVE/Soda can_LOD2",
-            "indexedHierarchyPath": "BoosterObjects[18]/energyACTIVE[1]/Soda can_LOD2[2]",
+            "hierarchyPath": "BoosterObjects/holderForTempBoosters/energyACTIVE/Soda can_LOD2",
+            "indexedHierarchyPath": "BoosterObjects[18]/holderForTempBoosters[6]/energyACTIVE[1]/Soda can_LOD2[2]",
             "rendererTypeName": "UnityEngine.MeshRenderer",
             "rendererComponentIndex": 0,
             "slots": [
@@ -33639,8 +33660,8 @@
             "sceneName": "01Day",
             "rendererGlobalObjectId": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-4410403928748777660-1117911668",
             "gameObjectGlobalObjectId": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-726288047108224267-1117911668",
-            "hierarchyPath": "BoosterObjects/beerInactive/Bottle_LOD0",
-            "indexedHierarchyPath": "BoosterObjects[18]/beerInactive[2]/Bottle_LOD0[0]",
+            "hierarchyPath": "BoosterObjects/holderForTempBoosters/beerInactive/Bottle_LOD0",
+            "indexedHierarchyPath": "BoosterObjects[18]/holderForTempBoosters[6]/beerInactive[2]/Bottle_LOD0[0]",
             "rendererTypeName": "UnityEngine.MeshRenderer",
             "rendererComponentIndex": 0,
             "slots": [
@@ -33668,8 +33689,8 @@
             "sceneName": "01Day",
             "rendererGlobalObjectId": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-1572826505485436226-1117911668",
             "gameObjectGlobalObjectId": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-5667556202163266008-1117911668",
-            "hierarchyPath": "BoosterObjects/beerInactive/Bottle_LOD1",
-            "indexedHierarchyPath": "BoosterObjects[18]/beerInactive[2]/Bottle_LOD1[1]",
+            "hierarchyPath": "BoosterObjects/holderForTempBoosters/beerInactive/Bottle_LOD1",
+            "indexedHierarchyPath": "BoosterObjects[18]/holderForTempBoosters[6]/beerInactive[2]/Bottle_LOD1[1]",
             "rendererTypeName": "UnityEngine.MeshRenderer",
             "rendererComponentIndex": 0,
             "slots": [
@@ -33697,8 +33718,8 @@
             "sceneName": "01Day",
             "rendererGlobalObjectId": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-753221398420190497-1117911668",
             "gameObjectGlobalObjectId": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-4517626890866877804-1117911668",
-            "hierarchyPath": "BoosterObjects/beerInactive/Bottle_LOD2",
-            "indexedHierarchyPath": "BoosterObjects[18]/beerInactive[2]/Bottle_LOD2[2]",
+            "hierarchyPath": "BoosterObjects/holderForTempBoosters/beerInactive/Bottle_LOD2",
+            "indexedHierarchyPath": "BoosterObjects[18]/holderForTempBoosters[6]/beerInactive[2]/Bottle_LOD2[2]",
             "rendererTypeName": "UnityEngine.MeshRenderer",
             "rendererComponentIndex": 0,
             "slots": [
@@ -33726,8 +33747,8 @@
             "sceneName": "01Day",
             "rendererGlobalObjectId": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-4410403928748777660-650108206",
             "gameObjectGlobalObjectId": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-726288047108224267-650108206",
-            "hierarchyPath": "BoosterObjects/beerActive/Bottle_LOD0",
-            "indexedHierarchyPath": "BoosterObjects[18]/beerActive[3]/Bottle_LOD0[0]",
+            "hierarchyPath": "BoosterObjects/holderForTempBoosters/beerActive/Bottle_LOD0",
+            "indexedHierarchyPath": "BoosterObjects[18]/holderForTempBoosters[6]/beerActive[3]/Bottle_LOD0[0]",
             "rendererTypeName": "UnityEngine.MeshRenderer",
             "rendererComponentIndex": 0,
             "slots": [
@@ -33755,8 +33776,8 @@
             "sceneName": "01Day",
             "rendererGlobalObjectId": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-1572826505485436226-650108206",
             "gameObjectGlobalObjectId": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-5667556202163266008-650108206",
-            "hierarchyPath": "BoosterObjects/beerActive/Bottle_LOD1",
-            "indexedHierarchyPath": "BoosterObjects[18]/beerActive[3]/Bottle_LOD1[1]",
+            "hierarchyPath": "BoosterObjects/holderForTempBoosters/beerActive/Bottle_LOD1",
+            "indexedHierarchyPath": "BoosterObjects[18]/holderForTempBoosters[6]/beerActive[3]/Bottle_LOD1[1]",
             "rendererTypeName": "UnityEngine.MeshRenderer",
             "rendererComponentIndex": 0,
             "slots": [
@@ -33784,8 +33805,8 @@
             "sceneName": "01Day",
             "rendererGlobalObjectId": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-753221398420190497-650108206",
             "gameObjectGlobalObjectId": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-4517626890866877804-650108206",
-            "hierarchyPath": "BoosterObjects/beerActive/Bottle_LOD2",
-            "indexedHierarchyPath": "BoosterObjects[18]/beerActive[3]/Bottle_LOD2[2]",
+            "hierarchyPath": "BoosterObjects/holderForTempBoosters/beerActive/Bottle_LOD2",
+            "indexedHierarchyPath": "BoosterObjects[18]/holderForTempBoosters[6]/beerActive[3]/Bottle_LOD2[2]",
             "rendererTypeName": "UnityEngine.MeshRenderer",
             "rendererComponentIndex": 0,
             "slots": [
@@ -33813,8 +33834,8 @@
             "sceneName": "01Day",
             "rendererGlobalObjectId": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-54771821-0",
             "gameObjectGlobalObjectId": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-54771817-0",
-            "hierarchyPath": "BoosterObjects/HighInactive",
-            "indexedHierarchyPath": "BoosterObjects[18]/HighInactive[4]",
+            "hierarchyPath": "BoosterObjects/holderForTempBoosters/HighInactive",
+            "indexedHierarchyPath": "BoosterObjects[18]/holderForTempBoosters[6]/HighInactive[4]",
             "rendererTypeName": "UnityEngine.MeshRenderer",
             "rendererComponentIndex": 0,
             "slots": [
@@ -33842,8 +33863,8 @@
             "sceneName": "01Day",
             "rendererGlobalObjectId": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-684525975-0",
             "gameObjectGlobalObjectId": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-684525969-0",
-            "hierarchyPath": "BoosterObjects/HighActive",
-            "indexedHierarchyPath": "BoosterObjects[18]/HighActive[5]",
+            "hierarchyPath": "BoosterObjects/holderForTempBoosters/HighActive",
+            "indexedHierarchyPath": "BoosterObjects[18]/holderForTempBoosters[6]/HighActive[5]",
             "rendererTypeName": "UnityEngine.MeshRenderer",
             "rendererComponentIndex": 0,
             "slots": [
@@ -33871,8 +33892,8 @@
             "sceneName": "01Day",
             "rendererGlobalObjectId": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-471559764-0",
             "gameObjectGlobalObjectId": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-471559759-0",
-            "hierarchyPath": "BoosterObjects/NicotineInactive",
-            "indexedHierarchyPath": "BoosterObjects[18]/NicotineInactive[6]",
+            "hierarchyPath": "BoosterObjects/holderForTempBoosters/NicotineInactive",
+            "indexedHierarchyPath": "BoosterObjects[18]/holderForTempBoosters[6]/NicotineInactive[6]",
             "rendererTypeName": "UnityEngine.MeshRenderer",
             "rendererComponentIndex": 0,
             "slots": [
@@ -33900,8 +33921,8 @@
             "sceneName": "01Day",
             "rendererGlobalObjectId": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-2087382239-0",
             "gameObjectGlobalObjectId": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-2087382236-0",
-            "hierarchyPath": "BoosterObjects/NicotineActive",
-            "indexedHierarchyPath": "BoosterObjects[18]/NicotineActive[7]",
+            "hierarchyPath": "BoosterObjects/holderForTempBoosters/NicotineActive",
+            "indexedHierarchyPath": "BoosterObjects[18]/holderForTempBoosters[6]/NicotineActive[7]",
             "rendererTypeName": "UnityEngine.MeshRenderer",
             "rendererComponentIndex": 0,
             "slots": [
@@ -75900,7 +75921,7 @@
             "rendererGlobalObjectId": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-1590215877-0",
             "gameObjectGlobalObjectId": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-1590215874-0",
             "hierarchyPath": "Trash Pile System/GroundRollerCollider/Cube (8)",
-            "indexedHierarchyPath": "Trash Pile System[17]/GroundRollerCollider[0]/Cube (8)[9]",
+            "indexedHierarchyPath": "Trash Pile System[17]/GroundRollerCollider[0]/Cube (8)[10]",
             "rendererTypeName": "UnityEngine.MeshRenderer",
             "rendererComponentIndex": 0,
             "slots": [
@@ -75929,7 +75950,7 @@
             "rendererGlobalObjectId": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-1829863418-0",
             "gameObjectGlobalObjectId": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-1829863415-0",
             "hierarchyPath": "Trash Pile System/GroundRollerCollider/Cube (9)",
-            "indexedHierarchyPath": "Trash Pile System[17]/GroundRollerCollider[0]/Cube (9)[10]",
+            "indexedHierarchyPath": "Trash Pile System[17]/GroundRollerCollider[0]/Cube (9)[11]",
             "rendererTypeName": "UnityEngine.MeshRenderer",
             "rendererComponentIndex": 0,
             "slots": [
@@ -75958,7 +75979,7 @@
             "rendererGlobalObjectId": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-1840405340-0",
             "gameObjectGlobalObjectId": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-1840405337-0",
             "hierarchyPath": "Trash Pile System/GroundRollerCollider/Cube (5)",
-            "indexedHierarchyPath": "Trash Pile System[17]/GroundRollerCollider[0]/Cube (5)[11]",
+            "indexedHierarchyPath": "Trash Pile System[17]/GroundRollerCollider[0]/Cube (5)[12]",
             "rendererTypeName": "UnityEngine.MeshRenderer",
             "rendererComponentIndex": 0,
             "slots": [
@@ -75987,7 +76008,7 @@
             "rendererGlobalObjectId": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-1203292524-0",
             "gameObjectGlobalObjectId": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-1203292521-0",
             "hierarchyPath": "Trash Pile System/GroundRollerCollider/Cube (6)",
-            "indexedHierarchyPath": "Trash Pile System[17]/GroundRollerCollider[0]/Cube (6)[12]",
+            "indexedHierarchyPath": "Trash Pile System[17]/GroundRollerCollider[0]/Cube (6)[13]",
             "rendererTypeName": "UnityEngine.MeshRenderer",
             "rendererComponentIndex": 0,
             "slots": [
@@ -97984,6 +98005,79 @@
                     "wasNull": false
                 }
             ]
+        },
+        {
+            "isPrefabAsset": false,
+            "prefabAssetPath": "",
+            "prefabAssetGuid": "",
+            "scenePath": "Assets/Scenes/01Day.unity",
+            "sceneName": "01Day",
+            "rendererGlobalObjectId": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-1819038533-0",
+            "gameObjectGlobalObjectId": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-1819038530-0",
+            "hierarchyPath": "Trash Pile System/GroundRollerCollider/Cube (12)",
+            "indexedHierarchyPath": "Trash Pile System[17]/GroundRollerCollider[0]/Cube (12)[9]",
+            "rendererTypeName": "UnityEngine.MeshRenderer",
+            "rendererComponentIndex": 0,
+            "slots": [
+                {
+                    "slotIndex": 0,
+                    "materialGuid": "31321ba15b8f8eb4c954353edc038b1d",
+                    "materialAssetPath": "Packages/com.unity.render-pipelines.universal/Runtime/Materials/Lit.mat",
+                    "materialName": "Lit",
+                    "wasNull": false
+                },
+                {
+                    "slotIndex": 1,
+                    "materialGuid": "d05ac5dad91f8ac4099fd6f0795baff4",
+                    "materialAssetPath": "Assets/Shaders/DrawnShader.mat",
+                    "materialName": "DrawnShader",
+                    "wasNull": false
+                }
+            ]
+        },
+        {
+            "isPrefabAsset": false,
+            "prefabAssetPath": "",
+            "prefabAssetGuid": "",
+            "scenePath": "Assets/Scenes/01Day.unity",
+            "sceneName": "01Day",
+            "rendererGlobalObjectId": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-2300000-802548977",
+            "gameObjectGlobalObjectId": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-100000-802548977",
+            "hierarchyPath": "hammer",
+            "indexedHierarchyPath": "hammer[31]",
+            "rendererTypeName": "UnityEngine.MeshRenderer",
+            "rendererComponentIndex": 0,
+            "slots": [
+                {
+                    "slotIndex": 0,
+                    "materialGuid": "1ac280d2e7d331d43bb2ef80d99cd65e",
+                    "materialAssetPath": "Assets/AssetSlop/Hammer/Materials/hammer_material.mat",
+                    "materialName": "hammer_material",
+                    "wasNull": false
+                }
+            ]
+        },
+        {
+            "isPrefabAsset": true,
+            "prefabAssetPath": "Assets/AssetSlop/Hammer/Model/hammer.prefab",
+            "prefabAssetGuid": "7b3373950dc50ee4b94e5731f725de85",
+            "scenePath": "",
+            "sceneName": "",
+            "rendererGlobalObjectId": "GlobalObjectId_V1-1-7b3373950dc50ee4b94e5731f725de85-2300000-0",
+            "gameObjectGlobalObjectId": "GlobalObjectId_V1-1-7b3373950dc50ee4b94e5731f725de85-100000-0",
+            "hierarchyPath": "hammer",
+            "indexedHierarchyPath": "hammer[0]",
+            "rendererTypeName": "UnityEngine.MeshRenderer",
+            "rendererComponentIndex": 0,
+            "slots": [
+                {
+                    "slotIndex": 0,
+                    "materialGuid": "1ac280d2e7d331d43bb2ef80d99cd65e",
+                    "materialAssetPath": "Assets/AssetSlop/Hammer/Materials/hammer_material.mat",
+                    "materialName": "hammer_material",
+                    "wasNull": false
+                }
+            ]
         }
     ],
     "materialLinks": [
@@ -110231,6 +110325,30 @@
             "simplifiedMaterialPath": "Assets/WebGLSimplifiedMaterials/Materials/Receiver__DrawnShader_80b9cdbb_SimpleLit.mat",
             "simplifiedMaterialGuid": "a22c217035ddb8c45b30a09ac142b5b4",
             "meshKey": "MESH:caf8b1c769bf44140badd7fcbcb838af|Receiver|S1|d05ac5dad91f8ac4099fd6f0795baff4",
+            "originalMaterialGuid": "d05ac5dad91f8ac4099fd6f0795baff4",
+            "originalMaterialPath": "Assets/Shaders/DrawnShader.mat",
+            "originalMaterialName": "DrawnShader"
+        },
+        {
+            "simplifiedMaterialPath": "Assets/WebGLSimplifiedMaterials/Materials/Hammer__hammer_material_b3c9c0ea_SimpleLit.mat",
+            "simplifiedMaterialGuid": "9b0cea65ffdf5f440bb3570e5b340efa",
+            "meshKey": "MESH:b1d24824286892f4a9b455fd5d4699d1|Hammer|S0|1ac280d2e7d331d43bb2ef80d99cd65e",
+            "originalMaterialGuid": "1ac280d2e7d331d43bb2ef80d99cd65e",
+            "originalMaterialPath": "Assets/AssetSlop/Hammer/Materials/hammer_material.mat",
+            "originalMaterialName": "hammer_material"
+        },
+        {
+            "simplifiedMaterialPath": "Assets/WebGLSimplifiedMaterials/Materials/Text__DrawnShader_88629c53_SimpleLit.mat",
+            "simplifiedMaterialGuid": "6bb1e62fb462b4c4c9d685e0ff50cd51",
+            "meshKey": "MESH:083baa6e3fcaa5e49822a462139c9143|Text|S1|d05ac5dad91f8ac4099fd6f0795baff4",
+            "originalMaterialGuid": "d05ac5dad91f8ac4099fd6f0795baff4",
+            "originalMaterialPath": "Assets/Shaders/DrawnShader.mat",
+            "originalMaterialName": "DrawnShader"
+        },
+        {
+            "simplifiedMaterialPath": "Assets/WebGLSimplifiedMaterials/Materials/Torus__DrawnShader_2d41fc47_SimpleLit.mat",
+            "simplifiedMaterialGuid": "52f8f48fbe453fd46a6089b989c01b82",
+            "meshKey": "MESH:083baa6e3fcaa5e49822a462139c9143|Torus|S1|d05ac5dad91f8ac4099fd6f0795baff4",
             "originalMaterialGuid": "d05ac5dad91f8ac4099fd6f0795baff4",
             "originalMaterialPath": "Assets/Shaders/DrawnShader.mat",
             "originalMaterialName": "DrawnShader"

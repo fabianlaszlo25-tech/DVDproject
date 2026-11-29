@@ -34,21 +34,7 @@ namespace Story.Editor
                 StoryCardController controller = UnityEngine.Object.FindAnyObjectByType<StoryCardController>(FindObjectsInactive.Include);
                 WorldSpaceUpgradeMenu upgradeMenu = UnityEngine.Object.FindAnyObjectByType<WorldSpaceUpgradeMenu>(FindObjectsInactive.Include);
 
-                bool hasShopCanvas = false;
-                if (upgradeMenu != null)
-                {
-                    Canvas[] allCanvases = UnityEngine.Object.FindObjectsByType<Canvas>(FindObjectsInactive.Include, FindObjectsSortMode.None);
-                    foreach (var c in allCanvases)
-                    {
-                        if (c != null && c.gameObject.name == "FullscreenUpgradeShopCanvas")
-                        {
-                            hasShopCanvas = true;
-                            break;
-                        }
-                    }
-                }
-
-                if (manager == null || controller == null || (upgradeMenu != null && !hasShopCanvas))
+                if (manager == null || controller == null)
                 {
                     SetupStoryHierarchy(true);
                 }

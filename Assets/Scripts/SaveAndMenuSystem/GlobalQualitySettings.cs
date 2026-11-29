@@ -62,6 +62,7 @@ public static class GlobalQualitySettings
     private static FieldInfo fiAddLightShadows;
     private static FieldInfo fiAddLightShadowRes;
     private static FieldInfo fiSoftShadows;
+    private static FieldInfo fiAnyShadows;
     private static FieldInfo fiRendererDataList;
 
     private static object baseMainLightShadowsObj;
@@ -69,6 +70,7 @@ public static class GlobalQualitySettings
     private static object baseAddLightShadowsObj;
     private static object baseAddLightShadowResObj;
     private static object baseSoftShadowsObj;
+    private static object baseAnyShadowsObj;
 
     // Captured SSAO baselines across ScriptableRendererData assets
     private struct SsaoBaseline
@@ -78,6 +80,8 @@ public static class GlobalQualitySettings
         public object settingsObj;
         public FieldInfo downsampleField;
         public bool wasDownsampled;
+        public FieldInfo intensityField;
+        public float baseIntensity;
     }
 
     private static readonly List<SsaoBaseline> ssaoBaselines = new List<SsaoBaseline>();
@@ -168,6 +172,7 @@ public static class GlobalQualitySettings
             SetReflectionValue(baselineUrpAsset, fiAddLightShadows, baseAddLightShadowsObj);
             SetReflectionValue(baselineUrpAsset, fiAddLightShadowRes, baseAddLightShadowResObj);
             SetReflectionValue(baselineUrpAsset, fiSoftShadows, baseSoftShadowsObj);
+            SetReflectionValue(baselineUrpAsset, fiAnyShadows, baseAnyShadowsObj);
         }
 
         for (int i = 0; i < ssaoBaselines.Count; i++)
@@ -178,6 +183,10 @@ public static class GlobalQualitySettings
             if (b.settingsObj != null && b.downsampleField != null)
             {
                 try { b.downsampleField.SetValue(b.settingsObj, b.wasDownsampled); } catch { }
+            }
+            if (b.settingsObj != null && b.intensityField != null)
+            {
+                try { b.intensityField.SetValue(b.settingsObj, b.baseIntensity); } catch { }
             }
         }
     }
@@ -230,8 +239,13 @@ public static class GlobalQualitySettings
     /// </summary>
     public static void GetScaledScreenDimensions(out int width, out int height)
     {
-        int screenW = Mathf.Max(64, Screen.width);
-        int screenH = Mathf.Max(64, Screen.height);
+        GetScaledScreenDimensions(null, out width, out height);
+    }
+
+    public static void GetScaledScreenDimensions(Camera targetCamera, out int width, out int height)
+    {
+        int screenW = (targetCamera != null && targetCamera.pixelWidth >= 64) ? targetCamera.pixelWidth : Mathf.Max(64, Screen.width);
+        int screenH = (targetCamera != null && targetCamera.pixelHeight >= 64) ? targetCamera.pixelHeight : Mathf.Max(64, Screen.height);
 
         UniversalRenderPipelineAsset urp = GetActiveUrpAsset();
         float scale = urp != null ? urp.renderScale : activeUrpRenderScale;
@@ -336,6 +350,7 @@ public static class GlobalQualitySettings
             fiAddLightShadows = urpType.GetField("m_AdditionalLightShadowsSupported", AllInstanceFlags);
             fiAddLightShadowRes = urpType.GetField("m_AdditionalLightsShadowmapResolution", AllInstanceFlags);
             fiSoftShadows = urpType.GetField("m_SoftShadowsSupported", AllInstanceFlags);
+            fiAnyShadows = urpType.GetField("m_AnyShadowsSupported", AllInstanceFlags);
             fiRendererDataList = urpType.GetField("m_RendererDataList", AllInstanceFlags);
 
             baseMainLightShadowsObj = fiMainLightShadows != null ? fiMainLightShadows.GetValue(urp) : null;
@@ -343,6 +358,7 @@ public static class GlobalQualitySettings
             baseAddLightShadowsObj = fiAddLightShadows != null ? fiAddLightShadows.GetValue(urp) : null;
             baseAddLightShadowResObj = fiAddLightShadowRes != null ? fiAddLightShadowRes.GetValue(urp) : null;
             baseSoftShadowsObj = fiSoftShadows != null ? fiSoftShadows.GetValue(urp) : null;
+            baseAnyShadowsObj = fiAnyShadows != null ? fiAnyShadows.GetValue(urp) : null;
 
             hasCapturedSsao = false;
         }
@@ -379,10 +395,16 @@ public static class GlobalQualitySettings
                 FieldInfo settingsField = feat.GetType().GetField("m_Settings", AllInstanceFlags);
                 object settingsObj = settingsField != null ? settingsField.GetValue(feat) : null;
                 FieldInfo downsampleField = settingsObj != null ? settingsObj.GetType().GetField("Downsample", AllInstanceFlags) : null;
+                FieldInfo intensityField = settingsObj != null ? settingsObj.GetType().GetField("Intensity", AllInstanceFlags) : null;
                 bool wasDownsampled = false;
                 if (settingsObj != null && downsampleField != null && downsampleField.FieldType == typeof(bool))
                 {
                     wasDownsampled = (bool)downsampleField.GetValue(settingsObj);
+                }
+                float baseIntensity = 3.0f;
+                if (settingsObj != null && intensityField != null && intensityField.FieldType == typeof(float))
+                {
+                    baseIntensity = (float)intensityField.GetValue(settingsObj);
                 }
 
                 ssaoBaselines.Add(new SsaoBaseline
@@ -391,7 +413,9 @@ public static class GlobalQualitySettings
                     wasActive = feat.isActive,
                     settingsObj = settingsObj,
                     downsampleField = downsampleField,
-                    wasDownsampled = wasDownsampled
+                    wasDownsampled = wasDownsampled,
+                    intensityField = intensityField,
+                    baseIntensity = baseIntensity
                 });
             }
         }
@@ -426,33 +450,28 @@ public static class GlobalQualitySettings
         level = Mathf.Clamp(level, MinQualityLevel, MaxQualityLevel);
         CaptureBaselinesIfNeeded();
 
-        // 1. Resolution / Render Scale / TV RenderTexture multiplier per tier
+        // 1. Resolution / Render Scale per tier (keep TV RenderTexture resolution untouched)
         float targetCombinedScale;
-        float tvResMultiplier;
 
         switch (level)
         {
             case 0: // VERY LOW
                 targetCombinedScale = 0.50f;
-                tvResMultiplier = 0.45f;
                 break;
             case 1: // LOW
                 targetCombinedScale = 0.62f;
-                tvResMultiplier = 0.58f;
                 break;
             case 2: // MEDIUM
                 targetCombinedScale = 0.75f;
-                tvResMultiplier = 0.72f;
                 break;
             case 3: // HIGH
                 targetCombinedScale = 0.88f;
-                tvResMultiplier = 0.85f;
                 break;
             default: // 4 = ULTRA (exact authored baseline)
                 targetCombinedScale = baseUrpRenderScale;
-                tvResMultiplier = 1.0f;
                 break;
         }
+        const float tvResMultiplier = 1.0f;
 
         float urpRenderScale;
 #if !UNITY_EDITOR && !UNITY_WEBGL
@@ -505,13 +524,14 @@ public static class GlobalQualitySettings
         }
         else
         {
-            QualitySettings.shadows = level >= 3 ? UnityEngine.ShadowQuality.All : (level >= 1 ? UnityEngine.ShadowQuality.HardOnly : UnityEngine.ShadowQuality.Disable);
+            // Keep hard shadows & full shadowDistance active so Mixed DistanceShadowmask lights stay bright without soft PCF cost
+            QualitySettings.shadows = level >= 3 ? baseQsShadows : UnityEngine.ShadowQuality.HardOnly;
             QualitySettings.shadowResolution = level == 3 ? UnityEngine.ShadowResolution.High
                 : (level == 2 ? UnityEngine.ShadowResolution.Medium : UnityEngine.ShadowResolution.Low);
-            QualitySettings.shadowDistance = level == 3 ? 38f : (level == 2 ? 26f : (level == 1 ? 16f : 0f));
-            QualitySettings.shadowCascades = level == 3 ? Mathf.Min(Mathf.Max(1, baseQsShadowCascades), 2) : (level >= 1 ? 1 : 0);
+            QualitySettings.shadowDistance = baseQsShadowDist;
+            QualitySettings.shadowCascades = level >= 3 ? Mathf.Min(Mathf.Max(1, baseQsShadowCascades), 2) : 1;
             QualitySettings.antiAliasing = level == 3 ? Mathf.Min(baseQsAA, 2) : 0;
-            QualitySettings.globalTextureMipmapLimit = level >= 2 ? 0 : (level == 1 ? 1 : 2);
+            QualitySettings.globalTextureMipmapLimit = 0;
             QualitySettings.anisotropicFiltering = level >= 3 ? AnisotropicFiltering.ForceEnable
                 : (level == 2 ? AnisotropicFiltering.Enable : AnisotropicFiltering.Disable);
             QualitySettings.lodBias = level == 3 ? 1.6f : (level == 2 ? 1.25f : (level == 1 ? 0.9f : 0.65f));
@@ -540,26 +560,29 @@ public static class GlobalQualitySettings
                 SetReflectionValue(urp, fiAddLightShadows, baseAddLightShadowsObj);
                 SetReflectionValue(urp, fiAddLightShadowRes, baseAddLightShadowResObj);
                 SetReflectionValue(urp, fiSoftShadows, baseSoftShadowsObj);
+                SetReflectionValue(urp, fiAnyShadows, baseAnyShadowsObj);
             }
             else
             {
                 urp.msaaSampleCount = level == 3 ? Mathf.Min(baseUrpMsaa, 2) : 1;
-                urp.shadowDistance = QualitySettings.shadowDistance;
+                urp.shadowDistance = baseUrpShadowDist;
                 urp.shadowCascadeCount = level == 3 ? Mathf.Min(Mathf.Max(1, baseUrpShadowCascades), 2) : 1;
 
                 int baseMainRes = GetBaselineInt(baseMainLightShadowResObj, 512);
                 int baseAddRes = GetBaselineInt(baseAddLightShadowResObj, 4096);
+                bool mainShadowsOn = baseMainLightShadowsObj is bool bMain ? bMain : true;
+                bool addShadowsOn = baseAddLightShadowsObj is bool bAdd ? bAdd : true;
 
-                SetReflectionValue(urp, fiMainLightShadows, level >= 1);
+                SetReflectionValue(urp, fiMainLightShadows, mainShadowsOn);
                 SetReflectionValue(urp, fiMainLightShadowRes, level == 3 ? baseMainRes : (level == 2 ? Mathf.Min(baseMainRes, 512) : 256));
-                SetReflectionValue(urp, fiAddLightShadows, level >= 1);
-                SetReflectionValue(urp, fiAddLightShadowRes, level == 3 ? Mathf.Min(baseAddRes, 2048)
-                    : (level == 2 ? Mathf.Min(baseAddRes, 1024) : (level == 1 ? 512 : 256)));
+                SetReflectionValue(urp, fiAddLightShadows, baseAddLightShadowsObj);
+                SetReflectionValue(urp, fiAddLightShadowRes, level == 3 ? baseAddRes : Mathf.Max(2048, baseAddRes / 2));
                 SetReflectionValue(urp, fiSoftShadows, level >= 3 ? baseSoftShadowsObj : false);
+                SetReflectionValue(urp, fiAnyShadows, mainShadowsOn || addShadowsOn);
             }
         }
 
-        // 4. SSAO feature downsampling / toggling
+        // 4. SSAO feature downsampling / toggling (compensate intensity when downsampled so AO blur never darkens the room)
         for (int i = 0; i < ssaoBaselines.Count; i++)
         {
             SsaoBaseline b = ssaoBaselines[i];
@@ -572,13 +595,33 @@ public static class GlobalQualitySettings
                 {
                     try { b.downsampleField.SetValue(b.settingsObj, b.wasDownsampled); } catch { }
                 }
+                if (b.settingsObj != null && b.intensityField != null)
+                {
+                    try { b.intensityField.SetValue(b.settingsObj, b.baseIntensity); } catch { }
+                }
             }
-            else if (level >= 2)
+            else if (level == 3)
+            {
+                b.feature.SetActive(b.wasActive);
+                if (b.settingsObj != null && b.downsampleField != null)
+                {
+                    try { b.downsampleField.SetValue(b.settingsObj, b.wasDownsampled); } catch { }
+                }
+                if (b.settingsObj != null && b.intensityField != null)
+                {
+                    try { b.intensityField.SetValue(b.settingsObj, b.baseIntensity); } catch { }
+                }
+            }
+            else if (level == 2)
             {
                 b.feature.SetActive(b.wasActive);
                 if (b.settingsObj != null && b.downsampleField != null)
                 {
                     try { b.downsampleField.SetValue(b.settingsObj, true); } catch { }
+                }
+                if (b.settingsObj != null && b.intensityField != null)
+                {
+                    try { b.intensityField.SetValue(b.settingsObj, b.baseIntensity * 0.62f); } catch { }
                 }
             }
             else
@@ -601,7 +644,19 @@ public static class GlobalQualitySettings
             }
 
             if (origShadow == LightShadows.None) continue;
-            l.shadows = level >= 3 ? origShadow : (level >= 1 ? LightShadows.Hard : LightShadows.None);
+            bool keepShadowsForShadowmask = l.bakingOutput.lightmapBakeType == LightmapBakeType.Mixed || l.bakingOutput.isBaked;
+            if (level >= 3)
+            {
+                l.shadows = origShadow;
+            }
+            else if (level >= 1 || keepShadowsForShadowmask)
+            {
+                l.shadows = LightShadows.Hard;
+            }
+            else
+            {
+                l.shadows = LightShadows.None;
+            }
         }
 
         // 6. Scene Cameras (MSAA + URP Antialiasing)
@@ -669,6 +724,24 @@ public static class GlobalQualitySettings
             }
 
             b.SetQualityResolutionMultiplier(tvResMultiplier);
+        }
+
+        // 8. Protect baked lightmaps and shadowmasks from globalTextureMipmapLimit dark UV gutter bleed
+        ProtectBakedLightmapsFromMipmapLimit();
+    }
+
+    private static void ProtectBakedLightmapsFromMipmapLimit()
+    {
+        LightmapData[] maps = LightmapSettings.lightmaps;
+        if (maps == null) return;
+
+        for (int i = 0; i < maps.Length; i++)
+        {
+            LightmapData d = maps[i];
+            if (d == null) continue;
+            if (d.lightmapColor != null && d.lightmapColor.isReadable) d.lightmapColor.ignoreMipmapLimit = true;
+            if (d.lightmapDir != null && d.lightmapDir.isReadable) d.lightmapDir.ignoreMipmapLimit = true;
+            if (d.shadowMask != null && d.shadowMask.isReadable) d.shadowMask.ignoreMipmapLimit = true;
         }
     }
 }

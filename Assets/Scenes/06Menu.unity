@@ -676,9 +676,11 @@ MonoBehaviour:
   musicVolumeSlider: {fileID: 1880000242}
   sfxVolumeSlider: {fileID: 1880000282}
   sensitivitySlider: {fileID: 1880000342}
+  qualitySlider: {fileID: 0}
   musicValueText: {fileID: 1880000233}
   sfxValueText: {fileID: 1880000273}
   sensitivityValueText: {fileID: 1880000333}
+  qualityValueText: {fileID: 0}
   backFromSettingsButton: {fileID: 1880000304}
   fontAsset: {fileID: 11400000, guid: 6d795282a2f39f94ab1e799f42073e3f, type: 2}
   transitionDuration: 0.28

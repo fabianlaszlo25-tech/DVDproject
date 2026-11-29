@@ -105,6 +105,18 @@ public class TimedConsumableBooster : MonoBehaviour
             activeBoosterObject = GetComponent<BoosterObject>();
         }
 
+        // Plant Based AntiDepressent (High) uses an instant half-depression + permanent +2% depression gain + 30% hunger instead of temporary BaseDepressionFillRate reduction
+        if (effectType == ConsumableVisualEffectType.High && activeBoosterObject != null && activeBoosterObject.modifiers != null)
+        {
+            for (int i = activeBoosterObject.modifiers.Count - 1; i >= 0; i--)
+            {
+                if (activeBoosterObject.modifiers[i] != null && activeBoosterObject.modifiers[i].stat == BoosterStat.BaseDepressionFillRate)
+                {
+                    activeBoosterObject.modifiers.RemoveAt(i);
+                }
+            }
+        }
+
         FindUnusedBuyablePropIfNeeded();
         EnsureEffectControllerExists();
     }
@@ -210,7 +222,21 @@ public class TimedConsumableBooster : MonoBehaviour
     public void StartConsumableCycle()
     {
         // Energy drink / Zyn relieve tiredness the moment they are consumed
-        if (BarManager.Instance != null) BarManager.Instance.ApplySubstanceTirednessRelief(effectType);
+        if (BarManager.Instance != null)
+        {
+            BarManager.Instance.ApplySubstanceTirednessRelief(effectType);
+
+            // Plant Based AntiDepressent (High): -50% current depression instantly, +2% permanent depression gain, +30% hunger
+            if (effectType == ConsumableVisualEffectType.High)
+            {
+                BarManager.Instance.currentDepression = Mathf.Max(0f, BarManager.Instance.currentDepression * 0.5f);
+                BarManager.Instance.baseDepressionFillRate = Mathf.Max(0.01f, BarManager.Instance.baseDepressionFillRate * 1.02f);
+                BarManager.Instance.currentHunger = Mathf.Clamp(
+                    BarManager.Instance.currentHunger + BarManager.Instance.maxHunger * 0.30f,
+                    0f,
+                    BarManager.Instance.maxHunger);
+            }
+        }
 
         FindUnusedBuyablePropIfNeeded();
         EnsureEffectControllerExists();

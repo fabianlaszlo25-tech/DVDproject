@@ -184,8 +184,9 @@ public class AdjustableACESEffect : MonoBehaviour
     {
         if (acesAmount <= 0.0001f || targetCamera == null || acesMaterial == null) return;
 
-        GlobalQualitySettings.GetScaledScreenDimensions(out int rtW, out int rtH);
+        GlobalQualitySettings.GetScaledScreenDimensions(targetCamera, out int rtW, out int rtH);
         EnsureRT(rtW, rtH);
+        Canvas.ForceUpdateCanvases();
         GlobalQualitySettings.RenderCameraToTexture(targetCamera, captureRT);
 
         acesMaterial.SetTexture(MainTexId, captureRT);

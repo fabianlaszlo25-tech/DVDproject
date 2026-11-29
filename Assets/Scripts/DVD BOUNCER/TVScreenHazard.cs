@@ -167,11 +167,23 @@ public class TVScreenHazard : MonoBehaviour
             {
                 tvCasingInteractable = tvCasingTransform.GetComponent<InteractableObject>();
             }
+            if (tvCasingInteractable == null)
+            {
+                tvCasingInteractable = tvCasingTransform.gameObject.AddComponent<InteractableObject>();
+            }
             if (tvCasingInteractable != null)
             {
-                tvCasingInteractable.hoverText = "Hit TV";
-                tvCasingInteractable.onClick.RemoveListener(SlapTV);
-                tvCasingInteractable.onClick.AddListener(SlapTV);
+                bool isDespairVerdict = RunSaveManager.HasInstance &&
+                    RunSaveManager.Instance.finalPhoneEncounterDone &&
+                    !RunSaveManager.Instance.isFinalVerdictHopeful;
+
+                if (!isDespairVerdict)
+                {
+                    tvCasingInteractable.hoverText = "Use TV";
+                }
+                // Replace serialized SlapTV persistent call: clicking TV enters TV Focus Mode; Hammer strikes TV top now!
+                tvCasingInteractable.onClick = new UnityEngine.Events.UnityEvent();
+                tvCasingInteractable.onClick.AddListener(OnTVCasingClicked);
             }
         }
 
@@ -344,15 +356,26 @@ public class TVScreenHazard : MonoBehaviour
         }
     }
 
+    public void OnTVCasingClicked()
+    {
+        if (WorldSpaceUpgradeMenu.IsFullscreenShopOpen) return;
+        if (TVFocusController.Instance != null && !TVFocusController.Instance.IsInFocusMode)
+        {
+            TVFocusController.Instance.FocusOnTV();
+        }
+    }
+
     /// <summary>
-    /// Triggered when the player clicks directly on the TV casing ("Hit TV") while hands-free.
+    /// Triggered when the player strikes the top of the TV with the Hammer (or legacy SlapTV calls).
     /// Plays a punchy impact sound, triggers a centered physical TV scale jiggle/recoil animation,
     /// fixes static malfunction if broken, or hammers top-1/5th DVD logos downward if working.
     /// </summary>
     public void SlapTV()
     {
-        // Enforce hands-free requirement (cannot slap TV while holding Remote or Towel in Focus Mode)
-        if (TVFocusController.Instance != null && TVFocusController.Instance.IsInFocusMode)
+        // Only allow bare hands (None) or Hammer strike while zoomed in (never while holding Remote/Towel)
+        if (TVFocusController.Instance != null &&
+            TVFocusController.Instance.IsInFocusMode &&
+            TVFocusController.Instance.CurrentTool != TVFocusController.HeldTool.Hammer)
         {
             return;
         }

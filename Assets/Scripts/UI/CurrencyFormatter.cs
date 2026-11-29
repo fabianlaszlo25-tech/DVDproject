@@ -1,8 +1,8 @@
 using System.Globalization;
 
 /// <summary>
-/// Universal money formatting: $950, $1.25k, $4.50M, $10.20B, $12.50T.
-/// Below $1,000 shows whole dollars (cents are kept for values under $10 so tiny bounce payouts stay readable).
+/// Universal money formatting: $0.00, $12.34, $950.00, $1.25k, $4.50M, $10.20B, $12.50T.
+/// Below $1,000 shows two decimal places (.xx); $1,000+ uses compact k/M/B/T suffixes.
 /// </summary>
 public static class CurrencyFormatter
 {
@@ -16,7 +16,6 @@ public static class CurrencyFormatter
         else if (abs >= 1_000_000_000m) body = (abs / 1_000_000_000m).ToString("0.00", CultureInfo.InvariantCulture) + "B";
         else if (abs >= 1_000_000m) body = (abs / 1_000_000m).ToString("0.00", CultureInfo.InvariantCulture) + "M";
         else if (abs >= 1_000m) body = (abs / 1_000m).ToString("0.00", CultureInfo.InvariantCulture) + "k";
-        else if (abs >= 10m) body = decimal.Round(abs, 0, System.MidpointRounding.AwayFromZero).ToString("0", CultureInfo.InvariantCulture);
         else body = abs.ToString("0.00", CultureInfo.InvariantCulture);
 
         return (negative ? "-$" : "$") + body;

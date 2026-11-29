@@ -106,7 +106,154 @@ public class BuyableBoosterProp : MonoBehaviour
         shakeSource.volume = shakeVolume;
 
         UpdateHoverText();
+        ApplyDesignDocOverrides();
+        if (!gameObject.activeSelf) return;
+        UpdateHoverText();
         interactable.onClick.AddListener(BeginHold);
+    }
+
+    private void ApplyDesignDocOverrides()
+    {
+        bool isArcade = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name
+            .IndexOf("Arcade", System.StringComparison.OrdinalIgnoreCase) >= 0;
+
+        string goName = gameObject.name;
+        string lowerProp = (propName ?? "").Trim().ToLowerInvariant();
+        BoosterObject booster = unlockedPropObject != null
+            ? unlockedPropObject.GetComponentInChildren<BoosterObject>(true)
+            : null;
+
+        void ExcludeFromArcade()
+        {
+            if (isArcade)
+            {
+                if (unlockedPropObject != null) unlockedPropObject.SetActive(false);
+                gameObject.SetActive(false);
+            }
+        }
+
+        void SetSingleMod(BoosterStat stat, ModifierMode mode, float value)
+        {
+            if (booster == null) return;
+            if (booster.modifiers == null) booster.modifiers = new System.Collections.Generic.List<StatModifier>();
+            booster.modifiers.Clear();
+            booster.modifiers.Add(new StatModifier { stat = stat, mode = mode, value = value });
+        }
+
+        void SetDualMod(BoosterStat s1, ModifierMode m1, float v1, BoosterStat s2, ModifierMode m2, float v2)
+        {
+            if (booster == null) return;
+            if (booster.modifiers == null) booster.modifiers = new System.Collections.Generic.List<StatModifier>();
+            booster.modifiers.Clear();
+            booster.modifiers.Add(new StatModifier { stat = s1, mode = m1, value = v1 });
+            booster.modifiers.Add(new StatModifier { stat = s2, mode = m2, value = v2 });
+        }
+
+        switch (goName)
+        {
+            case "Cube_Shelf_Upper_1_Buyable":
+                propName = "Used Toothbrush";
+                price = 20f;
+                effectDescription = "-30% Trash cleaning dirtiness";
+                SetSingleMod(BoosterStat.TrashDirtinessIncrease, ModifierMode.PercentageChange, -30f);
+                ExcludeFromArcade();
+                return;
+
+            case "Cube_Shelf_Upper_2_Buyable":
+                propName = "Lucky Rock";
+                price = 1000f;
+                effectDescription = "+200% Corner Hit chance";
+                SetSingleMod(BoosterStat.CornerHitChance, ModifierMode.PercentageChange, 200f);
+                return;
+
+            case "Cube_Shelf_Upper_3_Buyable":
+                propName = "Empty bottle of AntiDepressants";
+                price = 80f;
+                effectDescription = "-30% Depression Gain, -20% DVD Logo Speed";
+                SetDualMod(
+                    BoosterStat.BaseDepressionFillRate, ModifierMode.PercentageChange, -30f,
+                    BoosterStat.BounceSpeed, ModifierMode.PercentageChange, -20f);
+                ExcludeFromArcade();
+                return;
+
+            case "Cube_Shelf_Upper_4_Buyable":
+                propName = "Empty Bottle of Wiskey";
+                price = 300f;
+                effectDescription = "-15% Depression Gain (+2 Beer uses each sleep)";
+                SetDualMod(
+                    BoosterStat.BaseDepressionFillRate, ModifierMode.PercentageChange, -15f,
+                    BoosterStat.SleepExtraBeerUses, ModifierMode.FlatAdd, 2f);
+                ExcludeFromArcade();
+                return;
+
+            case "Cube_Shelf_11_Buyable":
+                ExcludeFromArcade();
+                return;
+
+            case "Cube_Shelf_12_Buyable":
+                propName = "AAA Batteries";
+                price = 500f;
+                if (isArcade)
+                {
+                    effectDescription = "+50% Bounce Speed";
+                    SetSingleMod(BoosterStat.BounceSpeed, ModifierMode.PercentageChange, 50f);
+                }
+                else
+                {
+                    effectDescription = "+50% Bounce Speed, +25% Sleep Gain";
+                    SetDualMod(
+                        BoosterStat.BounceSpeed, ModifierMode.PercentageChange, 50f,
+                        BoosterStat.SleepFillRate, ModifierMode.PercentageChange, 25f);
+                }
+                return;
+
+            case "Cube_Shelf_13_Buyable":
+                propName = "Boxes Of ciggies";
+                price = 100f;
+                effectDescription = "-10% Depression Gain, -10% Sleep Gain (+4 Nicotine uses each sleep)";
+                if (booster != null)
+                {
+                    if (booster.modifiers == null) booster.modifiers = new System.Collections.Generic.List<StatModifier>();
+                    booster.modifiers.Clear();
+                    booster.modifiers.Add(new StatModifier { stat = BoosterStat.BaseDepressionFillRate, mode = ModifierMode.PercentageChange, value = -10f });
+                    booster.modifiers.Add(new StatModifier { stat = BoosterStat.SleepFillRate, mode = ModifierMode.PercentageChange, value = -10f });
+                    booster.modifiers.Add(new StatModifier { stat = BoosterStat.SleepExtraNicotineUses, mode = ModifierMode.FlatAdd, value = 4f });
+                }
+                ExcludeFromArcade();
+                return;
+
+            case "Cube_Shelf_14_Buyable":
+                propName = "Old TeddyBear";
+                price = 200f;
+                effectDescription = "+20% Money on all bounces";
+                SetSingleMod(BoosterStat.MoneyAllBounces, ModifierMode.PercentageChange, 20f);
+                return;
+
+            case "Cube_Shelf_15_Buyable":
+                propName = "4 leafed clover plant";
+                price = 500f;
+                effectDescription = "+100% Corner Hit chance, +20% Money on all bounces";
+                SetDualMod(
+                    BoosterStat.CornerHitChance, ModifierMode.PercentageChange, 100f,
+                    BoosterStat.MoneyAllBounces, ModifierMode.PercentageChange, 20f);
+                return;
+        }
+
+        // Consumables
+        if (goName == "HighInactive" || lowerProp == "weed")
+        {
+            propName = "Plant Based AntiDepressent";
+            price = 100f;
+            effectDescription = "-50% current depression instantly, +2% permanent depression gain per use, +30% hunger";
+        }
+        else if (goName == "NicotineInactive" || lowerProp == "zyn")
+        {
+            propName = "LipPillows";
+        }
+        else if (lowerProp == "energy drink")
+        {
+            propName = "WHITEDRAGON ENERGY";
+        }
     }
 
     private void OnDestroy()
