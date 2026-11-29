@@ -71,6 +71,7 @@ public class DrawnShaderRuntime : MonoBehaviour
                 continue;
 
             bool alreadyHas = false;
+            bool hasOpaqueBase = false;
             for (int m = 0; m < mats.Length; m++)
             {
                 if (IsDrawnMaterial(mats[m]))
@@ -78,9 +79,13 @@ public class DrawnShaderRuntime : MonoBehaviour
                     alreadyHas = true;
                     break;
                 }
+                if (mats[m] != null && mats[m].renderQueue < 2500)
+                {
+                    hasOpaqueBase = true;
+                }
             }
 
-            if (alreadyHas)
+            if (alreadyHas || !hasOpaqueBase)
                 continue;
 
             Material[] updated = new Material[mats.Length + 1];

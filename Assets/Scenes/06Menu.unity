@@ -3613,7 +3613,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::WebGLMemoryProfiler
   showInEditor: 0
-  fontSize: 12
+  fontSize: 10
   textColor: {r: 0, g: 1, b: 0, a: 1}
 --- !u!4 &1450453061
 Transform:

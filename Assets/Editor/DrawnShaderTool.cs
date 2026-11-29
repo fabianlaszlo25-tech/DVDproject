@@ -51,6 +51,7 @@ public class DrawnShaderTool : EditorWindow, IProcessSceneWithReport
     private static readonly Dictionary<string, TrackedRendererRecord> _managedByKey = new Dictionary<string, TrackedRendererRecord>();
     private static readonly Dictionary<string, TrackedRendererRecord> _excludedByKey = new Dictionary<string, TrackedRendererRecord>();
     private static readonly Dictionary<int, Material[]> _originalBaseMaterialsCache = new Dictionary<int, Material[]>();
+    private static readonly HashSet<int> _hadDrawnMaterialSessionCache = new HashSet<int>();
 
     private static Material _cachedDrawnMaterial;
     private static bool _isPerformingBulkOperation;
@@ -79,6 +80,7 @@ public class DrawnShaderTool : EditorWindow, IProcessSceneWithReport
         Shader.SetGlobalFloat("_DrawnShaderGlobalDisabled", 0.0f);
         CacheOriginalMaterialsInLoadedScenes();
         EnforceExclusionsAndGameplayPrefabs();
+        SyncManualChangesInLoadedScenes(logChanges: false);
     }
 
     // ========================================================================
@@ -443,7 +445,35 @@ public class DrawnShaderTool : EditorWindow, IProcessSceneWithReport
                 return false;
         }
 
+        if (!HasOpaqueBaseMaterial(r))
+            return false;
+
         return true;
+    }
+
+    private static bool HasOpaqueBaseMaterial(Renderer r)
+    {
+        if (r == null)
+            return false;
+
+        Material[] mats = r.sharedMaterials;
+        if (mats == null || mats.Length == 0)
+            return false;
+
+        bool sawNonDrawnMat = false;
+        for (int i = 0; i < mats.Length; i++)
+        {
+            Material m = mats[i];
+            if (m == null || IsDrawnMaterial(m))
+                continue;
+
+            sawNonDrawnMat = true;
+            if (m.renderQueue < 2500)
+                return true;
+        }
+
+        // If no non-Drawn base material is present (e.g. mid-drag-and-drop), allow so slot-0 recovery can run.
+        return !sawNonDrawnMat;
     }
 
     private static List<Renderer> CollectGameplayPrefabRenderers()
@@ -544,15 +574,32 @@ public class DrawnShaderTool : EditorWindow, IProcessSceneWithReport
 
         try
         {
-            // 1. Ensure any excluded object in loaded scenes (e.g. TV / screen / crt) has DrawnShader removed
-            List<Renderer> sceneRenderers = CollectAllEligibleSceneRenderers();
-            for (int i = 0; i < sceneRenderers.Count; i++)
+            // 1. Ensure any excluded or transparent-only object in loaded scenes (e.g. TV / screen / invisible collider) has DrawnShader removed
+            int loadedScenes = SceneManager.sceneCount;
+            for (int s = 0; s < loadedScenes; s++)
             {
-                Renderer r = sceneRenderers[i];
-                if (FindRecordInDict(_excludedByKey, r) != null && RendererHasDrawnMaterial(r))
+                Scene scene = SceneManager.GetSceneAt(s);
+                if (!scene.IsValid() || !scene.isLoaded)
+                    continue;
+
+                GameObject[] roots = scene.GetRootGameObjects();
+                for (int rIdx = 0; rIdx < roots.Length; rIdx++)
                 {
-                    RemoveDrawnMaterialFromRenderer(r);
-                    sceneModified = true;
+                    Renderer[] renderers = roots[rIdx].GetComponentsInChildren<Renderer>(true);
+                    for (int i = 0; i < renderers.Length; i++)
+                    {
+                        Renderer r = renderers[i];
+                        if (r == null || !RendererHasDrawnMaterial(r))
+                            continue;
+
+                        bool isExcluded = FindRecordInDict(_excludedByKey, r) != null;
+                        bool isNonOpaqueOnly = !HasOpaqueBaseMaterial(r);
+                        if (isExcluded || isNonOpaqueOnly)
+                        {
+                            RemoveDrawnMaterialFromRenderer(r);
+                            sceneModified = true;
+                        }
+                    }
                 }
             }
 
@@ -784,6 +831,7 @@ public class DrawnShaderTool : EditorWindow, IProcessSceneWithReport
             return;
         CacheOriginalMaterialsInLoadedScenes();
         EnforceExclusionsAndGameplayPrefabs();
+        SyncManualChangesInLoadedScenes(logChanges: false);
     }
 
     private static void PollSelectedObjectsForManualChanges()
@@ -824,6 +872,7 @@ public class DrawnShaderTool : EditorWindow, IProcessSceneWithReport
         // Protection against 3D Scene View drag-and-drop overwriting Slot 0
         if (currentlyHasMat)
         {
+            _hadDrawnMaterialSessionCache.Add(r.GetInstanceID());
             Material[] currentMats = r.sharedMaterials;
             bool hasNonDrawnBaseMat = false;
             Material drawnMatInstance = null;
@@ -860,12 +909,18 @@ public class DrawnShaderTool : EditorWindow, IProcessSceneWithReport
         TrackedRendererRecord managedRec = FindRecordInDict(_managedByKey, r);
         TrackedRendererRecord excludedRec = FindRecordInDict(_excludedByKey, r);
 
-        if (managedRec != null && !currentlyHasMat)
+        bool wasPreviouslyActive = managedRec != null || _hadDrawnMaterialSessionCache.Contains(r.GetInstanceID());
+        if (wasPreviouslyActive && !currentlyHasMat)
         {
-            CleanupTrailingNullSlotAfterManualDelete(r, managedRec.originalMaterialCount);
-            _managedByKey.Remove(managedRec.key);
+            int expectedOrigCount = managedRec != null && managedRec.originalMaterialCount > 0
+                ? managedRec.originalMaterialCount
+                : (_originalBaseMaterialsCache.TryGetValue(r.GetInstanceID(), out Material[] cb) && cb != null ? cb.Length : 1);
+            CleanupTrailingNullSlotAfterManualDelete(r, expectedOrigCount);
+            _hadDrawnMaterialSessionCache.Remove(r.GetInstanceID());
+            if (managedRec != null)
+                _managedByKey.Remove(managedRec.key);
 
-            TrackedRendererRecord ex = CreateRecordForRenderer(r, managedRec.originalMaterialCount);
+            TrackedRendererRecord ex = CreateRecordForRenderer(r, expectedOrigCount);
             _excludedByKey[ex.key] = ex;
 
             Debug.Log($"[DrawnShaderTool] Remembered manual deletion of DrawnShader from '{r.gameObject.name}'. It will remain excluded when toggling.");
@@ -1137,6 +1192,8 @@ public class DrawnShaderTool : EditorWindow, IProcessSceneWithReport
         Undo.RecordObject(r, "Remove Drawn Shader Material");
         r.sharedMaterials = keptMats.ToArray();
         EditorUtility.SetDirty(r);
+
+        _hadDrawnMaterialSessionCache.Remove(r.GetInstanceID());
 
         TrackedRendererRecord managedRec = FindRecordInDict(_managedByKey, r);
         if (managedRec != null)
