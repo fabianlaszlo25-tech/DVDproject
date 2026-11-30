@@ -44,7 +44,7 @@ public class TMPTextOutline : MonoBehaviour
     public void ApplyOutline()
     {
         if (tmpText == null) tmpText = GetComponent<TMP_Text>();
-        if (tmpText == null) return;
+        if (tmpText == null || tmpText.font == null || tmpText.fontSharedMaterial == null) return;
 
         Material mat = tmpText.fontMaterial;
         if (mat != null)

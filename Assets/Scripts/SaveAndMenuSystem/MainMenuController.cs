@@ -331,7 +331,6 @@ public class MainMenuController : MonoBehaviour
             StopCoroutine(transitionRoutine);
         }
         EnsureTutorialPromptPanel();
-        EnsureMenuCanvasOnUiLayer();
         EnsureCanvasGroups();
         RecordBasePositions();
         transitionRoutine = StartCoroutine(TransitionPanelsRoutine(
@@ -405,23 +404,6 @@ public class MainMenuController : MonoBehaviour
 
         isTransitioning = false;
         transitionRoutine = null;
-    }
-
-    private void EnsureMenuCanvasOnUiLayer()
-    {
-        int uiLayer = LayerMask.NameToLayer("UI");
-        if (uiLayer < 0) uiLayer = 5;
-
-        Canvas rootCanvas = GetComponentInParent<Canvas>();
-        if (rootCanvas == null && mainButtonsPanel != null) rootCanvas = mainButtonsPanel.GetComponentInParent<Canvas>();
-        if (rootCanvas == null && settingsPanel != null) rootCanvas = settingsPanel.GetComponentInParent<Canvas>();
-        if (rootCanvas == null) return;
-
-        Transform[] all = rootCanvas.GetComponentsInChildren<Transform>(true);
-        for (int i = 0; i < all.Length; i++)
-        {
-            if (all[i] != null) all[i].gameObject.layer = uiLayer;
-        }
     }
 
     private void EnsureCanvasGroups()
@@ -831,7 +813,6 @@ public class MainMenuController : MonoBehaviour
         }
 
         EnsureTutorialPromptPanel();
-        EnsureMenuCanvasOnUiLayer();
         EnsureCanvasGroups();
         RecordBasePositions();
 

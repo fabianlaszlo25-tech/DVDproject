@@ -63,8 +63,8 @@ Shader "Custom/DrawnShader"
         Tags
         {
             "RenderPipeline" = "UniversalPipeline"
-            "Queue" = "Transparent+5"
-            "RenderType" = "Transparent"
+            "Queue" = "AlphaTest+40"
+            "RenderType" = "Opaque"
             "IgnoreProjector" = "True"
         }
 

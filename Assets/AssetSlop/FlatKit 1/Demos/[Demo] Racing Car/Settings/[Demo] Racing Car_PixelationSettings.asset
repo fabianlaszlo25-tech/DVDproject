@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: '[Demo] Racing Car_PixelationSettings'
   m_EditorClassIdentifier: 
   resolution: 440
-  renderEvent: 550
+  renderEvent: 450
   applyInSceneView: 1
   effectMaterial: {fileID: 3723506462162492137}
 --- !u!21 &3723506462162492137

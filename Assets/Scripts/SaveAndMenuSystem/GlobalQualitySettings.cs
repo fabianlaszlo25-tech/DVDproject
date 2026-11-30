@@ -100,13 +100,11 @@ public static class GlobalQualitySettings
         public object settingsObj;
         public FieldInfo resolutionField;
         public int baseResolution;
+        public FieldInfo renderEventField;
+        public RenderPassEvent baseRenderEvent;
         public FieldInfo effectMaterialField;
         public Material effectMaterial;
         public float basePixelSize;
-        public UniversalRendererData rendererData;
-        public LayerMask baseOpaqueMask;
-        public LayerMask baseTransparentMask;
-        public ScriptableRendererFeature crispUiFeature;
     }
 
     private static readonly List<SsaoBaseline> ssaoBaselines = new List<SsaoBaseline>();
@@ -224,11 +222,24 @@ public static class GlobalQualitySettings
     }
 
 #if UNITY_EDITOR
+    [UnityEditor.InitializeOnLoadMethod]
+    private static void HealRendererMasksInEditor()
+    {
+        string[] guids = UnityEditor.AssetDatabase.FindAssets("t:UniversalRendererData");
+        for (int i = 0; i < guids.Length; i++)
+        {
+            string path = UnityEditor.AssetDatabase.GUIDToAssetPath(guids[i]);
+            UniversalRendererData urd = UnityEditor.AssetDatabase.LoadAssetAtPath<UniversalRendererData>(path);
+            HealRendererData(urd);
+        }
+    }
+
     private static void OnPlayModeStateChanged(UnityEditor.PlayModeStateChange state)
     {
         if (state == UnityEditor.PlayModeStateChange.ExitingPlayMode || state == UnityEditor.PlayModeStateChange.EnteredEditMode)
         {
             RestoreAssetBaselinesForEditorExit();
+            HealRendererMasksInEditor();
             originalLightShadows.Clear();
             originalCamAllowMSAA.Clear();
             originalCamAA.Clear();
@@ -281,24 +292,14 @@ public static class GlobalQualitySettings
                 {
                     try { p.resolutionField.SetValue(p.settingsObj, p.baseResolution); } catch { }
                 }
+                if (p.settingsObj != null && p.renderEventField != null)
+                {
+                    try { p.renderEventField.SetValue(p.settingsObj, p.baseRenderEvent); } catch { }
+                }
                 if (p.effectMaterial != null && p.effectMaterial.HasProperty("_PixelSize"))
                 {
                     p.effectMaterial.SetFloat("_PixelSize", p.basePixelSize);
                 }
-            }
-
-            if (p.rendererData != null)
-            {
-                p.rendererData.opaqueLayerMask = p.baseOpaqueMask;
-                p.rendererData.transparentLayerMask = p.baseTransparentMask;
-                if (p.crispUiFeature != null)
-                {
-                    p.rendererData.rendererFeatures.Remove(p.crispUiFeature);
-                    UnityEngine.Object.DestroyImmediate(p.crispUiFeature);
-                    p.crispUiFeature = null;
-                    pixelationBaselines[i] = p;
-                }
-                p.rendererData.SetDirty();
             }
         }
     }
@@ -524,6 +525,74 @@ public static class GlobalQualitySettings
         }
     }
 
+    private static void HealRendererData(UniversalRendererData urd)
+    {
+        if (urd == null) return;
+
+        int uiLayer = LayerMask.NameToLayer("UI");
+        if (uiLayer < 0) uiLayer = 5;
+        int uiMask = 1 << uiLayer;
+        bool changed = false;
+
+        if ((((int)urd.opaqueLayerMask) & uiMask) == 0)
+        {
+            urd.opaqueLayerMask = (LayerMask)(-1);
+            changed = true;
+        }
+
+        if ((((int)urd.transparentLayerMask) & uiMask) == 0)
+        {
+            urd.transparentLayerMask = (LayerMask)(-1);
+            changed = true;
+        }
+
+        if (urd.rendererFeatures != null)
+        {
+            for (int f = urd.rendererFeatures.Count - 1; f >= 0; f--)
+            {
+                ScriptableRendererFeature feat = urd.rendererFeatures[f];
+                if (feat != null && string.Equals(feat.name, "CrispUIAfterPixelation", StringComparison.Ordinal))
+                {
+                    urd.rendererFeatures.RemoveAt(f);
+#if UNITY_EDITOR
+                    UnityEngine.Object.DestroyImmediate(feat, false);
+#else
+                    UnityEngine.Object.Destroy(feat);
+#endif
+                    changed = true;
+                }
+            }
+        }
+
+        if (changed)
+        {
+            urd.SetDirty();
+#if UNITY_EDITOR
+            if (!Application.isPlaying)
+            {
+                UnityEditor.EditorUtility.SetDirty(urd);
+            }
+#endif
+        }
+    }
+
+    private static void HealPipelineRenderers(UniversalRenderPipelineAsset urp)
+    {
+        if (urp == null || fiRendererDataList == null) return;
+
+        ScriptableRendererData[] dataList = fiRendererDataList.GetValue(urp) as ScriptableRendererData[];
+        if (dataList == null) return;
+
+        for (int d = 0; d < dataList.Length; d++)
+        {
+            UniversalRendererData urd = dataList[d] as UniversalRendererData;
+            if (urd != null)
+            {
+                HealRendererData(urd);
+            }
+        }
+    }
+
     private static void DiscoverPixelationFeatures(UniversalRenderPipelineAsset urp)
     {
         if (urp == null || fiRendererDataList == null) return;
@@ -539,9 +608,7 @@ public static class GlobalQualitySettings
                 continue;
 
             UniversalRendererData urd = data as UniversalRendererData;
-            UniversalRendererData targetUrd = urd;
-            LayerMask baseOpaque = targetUrd != null ? targetUrd.opaqueLayerMask : (LayerMask)(-1);
-            LayerMask baseTransparent = targetUrd != null ? targetUrd.transparentLayerMask : (LayerMask)(-1);
+            HealRendererData(urd);
 
             for (int f = 0; f < data.rendererFeatures.Count; f++)
             {
@@ -555,12 +622,19 @@ public static class GlobalQualitySettings
                 FieldInfo settingsField = feat.GetType().GetField("settings", AllInstanceFlags);
                 object settingsObj = settingsField != null ? settingsField.GetValue(feat) : null;
                 FieldInfo resolutionField = settingsObj != null ? settingsObj.GetType().GetField("resolution", AllInstanceFlags) : null;
+                FieldInfo renderEventField = settingsObj != null ? settingsObj.GetType().GetField("renderEvent", AllInstanceFlags) : null;
                 FieldInfo effectMatField = settingsObj != null ? settingsObj.GetType().GetField("effectMaterial", AllInstanceFlags) : null;
 
-                int baseRes = 320;
+                int baseRes = 440;
                 if (settingsObj != null && resolutionField != null && resolutionField.FieldType == typeof(int))
                 {
                     baseRes = (int)resolutionField.GetValue(settingsObj);
+                }
+
+                RenderPassEvent baseRenderEvent = RenderPassEvent.BeforeRenderingTransparents;
+                if (settingsObj != null && renderEventField != null && renderEventField.FieldType == typeof(RenderPassEvent))
+                {
+                    baseRenderEvent = (RenderPassEvent)renderEventField.GetValue(settingsObj);
                 }
 
                 Material effectMat = null;
@@ -587,13 +661,11 @@ public static class GlobalQualitySettings
                     settingsObj = settingsObj,
                     resolutionField = resolutionField,
                     baseResolution = baseRes,
+                    renderEventField = renderEventField,
+                    baseRenderEvent = baseRenderEvent,
                     effectMaterialField = effectMatField,
                     effectMaterial = effectMat,
-                    basePixelSize = basePixelSize,
-                    rendererData = targetUrd,
-                    baseOpaqueMask = baseOpaque,
-                    baseTransparentMask = baseTransparent,
-                    crispUiFeature = null
+                    basePixelSize = basePixelSize
                 });
             }
         }
@@ -752,10 +824,7 @@ public static class GlobalQualitySettings
     public static void ApplyPixelationEnabled(bool enabled)
     {
         CaptureBaselinesIfNeeded();
-
-        int uiLayer = LayerMask.NameToLayer("UI");
-        if (uiLayer < 0) uiLayer = 5;
-        int uiMask = 1 << uiLayer;
+        HealPipelineRenderers(GetActiveUrpAsset());
 
         for (int i = 0; i < pixelationBaselines.Count; i++)
         {
@@ -764,74 +833,50 @@ public static class GlobalQualitySettings
 
             if (enabled)
             {
-                int targetRes = (p.baseResolution > 0 && p.baseResolution < 640) ? p.baseResolution : 440;
+                const int targetRes = 440;
                 if (p.settingsObj != null && p.resolutionField != null)
                 {
                     try { p.resolutionField.SetValue(p.settingsObj, targetRes); } catch { }
                 }
+
+                bool renderEventChanged = false;
+                if (p.settingsObj != null && p.renderEventField != null && p.renderEventField.FieldType == typeof(RenderPassEvent))
+                {
+                    try
+                    {
+                        RenderPassEvent curEvent = (RenderPassEvent)p.renderEventField.GetValue(p.settingsObj);
+                        if (curEvent != RenderPassEvent.BeforeRenderingTransparents)
+                        {
+                            p.renderEventField.SetValue(p.settingsObj, RenderPassEvent.BeforeRenderingTransparents);
+                            renderEventChanged = true;
+                        }
+                    }
+                    catch { }
+                }
+
                 if (p.effectMaterial != null && p.effectMaterial.HasProperty("_PixelSize"))
                 {
-                    p.effectMaterial.SetFloat("_PixelSize", Mathf.Max(1f / Mathf.Max(1, targetRes), 0.0001f));
+                    p.effectMaterial.SetFloat("_PixelSize", 1f / targetRes);
                 }
-                MethodInfo setMatProps = p.feature.GetType().GetMethod("SetMaterialProperties", AllInstanceFlags);
-                if (setMatProps != null)
+
+                if (renderEventChanged)
                 {
-                    try { setMatProps.Invoke(p.feature, null); } catch { }
+                    p.feature.Create();
                 }
+                else
+                {
+                    MethodInfo setMatProps = p.feature.GetType().GetMethod("SetMaterialProperties", AllInstanceFlags);
+                    if (setMatProps != null)
+                    {
+                        try { setMatProps.Invoke(p.feature, null); } catch { }
+                    }
+                }
+
                 p.feature.SetActive(true);
-
-                if (p.rendererData != null)
-                {
-                    p.rendererData.opaqueLayerMask = (LayerMask)((int)p.baseOpaqueMask & ~uiMask);
-                    p.rendererData.transparentLayerMask = (LayerMask)((int)p.baseTransparentMask & ~uiMask);
-
-                    if (p.crispUiFeature == null)
-                    {
-                        var ro = ScriptableObject.CreateInstance<RenderObjects>();
-                        ro.hideFlags = HideFlags.DontSave;
-                        ro.name = "CrispUIAfterPixelation";
-                        ro.settings.passTag = "CrispUIAfterPixelation";
-                        ro.settings.Event = RenderPassEvent.BeforeRenderingPostProcessing;
-                        ro.settings.overrideMode = RenderObjects.RenderObjectsSettings.OverrideMaterialMode.None;
-                        ro.settings.overrideDepthState = false;
-                        ro.settings.filterSettings.RenderQueueType = RenderQueueType.Transparent;
-                        ro.settings.filterSettings.LayerMask = uiMask;
-
-                        int pixIdx = p.rendererData.rendererFeatures.IndexOf(p.feature);
-                        if (pixIdx >= 0 && pixIdx + 1 <= p.rendererData.rendererFeatures.Count)
-                        {
-                            p.rendererData.rendererFeatures.Insert(pixIdx + 1, ro);
-                        }
-                        else
-                        {
-                            p.rendererData.rendererFeatures.Add(ro);
-                        }
-                        ro.Create();
-                        p.crispUiFeature = ro;
-                        pixelationBaselines[i] = p;
-                    }
-
-                    if (p.crispUiFeature != null)
-                    {
-                        p.crispUiFeature.SetActive(true);
-                    }
-                    p.rendererData.SetDirty();
-                }
             }
             else
             {
                 p.feature.SetActive(false);
-
-                if (p.rendererData != null)
-                {
-                    p.rendererData.opaqueLayerMask = p.baseOpaqueMask;
-                    p.rendererData.transparentLayerMask = p.baseTransparentMask;
-                    if (p.crispUiFeature != null)
-                    {
-                        p.crispUiFeature.SetActive(false);
-                    }
-                    p.rendererData.SetDirty();
-                }
             }
         }
     }
