@@ -115,18 +115,18 @@ public class BillObject : MonoBehaviour
         UpdateHoverText();
     }
 
-    public decimal GetInflatedPrice()
+    public double GetInflatedPrice()
     {
-        float mult = BarManager.Instance != null ? BarManager.Instance.CurrentInflationMultiplier : 1f;
-        return (decimal)(basePrice * mult);
+        double mult = BarManager.Instance != null ? BarManager.Instance.CurrentInflationMultiplier : 1.0;
+        return (double)basePrice * mult;
     }
 
     public void UpdateHoverText()
     {
         if (interactable != null && state == State.Idle && denyRoutine == null)
         {
-            decimal cost = GetInflatedPrice();
-            interactable.hoverText = $"{billTitle} - ${cost:0.00}\n{penaltyDescription}\n({holdPrompt})";
+            double cost = GetInflatedPrice();
+            interactable.hoverText = $"{billTitle} - {CurrencyFormatter.Format(cost)}\n{penaltyDescription}\n({holdPrompt})";
         }
     }
 
@@ -169,7 +169,7 @@ public class BillObject : MonoBehaviour
     {
         if (state != State.Idle) return;
 
-        decimal cost = GetInflatedPrice();
+        double cost = GetInflatedPrice();
         if (economyBouncer != null && economyBouncer.currentMoney < cost)
         {
             if (cantAffordSound != null) audioSource.PlayOneShot(cantAffordSound);
@@ -194,7 +194,7 @@ public class BillObject : MonoBehaviour
 
     private IEnumerator ShowNotEnoughMoneyFeedback()
     {
-        interactable.hoverText = $"{billTitle} - ${GetInflatedPrice():0.00}\n{notEnoughMoneyPrompt}";
+        interactable.hoverText = $"{billTitle} - {CurrencyFormatter.Format(GetInflatedPrice())}\n{notEnoughMoneyPrompt}";
         yield return new WaitForSeconds(1.5f);
         denyRoutine = null;
         UpdateHoverText();
@@ -263,7 +263,7 @@ public class BillObject : MonoBehaviour
 
     private void CompletePayment()
     {
-        decimal cost = GetInflatedPrice();
+        double cost = GetInflatedPrice();
         if (economyBouncer != null && !economyBouncer.TrySpendMoney(cost))
         {
             BeginReturn();

@@ -30,6 +30,18 @@ using UnityEngine.SceneManagement;
 [DefaultExecutionOrder(-50)]
 public class RunSaveManager : MonoBehaviour
 {
+    // =========================================================================
+    // TEST SANDBOX MODE (EASILY REVERSIBLE - SET TO false BEFORE SHIPPING)
+    // =========================================================================
+    public const bool ENABLE_NO_TUTORIAL_TEST_SANDBOX = true;
+    public const double NoTutorialSandboxStartingMoney = 1e102;
+    public static bool IsNoTutorialTestSandboxActive { get; private set; } = false;
+
+    public static void SetNoTutorialTestSandbox(bool active)
+    {
+        IsNoTutorialTestSandboxActive = ENABLE_NO_TUTORIAL_TEST_SANDBOX && active;
+    }
+
     public static RunSaveManager Instance { get; private set; }
     public static bool HasInstance => Instance != null;
 
@@ -151,13 +163,13 @@ public class RunSaveManager : MonoBehaviour
     public int scorePerTrashCleaned = 25;
     public int scorePerStoryElement = 300;
 
-    private decimal totalMoneyEarnedDecimal;
-    private decimal moneyEarnedByGamblingDecimal;
-    private decimal moneyLostByGamblingDecimal;
+    private double totalMoneyEarnedDouble;
+    private double moneyEarnedByGamblingDouble;
+    private double moneyLostByGamblingDouble;
 
-    public decimal TotalMoneyEarned => totalMoneyEarnedDecimal;
-    public decimal MoneyEarnedByGambling => moneyEarnedByGamblingDecimal;
-    public decimal MoneyLostByGambling => moneyLostByGamblingDecimal;
+    public double TotalMoneyEarned => totalMoneyEarnedDouble;
+    public double MoneyEarnedByGambling => moneyEarnedByGamblingDouble;
+    public double MoneyLostByGambling => moneyLostByGamblingDouble;
 
     // =========================================================================
     // SAVED CROSS-SCENE PLAYER, ECONOMY & UPGRADE STATE
@@ -255,9 +267,9 @@ public class RunSaveManager : MonoBehaviour
 
     // DVDLogoBouncer economy & speed state
     private bool hasSavedBouncerState;
-    private decimal savedCurrentMoney;
-    private decimal savedEdgeReward = 0.01m;
-    private decimal savedCornerReward = 0.05m;
+    private double savedCurrentMoney;
+    private double savedEdgeReward = 0.1;
+    private double savedCornerReward = 0.5;
     private float savedBaseSpeed = 2.5f;
     private float savedStateMultiplier = 1f;
     private float savedMoneyMultiplier = 1f;
@@ -270,10 +282,10 @@ public class RunSaveManager : MonoBehaviour
     public List<int> billHistory = new List<int>();
 
     [Header("Daily Inflation State")]
-    public float currentDayInflationMultiplier = 1f;
-    public float previousDayInflationMultiplier = 1f;
+    public double currentDayInflationMultiplier = 1.0;
+    public double previousDayInflationMultiplier = 1.0;
     public bool pendingMorningInflationAnnouncement = false;
-    public float pendingMorningInflationPercent = 0f;
+    public double pendingMorningInflationPercent = 0.0;
 
     // UpgradeManager state
     private bool hasSavedUpgrades;
@@ -382,17 +394,17 @@ public class RunSaveManager : MonoBehaviour
     // DATA COLLECTION API
     // =========================================================================
 
-    public void RecordMoneyEarned(decimal amount)
+    public void RecordMoneyEarned(double amount)
     {
-        if (amount <= 0m) return;
-        totalMoneyEarnedDecimal += amount;
-        totalMoneyEarnedInspector = (double)totalMoneyEarnedDecimal;
+        if (amount <= 0.0 || double.IsNaN(amount)) return;
+        totalMoneyEarnedDouble += amount;
+        totalMoneyEarnedInspector = totalMoneyEarnedDouble;
     }
 
     public void RecordMoneyEarned(float amount)
     {
         if (amount <= 0f) return;
-        RecordMoneyEarned((decimal)amount);
+        RecordMoneyEarned((double)amount);
     }
 
     public void RecordDaySurvived()
@@ -421,14 +433,14 @@ public class RunSaveManager : MonoBehaviour
         }
     }
 
-    public void RecordGamblingWin(decimal amount, bool addToCurrentMoney = false)
+    public void RecordGamblingWin(double amount, bool addToCurrentMoney = false)
     {
-        if (amount <= 0m) return;
-        moneyEarnedByGamblingDecimal += amount;
-        moneyEarnedByGamblingInspector = (double)moneyEarnedByGamblingDecimal;
+        if (amount <= 0.0 || double.IsNaN(amount)) return;
+        moneyEarnedByGamblingDouble += amount;
+        moneyEarnedByGamblingInspector = moneyEarnedByGamblingDouble;
 
-        totalMoneyEarnedDecimal += amount;
-        totalMoneyEarnedInspector = (double)totalMoneyEarnedDecimal;
+        totalMoneyEarnedDouble += amount;
+        totalMoneyEarnedInspector = totalMoneyEarnedDouble;
 
         if (addToCurrentMoney)
         {
@@ -448,14 +460,14 @@ public class RunSaveManager : MonoBehaviour
     public void RecordGamblingWin(float amount, bool addToCurrentMoney = false)
     {
         if (amount <= 0f) return;
-        RecordGamblingWin((decimal)amount, addToCurrentMoney);
+        RecordGamblingWin((double)amount, addToCurrentMoney);
     }
 
-    public void RecordGamblingLoss(decimal amount, bool deductFromCurrentMoney = false)
+    public void RecordGamblingLoss(double amount, bool deductFromCurrentMoney = false)
     {
-        if (amount <= 0m) return;
-        moneyLostByGamblingDecimal += amount;
-        moneyLostByGamblingInspector = (double)moneyLostByGamblingDecimal;
+        if (amount <= 0.0 || double.IsNaN(amount)) return;
+        moneyLostByGamblingDouble += amount;
+        moneyLostByGamblingInspector = moneyLostByGamblingDouble;
 
         if (deductFromCurrentMoney)
         {
@@ -466,7 +478,7 @@ public class RunSaveManager : MonoBehaviour
             }
             else if (hasSavedBouncerState)
             {
-                savedCurrentMoney = Math.Max(0m, savedCurrentMoney - amount);
+                savedCurrentMoney = Math.Max(0.0, savedCurrentMoney - amount);
             }
         }
     }
@@ -474,7 +486,7 @@ public class RunSaveManager : MonoBehaviour
     public void RecordGamblingLoss(float amount, bool deductFromCurrentMoney = false)
     {
         if (amount <= 0f) return;
-        RecordGamblingLoss((decimal)amount, deductFromCurrentMoney);
+        RecordGamblingLoss((double)amount, deductFromCurrentMoney);
     }
 
     public void RecordTrashCleaned()
@@ -522,16 +534,18 @@ public class RunSaveManager : MonoBehaviour
 
     public int CalculateFinalScore()
     {
-        float score = 0f;
-        score += (float)totalMoneyEarnedDecimal * scorePerDollarEarned;
+        double score = 0.0;
+        score += totalMoneyEarnedDouble * scorePerDollarEarned;
         score += daysSurvived * scorePerDaySurvived;
         score += substancesConsumed * scorePerSubstanceConsumed;
-        score += (float)moneyEarnedByGamblingDecimal * scorePerGamblingDollarWon;
-        score -= (float)moneyLostByGamblingDecimal * scorePerGamblingDollarLost;
+        score += moneyEarnedByGamblingDouble * scorePerGamblingDollarWon;
+        score -= moneyLostByGamblingDouble * scorePerGamblingDollarLost;
         score += trashCleaned * scorePerTrashCleaned;
         score += storyElementsEncountered * scorePerStoryElement;
 
-        return Mathf.Max(0, Mathf.RoundToInt(score));
+        if (double.IsNaN(score) || score <= 0.0) return 0;
+        if (score >= int.MaxValue) return int.MaxValue;
+        return (int)Math.Round(score);
     }
 
     // =========================================================================
@@ -610,17 +624,17 @@ public class RunSaveManager : MonoBehaviour
 
             // Calculate next morning's locked-in daily inflation (stays fixed all day, never increases mid-day)
             DVDLogoBouncer bouncer = FindObjectOfType<DVDLogoBouncer>();
-            float allTimeMoneyFloat = Mathf.Max(
-                (float)totalMoneyEarnedDecimal,
-                bouncer != null ? (float)bouncer.AllTimeMoneyEarned : 0f);
+            double allTimeMoneyVal = Math.Max(
+                totalMoneyEarnedDouble,
+                bouncer != null ? bouncer.AllTimeMoneyEarned : 0.0);
             float ratePerDollar = barManager != null ? barManager.inflationRatePerDollar : savedInflationRatePerDollar;
             float maxPercentOfMoney = barManager != null ? barManager.maxInflationPercentOfMoneyGained : 0.5f;
-            float computedMult = BarManager.ComputeInflationMultiplier(allTimeMoneyFloat, ratePerDollar, maxPercentOfMoney);
+            double computedMult = BarManager.ComputeInflationMultiplier(allTimeMoneyVal, ratePerDollar, maxPercentOfMoney);
 
-            previousDayInflationMultiplier = Mathf.Max(1f, currentDayInflationMultiplier);
-            currentDayInflationMultiplier = Mathf.Max(previousDayInflationMultiplier, computedMult);
-            pendingMorningInflationPercent = (currentDayInflationMultiplier - 1f) * 100f;
-            pendingMorningInflationAnnouncement = !isGoodDayActive && pendingMorningInflationPercent >= 0.05f;
+            previousDayInflationMultiplier = Math.Max(1.0, currentDayInflationMultiplier);
+            currentDayInflationMultiplier = Math.Max(previousDayInflationMultiplier, computedMult);
+            pendingMorningInflationPercent = (currentDayInflationMultiplier - 1.0) * 100.0;
+            pendingMorningInflationAnnouncement = !isGoodDayActive && pendingMorningInflationPercent >= 0.05;
 
             // Waking up after the dream will reset trash and restore the calculated morning depression
             resetTrashOnNextRoomLoad = true;
@@ -699,13 +713,14 @@ public class RunSaveManager : MonoBehaviour
     /// </summary>
     public void ResetRunForNewGame()
     {
-        totalMoneyEarnedDecimal = 0m;
+        IsNoTutorialTestSandboxActive = false;
+        totalMoneyEarnedDouble = 0.0;
         totalMoneyEarnedInspector = 0.0;
         daysSurvived = 0;
         substancesConsumed = 0;
-        moneyEarnedByGamblingDecimal = 0m;
+        moneyEarnedByGamblingDouble = 0.0;
         moneyEarnedByGamblingInspector = 0.0;
-        moneyLostByGamblingDecimal = 0m;
+        moneyLostByGamblingDouble = 0.0;
         moneyLostByGamblingInspector = 0.0;
         trashCleaned = 0;
         storyElementsEncountered = 0;
@@ -735,10 +750,10 @@ public class RunSaveManager : MonoBehaviour
         pendingMorningTrashCount = baseTrashCount;
         pendingMorningDepression = baseMorningDepression;
 
-        currentDayInflationMultiplier = 1f;
-        previousDayInflationMultiplier = 1f;
+        currentDayInflationMultiplier = 1.0;
+        previousDayInflationMultiplier = 1.0;
         pendingMorningInflationAnnouncement = false;
-        pendingMorningInflationPercent = 0f;
+        pendingMorningInflationPercent = 0.0;
 
         drunkConsumedCount = 0;
         caffeinatedConsumedCount = 0;

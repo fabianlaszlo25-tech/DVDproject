@@ -60,17 +60,19 @@ public class DVDLogoBouncer : MonoBehaviour
 
     [Header("Economy & UI")]
     [Tooltip("Starting money for a new game / fresh day.")]
-    public float startingMoney = 25f;
-    public decimal edgeReward = 0.01m;
-    public decimal cornerReward = 0.05m;
-    public decimal currentMoney = 0m;
-    public decimal allTimeMoneyEarned = 0m;
+    public double startingMoney = 25.0;
+    public double edgeReward = 0.1;
+    public double cornerReward = 0.5;
+    public double currentMoney = 0.0;
+    public double allTimeMoneyEarned = 0.0;
     public float moneyMultiplier = 1f;
+    public double playerCashMultiplier = 1.0;
+    public double remoteActiveMultiplier = 1.0;
     [HideInInspector] public float billSpeedMultiplier = 1f;
     [Tooltip("Additive bonus that widens corner-snap margin (e.g. 1.0 = +100% corner hit chance, 2.0 = +200%).")]
     public float cornerHitChanceBonus = 0f;
 
-    public decimal AllTimeMoneyEarned => RunSaveManager.HasInstance ? RunSaveManager.Instance.TotalMoneyEarned : allTimeMoneyEarned;
+    public double AllTimeMoneyEarned => RunSaveManager.HasInstance ? RunSaveManager.Instance.TotalMoneyEarned : allTimeMoneyEarned;
 
     public TMP_Text totalMoneyText;
     public Transform popupCanvasParent;
@@ -236,6 +238,8 @@ public class DVDLogoBouncer : MonoBehaviour
         if (!isChildLogo)
         {
             Instance = this;
+            if (edgeReward < 0.05) edgeReward = 0.1;
+            if (cornerReward < 0.25) cornerReward = 0.5;
         }
         initialLocalScale = transform.localScale;
         logoCollider = GetComponent<Collider>();
@@ -334,11 +338,13 @@ public class DVDLogoBouncer : MonoBehaviour
         {
             if (TutorialManager.IsTutorialActive)
             {
-                currentMoney = 0m;
+                currentMoney = 0.0;
             }
             else if (!RunSaveManager.HasInstance || !RunSaveManager.Instance.HasSavedBouncerState)
             {
-                currentMoney = (decimal)startingMoney;
+                currentMoney = RunSaveManager.IsNoTutorialTestSandboxActive
+                    ? RunSaveManager.NoTutorialSandboxStartingMoney
+                    : startingMoney;
             }
             SyncCameraAndTextureAspect();
             UpdateMoneyUI();
@@ -944,16 +950,17 @@ public class DVDLogoBouncer : MonoBehaviour
         }
 
         DVDLogoBouncer master = MainBouncer;
-        decimal rewardScale = (splitGeneration == 0) ? 1.0m : (splitGeneration == 1 ? 0.75m : 0.55m);
-        decimal edgeAmount = master.edgeReward * (decimal)master.moneyMultiplier * rewardScale;
+        double rewardScale = (splitGeneration == 0) ? 1.0 : (splitGeneration == 1 ? 0.75 : 0.55);
+        double edgeAmount = GetEffectiveEdgeReward(rewardScale);
 
         if (isCorner)
         {
             if (master.audioSource != null && master.cornerHitSound != null) master.audioSource.PlayOneShot(master.cornerHitSound);
             master.TriggerVisualBounce(master.cornerBounceMultiplier);
 
-            decimal reward = System.Math.Round(edgeAmount * 5m, 2);
-            if (reward < 0.01m) reward = 0.01m;
+            double reward = edgeAmount * 5.0;
+            if (reward < 1000.0) reward = System.Math.Round(reward, 2);
+            if (reward < 0.01) reward = 0.01;
 
             master.currentMoney += reward;
             master.allTimeMoneyEarned += reward;
@@ -966,8 +973,9 @@ public class DVDLogoBouncer : MonoBehaviour
             if (master.audioSource != null && master.edgeHitSound != null) master.audioSource.PlayOneShot(master.edgeHitSound);
             master.TriggerVisualBounce(master.edgeBounceMultiplier);
 
-            decimal reward = System.Math.Round(edgeAmount, 2);
-            if (reward < 0.01m) reward = 0.01m;
+            double reward = edgeAmount;
+            if (reward < 1000.0) reward = System.Math.Round(reward, 2);
+            if (reward < 0.01) reward = 0.01;
 
             master.currentMoney += reward;
             master.allTimeMoneyEarned += reward;
@@ -1045,9 +1053,10 @@ public class DVDLogoBouncer : MonoBehaviour
     private void AwardShakeTick(Vector3 orthoCenterPos)
     {
         DVDLogoBouncer master = MainBouncer;
-        decimal rewardScale = (splitGeneration == 0) ? 1.0m : (splitGeneration == 1 ? 0.75m : 0.55m);
-        decimal earned = System.Math.Round(master.edgeReward * (decimal)master.shakeBonusMultiplier * (decimal)master.moneyMultiplier * rewardScale, 2);
-        if (earned < 0.01m) earned = 0.01m;
+        double rewardScale = (splitGeneration == 0) ? 1.0 : (splitGeneration == 1 ? 0.75 : 0.55);
+        double earned = GetEffectiveEdgeReward(rewardScale) * System.Math.Max(0.01, (double)master.shakeBonusMultiplier);
+        if (earned < 1000.0) earned = System.Math.Round(earned, 2);
+        if (earned < 0.01) earned = 0.01;
 
         master.currentMoney += earned;
         master.allTimeMoneyEarned += earned;
@@ -1120,9 +1129,10 @@ public class DVDLogoBouncer : MonoBehaviour
 
         // Award bonus cash
         DVDLogoBouncer master = MainBouncer;
-        decimal rewardScale = (splitGeneration == 0) ? 1.0m : (splitGeneration == 1 ? 0.75m : 0.55m);
-        decimal bonusEarned = System.Math.Round(master.edgeReward * (decimal)master.directHitBonusMultiplier * (decimal)master.moneyMultiplier * rewardScale, 2);
-        if (bonusEarned < 0.01m) bonusEarned = 0.01m;
+        double rewardScale = (splitGeneration == 0) ? 1.0 : (splitGeneration == 1 ? 0.75 : 0.55);
+        double bonusEarned = GetEffectiveEdgeReward(rewardScale, forceActiveMult: true) * System.Math.Max(0.01, (double)master.directHitBonusMultiplier);
+        if (bonusEarned < 1000.0) bonusEarned = System.Math.Round(bonusEarned, 2);
+        if (bonusEarned < 0.01) bonusEarned = 0.01;
 
         master.currentMoney += bonusEarned;
         master.allTimeMoneyEarned += bonusEarned;
@@ -1169,9 +1179,10 @@ public class DVDLogoBouncer : MonoBehaviour
         currentImpulseBonusSpeed = directHitImpulseSpeed * 1.15f * globalDustSpeedMultiplier;
 
         DVDLogoBouncer master = MainBouncer;
-        decimal rewardScale = (splitGeneration == 0) ? 1.0m : (splitGeneration == 1 ? 0.75m : 0.55m);
-        decimal bonusEarned = System.Math.Round(master.edgeReward * (decimal)master.moneyMultiplier * rewardScale, 2);
-        if (bonusEarned < 0.01m) bonusEarned = 0.01m;
+        double rewardScale = (splitGeneration == 0) ? 1.0 : (splitGeneration == 1 ? 0.75 : 0.55);
+        double bonusEarned = GetEffectiveEdgeReward(rewardScale);
+        if (bonusEarned < 1000.0) bonusEarned = System.Math.Round(bonusEarned, 2);
+        if (bonusEarned < 0.01) bonusEarned = 0.01;
 
         master.currentMoney += bonusEarned;
         master.allTimeMoneyEarned += bonusEarned;
@@ -1213,8 +1224,9 @@ public class DVDLogoBouncer : MonoBehaviour
                 logo.TriggerHitParticles(center);
 
                 DVDLogoBouncer master = logo.MainBouncer;
-                decimal slapBonus = System.Math.Round(master.edgeReward * 2.0m * (decimal)master.moneyMultiplier, 2);
-                if (slapBonus < 0.01m) slapBonus = 0.01m;
+                double slapBonus = logo.GetEffectiveEdgeReward(2.0, forceActiveMult: true);
+                if (slapBonus < 1000.0) slapBonus = System.Math.Round(slapBonus, 2);
+                if (slapBonus < 0.01) slapBonus = 0.01;
 
                 master.currentMoney += slapBonus;
                 master.allTimeMoneyEarned += slapBonus;
@@ -2004,7 +2016,7 @@ public class DVDLogoBouncer : MonoBehaviour
         Destroy(clone, effectLifetime);
     }
 
-    public void SpawnPopup(decimal amount, bool isNegative)
+    public void SpawnPopup(double amount, bool isNegative)
     {
         GameObject prefabToUse = isNegative ? negativeMoneyPopupPrefab : moneyPopupPrefab;
         if (prefabToUse == null || popupCanvasParent == null || !popupCanvasParent.gameObject.activeInHierarchy) return;
@@ -2018,9 +2030,9 @@ public class DVDLogoBouncer : MonoBehaviour
         }
     }
 
-    public void AddMoney(decimal amount)
+    public void AddMoney(double amount)
     {
-        if (amount <= 0m) return;
+        if (amount <= 0.0 || double.IsNaN(amount)) return;
         DVDLogoBouncer master = MainBouncer;
         master.currentMoney += amount;
         master.allTimeMoneyEarned += amount;
@@ -2029,16 +2041,16 @@ public class DVDLogoBouncer : MonoBehaviour
         master.SpawnPopup(amount, false);
     }
 
-    public void SpendMoney(decimal amount)
+    public void SpendMoney(double amount)
     {
-        if (amount <= 0m) return;
+        if (amount <= 0.0 || double.IsNaN(amount)) return;
         DVDLogoBouncer master = MainBouncer;
-        master.currentMoney = System.Math.Max(0m, master.currentMoney - amount);
+        master.currentMoney = System.Math.Max(0.0, master.currentMoney - amount);
         master.UpdateMoneyUI();
         master.SpawnPopup(amount, true);
     }
 
-    public bool TrySpendMoney(decimal amount)
+    public bool TrySpendMoney(double amount)
     {
         if (currentMoney >= amount)
         {
@@ -2050,9 +2062,19 @@ public class DVDLogoBouncer : MonoBehaviour
         return false;
     }
 
+    private bool configuredMoneyTextLayout = false;
+
     private void UpdateMoneyUI()
     {
-        if (totalMoneyText != null) totalMoneyText.text = CurrencyFormatter.Format(currentMoney);
+        if (totalMoneyText == null) return;
+        if (!configuredMoneyTextLayout)
+        {
+            configuredMoneyTextLayout = true;
+            totalMoneyText.textWrappingMode = TextWrappingModes.NoWrap;
+            totalMoneyText.overflowMode = TextOverflowModes.Overflow;
+            totalMoneyText.horizontalAlignment = HorizontalAlignmentOptions.Left;
+        }
+        totalMoneyText.text = CurrencyFormatter.Format(currentMoney);
     }
 
     public void RefreshMoneyUIFromSave()
@@ -2086,6 +2108,31 @@ public class DVDLogoBouncer : MonoBehaviour
     public void SetMoneyMultiplier(float newMultiplier)
     {
         moneyMultiplier = newMultiplier;
+    }
+
+    public void SetPlayerCashMultiplier(double newMultiplier)
+    {
+        playerCashMultiplier = System.Math.Max(1.0, newMultiplier);
+    }
+
+    public void SetRemoteActiveMultiplier(double newMultiplier)
+    {
+        remoteActiveMultiplier = System.Math.Max(1.0, newMultiplier);
+    }
+
+    public double GetEffectiveEdgeReward(double splitScale = 1.0, bool forceActiveMult = false)
+    {
+        DVDLogoBouncer master = MainBouncer;
+        bool isActivelyPlaying = forceActiveMult || (TVFocusController.Instance != null && TVFocusController.Instance.IsInFocusMode);
+        double activeMult = isActivelyPlaying
+            ? System.Math.Max(1.0, master.remoteActiveMultiplier)
+            : System.Math.Max(1.0, System.Math.Pow(System.Math.Max(1.0, master.remoteActiveMultiplier), 0.35)) * 0.15;
+        double val = master.edgeReward
+            * System.Math.Max(0.01, (double)master.moneyMultiplier)
+            * System.Math.Max(1.0, master.playerCashMultiplier)
+            * activeMult
+            * splitScale;
+        return (double.IsNaN(val) || double.IsInfinity(val)) ? 1e100 : System.Math.Max(0.01, val);
     }
 
     // =========================================================================
@@ -2157,13 +2204,13 @@ public class DVDLogoBouncer : MonoBehaviour
         TriggerSquashStretch(Vector2.up, maxSquashAmount * 0.95f);
     }
 
-    public decimal GetCornerHitRewardAmount()
+    public double GetCornerHitRewardAmount()
     {
-        DVDLogoBouncer master = MainBouncer;
-        decimal rewardScale = (splitGeneration == 0) ? 1.0m : (splitGeneration == 1 ? 0.75m : 0.55m);
-        decimal edgeAmount = master.edgeReward * (decimal)master.moneyMultiplier * rewardScale;
-        decimal cornerAmount = System.Math.Round(edgeAmount * 5m, 2);
-        if (cornerAmount < 0.01m) cornerAmount = 0.01m;
+        double rewardScale = (splitGeneration == 0) ? 1.0 : (splitGeneration == 1 ? 0.75 : 0.55);
+        double edgeAmount = GetEffectiveEdgeReward(rewardScale);
+        double cornerAmount = edgeAmount * 5.0;
+        if (cornerAmount < 1000.0) cornerAmount = System.Math.Round(cornerAmount, 2);
+        if (cornerAmount < 0.01) cornerAmount = 0.01;
         return cornerAmount;
     }
 
@@ -2181,8 +2228,9 @@ public class DVDLogoBouncer : MonoBehaviour
     public void AwardMinigameScaledCornerReward(float cornerMultiplier, Vector3 orthoPos, Color particleColorA, Color particleColorB, bool spawnParticles = true, float tvBounceIntensity = 1.0f)
     {
         DVDLogoBouncer master = MainBouncer;
-        decimal amount = System.Math.Round(GetCornerHitRewardAmount() * (decimal)Mathf.Max(0.1f, cornerMultiplier), 2);
-        if (amount < 0.01m) amount = 0.01m;
+        double amount = GetCornerHitRewardAmount() * (double)Mathf.Max(0.1f, cornerMultiplier);
+        if (amount < 1000.0) amount = System.Math.Round(amount, 2);
+        if (amount < 0.01) amount = 0.01;
         master.currentMoney += amount;
         master.allTimeMoneyEarned += amount;
         if (RunSaveManager.HasInstance) RunSaveManager.Instance.RecordMoneyEarned(amount);
@@ -2205,9 +2253,9 @@ public class DVDLogoBouncer : MonoBehaviour
     public void ApplyMinigameCornerPenalty(int cornerMultiplier, Vector3 orthoPos, Color particleColorA, Color particleColorB)
     {
         DVDLogoBouncer master = MainBouncer;
-        decimal penalty = GetCornerHitRewardAmount() * Mathf.Max(1, cornerMultiplier);
+        double penalty = GetCornerHitRewardAmount() * Mathf.Max(1, cornerMultiplier);
         master.currentMoney -= penalty;
-        if (master.currentMoney < 0m) master.currentMoney = 0m;
+        if (master.currentMoney < 0.0) master.currentMoney = 0.0;
         master.UpdateMoneyUI();
         master.SpawnPopup(penalty, true);
         TriggerHitParticlesWithColors(orthoPos, particleColorA, particleColorB);

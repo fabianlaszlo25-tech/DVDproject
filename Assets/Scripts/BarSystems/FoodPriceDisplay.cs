@@ -52,39 +52,40 @@ public class FoodPriceDisplay : MonoBehaviour
     {
         if (interactable == null) return;
 
-        decimal currentCost = GetCurrentCost();
+        double currentCost = GetCurrentCost();
+        string formattedCost = CurrencyFormatter.Format(currentCost);
 
         if (denyMessageTimer > 0f)
         {
             denyMessageTimer -= Time.unscaledDeltaTime;
             string msg = !string.IsNullOrEmpty(activeDenyMessage) ? activeDenyMessage : notEnoughMoneyMessage;
-            interactable.hoverText = $"{foodName} (${currentCost:0.00})\n{msg}";
+            interactable.hoverText = $"{foodName} ({formattedCost})\n{msg}";
         }
         else
         {
             activeDenyMessage = null;
             if (barManager != null && barManager.currentNeeds >= barManager.maxNeeds - 0.01f)
             {
-                interactable.hoverText = $"{foodName} (${currentCost:0.00})\n(Cannot Eat: Needs Full!)";
+                interactable.hoverText = $"{foodName} ({formattedCost})\n(Cannot Eat: Needs Full!)";
             }
             else if (!string.IsNullOrEmpty(holdPrompt))
             {
-                interactable.hoverText = $"{foodName} (${currentCost:0.00})\n({holdPrompt})";
+                interactable.hoverText = $"{foodName} ({formattedCost})\n({holdPrompt})";
             }
             else
             {
-                interactable.hoverText = $"{foodName} (${currentCost:0.00})";
+                interactable.hoverText = $"{foodName} ({formattedCost})";
             }
         }
     }
 
-    public decimal GetCurrentCost()
+    public double GetCurrentCost()
     {
         if (barManager != null)
         {
             return barManager.GetFoodCost(basePrice);
         }
-        return (decimal)basePrice;
+        return (double)basePrice;
     }
 
     public void ShowNotEnoughMoneyFeedback(float duration = 1.2f)

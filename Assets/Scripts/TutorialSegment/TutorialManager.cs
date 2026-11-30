@@ -223,9 +223,9 @@ public class TutorialManager : MonoBehaviour
     private bool boughtStarterDisc = false;
     private bool boughtStarterPlayer = false;
     private bool boughtStarterRemote = false;
-    private decimal starterPlayerCostDecimal = 70m;
-    private decimal starterDiscCostDecimal = 60m;
-    private decimal starterRemoteCostDecimal = 50m;
+    private double starterPlayerCostDouble = 70.0;
+    private double starterDiscCostDouble = 60.0;
+    private double starterRemoteCostDouble = 50.0;
     private bool hasPickedUpRemoteInTutorial = false;
     private bool hasClickedRemoteInFocus = false;
     private bool isWaitingForActionZoomOut = false;
@@ -267,14 +267,14 @@ public class TutorialManager : MonoBehaviour
 
     public bool AreAllStarterItemsPurchased => boughtStarterDisc && boughtStarterPlayer && boughtStarterRemote;
 
-    public decimal GetStarterItemCost(UpgradeCategory category)
+    public double GetStarterItemCost(UpgradeCategory category)
     {
         switch (category)
         {
-            case UpgradeCategory.SpeedMultiplier: return starterPlayerCostDecimal;
-            case UpgradeCategory.MoneyMultiplier: return starterDiscCostDecimal;
-            case UpgradeCategory.RemoteUpgrade: return starterRemoteCostDecimal;
-            default: return 0m;
+            case UpgradeCategory.SpeedMultiplier: return starterPlayerCostDouble;
+            case UpgradeCategory.MoneyMultiplier: return starterDiscCostDouble;
+            case UpgradeCategory.RemoteUpgrade: return starterRemoteCostDouble;
+            default: return 0.0;
         }
     }
 
@@ -598,8 +598,8 @@ public class TutorialManager : MonoBehaviour
         // 2. Hide Money UI and start with $0 until the Boss transfers the last paycheck
         if (bouncer != null)
         {
-            bouncer.currentMoney = 0m;
-            bouncer.allTimeMoneyEarned = 0m;
+            bouncer.currentMoney = 0.0;
+            bouncer.allTimeMoneyEarned = 0.0;
             bouncer.RefreshMoneyUIFromSave();
             if (bouncer.totalMoneyText != null)
             {
@@ -1203,8 +1203,8 @@ public class TutorialManager : MonoBehaviour
         // Boss wired last paycheck: set money without inflating prices, and activate the Money UI
         if (bouncer != null)
         {
-            bouncer.currentMoney = (decimal)bossSeveranceMoney;
-            bouncer.allTimeMoneyEarned = 0m;
+            bouncer.currentMoney = (double)bossSeveranceMoney;
+            bouncer.allTimeMoneyEarned = 0.0;
             if (bouncer.totalMoneyText != null)
             {
                 bouncer.totalMoneyText.gameObject.SetActive(true);
@@ -1216,8 +1216,8 @@ public class TutorialManager : MonoBehaviour
         {
             // Keep all-time money earned at 0 so the last paycheck doesn't cause starting inflation
             typeof(RunSaveManager)
-                .GetField("totalMoneyEarnedDecimal", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
-                ?.SetValue(RunSaveManager.Instance, 0m);
+                .GetField("totalMoneyEarnedDouble", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
+                ?.SetValue(RunSaveManager.Instance, 0.0);
         }
 
         PlayUiBeep(720f, 0.10f);
@@ -1544,25 +1544,25 @@ public class TutorialManager : MonoBehaviour
         currentStage = TutorialStage.WaitForUnknownCall;
 
         // Dynamically price the 3 starter items (DVD Player, DVD Disc, Remote) so exact $10 remains after buying all 3
-        decimal wallet = bouncer != null ? bouncer.currentMoney : (decimal)bossSeveranceMoney;
-        decimal totalStarterCost = wallet - 10m;
-        if (totalStarterCost < 3m)
+        double wallet = bouncer != null ? bouncer.currentMoney : (double)bossSeveranceMoney;
+        double totalStarterCost = wallet - 10.0;
+        if (totalStarterCost < 3.0)
         {
-            totalStarterCost = 3m;
+            totalStarterCost = 3.0;
             if (bouncer != null)
             {
-                bouncer.currentMoney = 13m;
+                bouncer.currentMoney = 13.0;
                 bouncer.RefreshMoneyUIFromSave();
             }
         }
 
-        starterPlayerCostDecimal = System.Math.Max(1m, System.Math.Floor(totalStarterCost * 0.40m));
-        starterDiscCostDecimal = System.Math.Max(1m, System.Math.Floor(totalStarterCost * 0.35m));
-        starterRemoteCostDecimal = System.Math.Max(1m, totalStarterCost - starterPlayerCostDecimal - starterDiscCostDecimal);
+        starterPlayerCostDouble = System.Math.Max(1.0, System.Math.Floor(totalStarterCost * 0.40));
+        starterDiscCostDouble = System.Math.Max(1.0, System.Math.Floor(totalStarterCost * 0.35));
+        starterRemoteCostDouble = System.Math.Max(1.0, totalStarterCost - starterPlayerCostDouble - starterDiscCostDouble);
 
-        starterDvdPlayerCost = (float)starterPlayerCostDecimal;
-        starterDvdDiscCost = (float)starterDiscCostDecimal;
-        starterRemoteCost = (float)starterRemoteCostDecimal;
+        starterDvdPlayerCost = (float)starterPlayerCostDouble;
+        starterDvdDiscCost = (float)starterDiscCostDouble;
+        starterRemoteCost = (float)starterRemoteCostDouble;
 
         if (unknownCallerCard != null)
         {
@@ -1641,7 +1641,7 @@ public class TutorialManager : MonoBehaviour
 
             // 1. DVD Player on floor
             menu.OpenMenuForCategory(UpgradeCategory.SpeedMultiplier);
-            ShowTipBanner($"Buy the Starter DVD Player ({CurrencyFormatter.Format(starterPlayerCostDecimal)})");
+            ShowTipBanner($"Buy the Starter DVD Player ({CurrencyFormatter.Format(starterPlayerCostDouble)})");
             while (IsTutorialActive && !boughtStarterPlayer && !HasOwnedStarter(UpgradeCategory.SpeedMultiplier))
             {
                 yield return null;
@@ -1654,7 +1654,7 @@ public class TutorialManager : MonoBehaviour
 
             // 2. Smooth glide to DVD Discs on desk
             menu.TransitionToCategorySmooth(UpgradeCategory.MoneyMultiplier);
-            ShowTipBanner($"Buy the Starter DVD Disc ({CurrencyFormatter.Format(starterDiscCostDecimal)})");
+            ShowTipBanner($"Buy the Starter DVD Disc ({CurrencyFormatter.Format(starterDiscCostDouble)})");
             while (IsTutorialActive && !boughtStarterDisc && !HasOwnedStarter(UpgradeCategory.MoneyMultiplier))
             {
                 yield return null;
@@ -1667,7 +1667,7 @@ public class TutorialManager : MonoBehaviour
 
             // 3. Smooth glide to TV Remote on desk
             menu.TransitionToCategorySmooth(UpgradeCategory.RemoteUpgrade);
-            ShowTipBanner($"Buy the Starter TV Remote ({CurrencyFormatter.Format(starterRemoteCostDecimal)})");
+            ShowTipBanner($"Buy the Starter TV Remote ({CurrencyFormatter.Format(starterRemoteCostDouble)})");
             while (IsTutorialActive && !boughtStarterRemote && !HasOwnedStarter(UpgradeCategory.RemoteUpgrade))
             {
                 yield return null;

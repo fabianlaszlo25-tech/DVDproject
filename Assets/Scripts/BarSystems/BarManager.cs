@@ -82,8 +82,8 @@ public class BarManager : MonoBehaviour
     public float morningBannerDelay = 1.05f;
     [Tooltip("How long the morning inflation notice stays visible on screen.")]
     public float morningBannerHold = 5.5f;
-    private decimal currentFoodCost = 0m;
-    private float currentInflationMultiplier = 1f;
+    private double currentFoodCost = 0.0;
+    private double currentInflationMultiplier = 1.0;
 
     // Runtime morning inflation notification UI (matches tutorial Impact text + soft shadow box)
     private Canvas morningNoticeCanvas;
@@ -121,7 +121,7 @@ public class BarManager : MonoBehaviour
     public event System.Action OnSleptEvent;
 
     private bool hasTriggeredDepressionEnding = false;
-    private decimal lastDisplayedFoodCost = -1m;
+    private double lastDisplayedFoodCost = -1.0;
 
     public void SetBarsActiveState(bool hunger, bool needs, bool dirtiness, bool sleep, bool depression)
     {
@@ -186,24 +186,22 @@ public class BarManager : MonoBehaviour
     /// <summary>
     /// Calculates the inflation multiplier for a new morning based on all-time money circulating in the economy.
     /// </summary>
-    public static float ComputeInflationMultiplier(float allTimeMoneyFloat, float ratePerDollar, float maxPercentOfMoneyGained)
+    public static double ComputeInflationMultiplier(double allTimeMoneyFloat, float ratePerDollar, float maxPercentOfMoneyGained)
     {
-        float safeMoney = Mathf.Max(0f, allTimeMoneyFloat);
-        float mult = 1f + (safeMoney * Mathf.Max(0f, ratePerDollar));
-
-        float maxInflationPercent = safeMoney * Mathf.Max(0f, maxPercentOfMoneyGained);
-        float maxMultiplier = 1f + (maxInflationPercent / 100f);
-        if (mult > maxMultiplier) mult = maxMultiplier;
-
-        return Mathf.Max(1f, mult);
+        double safeMoney = System.Math.Max(0.0, allTimeMoneyFloat);
+        if (double.IsNaN(safeMoney) || double.IsInfinity(safeMoney)) return 1e100;
+        double mult = 1.0 + System.Math.Pow(safeMoney, 0.88) * 0.004;
+        if (double.IsNaN(mult) || double.IsInfinity(mult)) return 1e100;
+        return System.Math.Max(1.0, mult);
     }
 
     /// <summary>
     /// Sets today's locked-in inflation multiplier (calculated once per morning, stays fixed all day).
     /// </summary>
-    public void SetDailyInflationMultiplier(float multiplier)
+    public void SetDailyInflationMultiplier(double multiplier)
     {
-        currentInflationMultiplier = Mathf.Max(1f, multiplier);
+        if (double.IsNaN(multiplier) || double.IsInfinity(multiplier)) multiplier = 1e100;
+        currentInflationMultiplier = System.Math.Max(1.0, multiplier);
         RefreshDailyFoodCost();
     }
 
@@ -274,11 +272,11 @@ public class BarManager : MonoBehaviour
         // Sync today's locked-in daily inflation multiplier from RunSaveManager
         if (RunSaveManager.HasInstance)
         {
-            currentInflationMultiplier = Mathf.Max(1f, RunSaveManager.Instance.currentDayInflationMultiplier);
+            currentInflationMultiplier = System.Math.Max(1.0, RunSaveManager.Instance.currentDayInflationMultiplier);
         }
         else
         {
-            currentInflationMultiplier = 1f;
+            currentInflationMultiplier = 1.0;
         }
         RefreshDailyFoodCost();
 
@@ -297,7 +295,7 @@ public class BarManager : MonoBehaviour
                  RunSaveManager.Instance.pendingMorningInflationAnnouncement &&
                  !TutorialManager.IsTutorialActive)
         {
-            float pct = RunSaveManager.Instance.pendingMorningInflationPercent;
+            double pct = RunSaveManager.Instance.pendingMorningInflationPercent;
             RunSaveManager.Instance.pendingMorningInflationAnnouncement = false;
             ShowMorningInflationNotification(pct);
         }
@@ -320,12 +318,12 @@ public class BarManager : MonoBehaviour
     /// </summary>
     private void RefreshDailyFoodCost()
     {
-        float foodMultiplier = currentInflationMultiplier;
+        double foodMultiplier = currentInflationMultiplier;
         if (BillManager.Instance != null && BillManager.Instance.IsFoodMoreExpensive)
         {
             foodMultiplier *= BillManager.Instance.FoodBillMultiplier;
         }
-        currentFoodCost = (decimal)(baseFoodCost * foodMultiplier);
+        currentFoodCost = baseFoodCost * foodMultiplier;
     }
 
     private void ProcessBars()
@@ -432,9 +430,9 @@ public class BarManager : MonoBehaviour
     // MORNING INFLATION NOTIFICATION (IMPACT FONT + SOFT SHADOW BOX)
     // =========================================================================
 
-    public void ShowMorningInflationNotification(float percentUp)
+    public void ShowMorningInflationNotification(double percentUp)
     {
-        if (percentUp < 0.05f) return;
+        if (percentUp < 0.05) return;
 
         if (morningNoticeRoutine != null)
         {
@@ -443,13 +441,27 @@ public class BarManager : MonoBehaviour
         morningNoticeRoutine = StartCoroutine(MorningInflationNoticeRoutine(percentUp));
     }
 
-    private IEnumerator MorningInflationNoticeRoutine(float percentUp)
+    private IEnumerator MorningInflationNoticeRoutine(double percentUp)
     {
         BuildMorningInflationUI();
 
-        string pctStr = percentUp < 0.1f
-            ? "0.1"
-            : (percentUp < 10f ? percentUp.ToString("0.#") : Mathf.RoundToInt(percentUp).ToString());
+        string pctStr;
+        if (percentUp >= 1000.0)
+        {
+            pctStr = CurrencyFormatter.Format(percentUp).TrimStart('$');
+        }
+        else if (percentUp < 0.1)
+        {
+            pctStr = "0.1";
+        }
+        else if (percentUp < 10.0)
+        {
+            pctStr = percentUp.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
+        }
+        else
+        {
+            pctStr = System.Math.Round(percentUp).ToString("0", System.Globalization.CultureInfo.InvariantCulture);
+        }
         string message = $"Due to unexplained money circulating in the economy, inflation is up {pctStr}%";
 
         if (morningNoticeText != null)
@@ -654,12 +666,12 @@ public class BarManager : MonoBehaviour
         return Sprite.Create(tex, new Rect(0f, 0f, size, size), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect, border);
     }
 
-    public decimal GetCurrentFoodCost()
+    public double GetCurrentFoodCost()
     {
         return currentFoodCost;
     }
 
-    public float CurrentInflationMultiplier => currentInflationMultiplier;
+    public double CurrentInflationMultiplier => currentInflationMultiplier;
 
     /// <summary>
     /// True when hunger, needs/bladder or dirtiness is at max (critical). While true the player cannot sleep.
@@ -674,19 +686,19 @@ public class BarManager : MonoBehaviour
         return barName != null;
     }
 
-    public decimal GetFoodCost(float basePrice)
+    public double GetFoodCost(float basePrice)
     {
-        float foodMultiplier = currentInflationMultiplier;
+        double foodMultiplier = currentInflationMultiplier;
         if (BillManager.Instance != null && BillManager.Instance.IsFoodMoreExpensive)
         {
             foodMultiplier *= BillManager.Instance.FoodBillMultiplier;
         }
-        return (decimal)(basePrice * foodMultiplier);
+        return basePrice * foodMultiplier;
     }
 
     // --- INTERACTION METHODS ---
 
-    public bool TryEatFood(decimal cost, float hungerReduction, float needsIncrease, float dirtinessIncrease, float depressionReduction)
+    public bool TryEatFood(double cost, float hungerReduction, float needsIncrease, float dirtinessIncrease, float depressionReduction)
     {
         // Cannot eat if needs/bladder are already full
         if (needsBarActive && currentNeeds >= maxNeeds - 0.01f)

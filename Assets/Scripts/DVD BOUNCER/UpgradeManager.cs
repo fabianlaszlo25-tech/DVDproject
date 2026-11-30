@@ -11,7 +11,9 @@ public class UpgradeTier
 {
     public string tierName;
     public float cost;
+    public double exactCost;
     public float multiplierValue;
+    public double exactCashMultiplier = 1.0;
     [Tooltip("Optional custom ability description shown in the upgrade menu (used for Remote tiers).")]
     public string customDescription = "";
 
@@ -79,6 +81,9 @@ public class UpgradeManager : MonoBehaviour
 
     public float worldModelShrinkSpeed = 0.5f;
 
+    private readonly Dictionary<GameObject, Vector3> originalWorldScales = new Dictionary<GameObject, Vector3>();
+    private readonly Dictionary<GameObject, Coroutine> activeShrinkCoroutines = new Dictionary<GameObject, Coroutine>();
+
     public event System.Action<UpgradeCategory, int> OnUpgradePurchasedOrEquipped;
 
     /// <summary>
@@ -129,7 +134,7 @@ public class UpgradeManager : MonoBehaviour
         }
 
         bool isTutorialPrePurchase = TutorialManager.IsTutorialStarterShopActive;
-        bool unlockAllArcade = IsArcadeUnlockAllMode();
+        bool unlockAllArcade = IsArcadeUnlockAllMode() || RunSaveManager.IsNoTutorialTestSandboxActive;
 
         foreach (var path in upgradePaths)
         {
@@ -209,6 +214,13 @@ public class UpgradeManager : MonoBehaviour
                 else if (path.category == UpgradeCategory.SpeedMultiplier)
                 {
                     bouncer.SetSpeedMultiplier(path.tiers[equippedIdx].multiplierValue);
+                    double pMult = path.tiers[equippedIdx].exactCashMultiplier > 0.0 ? path.tiers[equippedIdx].exactCashMultiplier : 1.0;
+                    bouncer.SetPlayerCashMultiplier(pMult);
+                }
+                else if (path.category == UpgradeCategory.RemoteUpgrade)
+                {
+                    double rMult = path.tiers[equippedIdx].exactCashMultiplier > 0.0 ? path.tiers[equippedIdx].exactCashMultiplier : 1.0;
+                    bouncer.SetRemoteActiveMultiplier(rMult);
                 }
             }
 
@@ -538,9 +550,41 @@ public class UpgradeManager : MonoBehaviour
     {
         if (upgradePaths == null) return;
 
-        float[] sharedPricingLadder = new float[]
+        // Exponential Cookie-Clicker cost ladder up to $1.00 Googol ($1e100) at Tier 13 (approx ~1 hour run)
+        double[] sharedCostLadder = new double[]
         {
-            0f, 50f, 100f, 500f, 1000f, 5000f, 10000f, 50000f, 100000f, 500000f, 1000000f, 5000000f, 10000000f, 50000000f
+            0.0,
+            30.0,
+            600.0,
+            8e3,
+            8e5,
+            4.5e7,
+            2.5e10,
+            5e13,
+            2.5e19,
+            5e27,
+            2.5e40,
+            5e57,
+            2.5e81,
+            1e100
+        };
+
+        // DVD Disc bounce payout ladder ($0.10 -> $0.50 -> $1 -> $5 -> $10 -> $50 -> ... -> $50k)
+        double[] discBounceValues = new double[]
+        {
+            0.1, 0.5, 1.0, 5.0, 10.0, 50.0, 100.0, 500.0, 1000.0, 5000.0, 10000.0, 50000.0
+        };
+
+        // DVD Player active/global cash multiplier ladder (multiplicative with disc & remote)
+        double[] playerCashMults = new double[]
+        {
+            1.0, 2.0, 5.0, 20.0, 100.0, 1e3, 1e5, 1e8, 1e12, 1e18, 1e26, 1e38
+        };
+
+        // Remote active-play cash multiplier ladder (scales full multiplier while focused in TV, gentle idle decay)
+        double[] remoteActiveMults = new double[]
+        {
+            1.0, 2.0, 5.0, 20.0, 100.0, 1e3, 1e4, 1e6, 1e10, 1e16, 1e25, 1e36, 1e55, 1e59
         };
 
         string[] playerNames = new string[]
@@ -586,15 +630,25 @@ public class UpgradeManager : MonoBehaviour
                 UpgradeTier t = path.tiers[i];
                 if (t == null) continue;
 
-                t.cost = sharedPricingLadder[Mathf.Min(i, sharedPricingLadder.Length - 1)];
+                double tierExactCost = sharedCostLadder[Mathf.Min(i, sharedCostLadder.Length - 1)];
+                t.exactCost = tierExactCost;
+                t.cost = tierExactCost > 3e38 ? float.MaxValue : (float)tierExactCost;
 
-                if (path.category == UpgradeCategory.SpeedMultiplier && i < playerNames.Length)
+                if (path.category == UpgradeCategory.MoneyMultiplier)
                 {
-                    t.tierName = playerNames[i];
+                    double discPayout = discBounceValues[Mathf.Min(i, discBounceValues.Length - 1)];
+                    t.multiplierValue = (float)(discPayout / 0.1);
+                    t.exactCashMultiplier = 1.0;
                 }
-                else if (path.category == UpgradeCategory.RemoteUpgrade && i < remoteNames.Length)
+                else if (path.category == UpgradeCategory.SpeedMultiplier)
                 {
-                    t.tierName = remoteNames[i];
+                    if (i < playerNames.Length) t.tierName = playerNames[i];
+                    t.exactCashMultiplier = playerCashMults[Mathf.Min(i, playerCashMults.Length - 1)];
+                }
+                else if (path.category == UpgradeCategory.RemoteUpgrade)
+                {
+                    if (i < remoteNames.Length) t.tierName = remoteNames[i];
+                    t.exactCashMultiplier = remoteActiveMults[Mathf.Min(i, remoteActiveMults.Length - 1)];
                 }
             }
         }
@@ -757,26 +811,31 @@ public class UpgradeManager : MonoBehaviour
     /// Base tier cost after enforcing an exponential progression: each tier costs at least
     /// MinTierCostGrowth x the previous tier on the money/speed (DVD Player / DVD Disc) paths.
     /// </summary>
-    public float GetProgressionBaseCost(UpgradeTier tier)
+    public double GetProgressionBaseCost(UpgradeTier tier)
     {
-        if (tier == null) return 0f;
+        if (tier == null) return 0.0;
+        double exact = tier.exactCost > 0.0 ? tier.exactCost : (double)tier.cost;
         for (int p = 0; p < upgradePaths.Count; p++)
         {
             UpgradePath path = upgradePaths[p];
             if (path == null || path.tiers == null || path.category == UpgradeCategory.RemoteUpgrade) continue;
             int idx = path.tiers.IndexOf(tier);
             if (idx < 0) continue;
+            if (idx == 0) return exact;
 
-            float cost = 0f;
+            double cost = 0.0;
             for (int i = 1; i <= idx; i++)
             {
-                float authored = path.tiers[i] != null ? path.tiers[i].cost : 0f;
-                float floor = i == 1 ? 1f : cost * MinTierCostGrowth;
-                cost = Mathf.Max(authored, floor);
+                UpgradeTier stepTier = path.tiers[i];
+                double authored = stepTier != null
+                    ? (stepTier.exactCost > 0.0 ? stepTier.exactCost : (double)stepTier.cost)
+                    : 0.0;
+                double floor = i == 1 ? 1.0 : cost * (double)MinTierCostGrowth;
+                cost = System.Math.Max(authored, floor);
             }
-            return idx == 0 ? tier.cost : cost;
+            return cost;
         }
-        return tier.cost;
+        return exact;
     }
 
     /// <summary>Total unlocked upgrade tiers (above the starter tier) across the DVD Player and DVD Disc paths.</summary>
@@ -814,9 +873,9 @@ public class UpgradeManager : MonoBehaviour
         }
     }
 
-    public decimal GetTierCost(UpgradeTier tier)
+    public double GetTierCost(UpgradeTier tier)
     {
-        if (tier == null) return 0m;
+        if (tier == null) return 0.0;
 
         // In Tutorial Starter Store mode, the three starter items dynamically sum to (wallet - $10) so $10 remains after buying all 3
         if (TutorialManager.IsTutorialStarterShopActive && TutorialManager.Instance != null)
@@ -831,8 +890,11 @@ public class UpgradeManager : MonoBehaviour
             }
         }
 
-        float mult = BarManager.Instance != null ? BarManager.Instance.CurrentInflationMultiplier : 1f;
-        return (decimal)(GetProgressionBaseCost(tier) * mult);
+        double rawInflation = BarManager.Instance != null ? BarManager.Instance.CurrentInflationMultiplier : 1.0;
+        double shopMult = 1.0 + 0.05 * System.Math.Log10(System.Math.Max(1.0, rawInflation));
+        double total = GetProgressionBaseCost(tier) * shopMult;
+        if (double.IsNaN(total) || double.IsInfinity(total)) return 1e100;
+        return total;
     }
 
     public bool TryPurchaseUpgrade(UpgradePath path, int targetIndex)
@@ -841,7 +903,7 @@ public class UpgradeManager : MonoBehaviour
         if (!IsTierAvailableToBuy(path, targetIndex)) return false;
         if (path.unlockedIndices.Contains(targetIndex)) return true;
 
-        decimal cost = GetTierCost(path.tiers[targetIndex]);
+        double cost = GetTierCost(path.tiers[targetIndex]);
         if (bouncer != null && bouncer.TrySpendMoney(cost))
         {
             path.unlockedIndices.Add(targetIndex);
@@ -866,7 +928,7 @@ public class UpgradeManager : MonoBehaviour
     public bool IsTierAvailableToBuy(UpgradePath path, int tierIndex)
     {
         if (path == null || path.tiers == null || tierIndex < 0 || tierIndex >= path.tiers.Count) return false;
-        if (IsArcadeUnlockAllMode()) return true;
+        if (IsArcadeUnlockAllMode() || RunSaveManager.IsNoTutorialTestSandboxActive) return true;
         if (path.unlockedIndices != null && path.unlockedIndices.Contains(tierIndex)) return true;
         return tierIndex <= path.maxAvailableTierIndex;
     }
@@ -875,7 +937,7 @@ public class UpgradeManager : MonoBehaviour
     {
         if (!IsTierAvailableToBuy(path, targetIndex)) return false;
         if (path.unlockedIndices != null && path.unlockedIndices.Contains(targetIndex)) return true;
-        decimal wallet = bouncer != null ? bouncer.currentMoney : 0m;
+        double wallet = bouncer != null ? bouncer.currentMoney : 0.0;
         return wallet >= GetTierCost(path.tiers[targetIndex]);
     }
 
@@ -891,11 +953,11 @@ public class UpgradeManager : MonoBehaviour
         return false;
     }
 
-    private bool TryGetNextCheapestLockedUpgrade(out UpgradePath bestPath, out int bestTierIndex, out decimal bestCost)
+    private bool TryGetNextLockedTierWave(out int nextTierIdx, out List<UpgradePath> lockedPaths, out double cheapestNextCost)
     {
-        bestPath = null;
-        bestTierIndex = -1;
-        bestCost = decimal.MaxValue;
+        nextTierIdx = int.MaxValue;
+        lockedPaths = new List<UpgradePath>();
+        cheapestNextCost = double.MaxValue;
 
         if (upgradePaths == null) return false;
 
@@ -904,48 +966,67 @@ public class UpgradeManager : MonoBehaviour
             UpgradePath path = upgradePaths[p];
             if (path == null || path.tiers == null || path.tiers.Count == 0) continue;
 
-            int nextIdx = path.maxAvailableTierIndex + 1;
-            if (nextIdx < 0 || nextIdx >= path.tiers.Count || path.tiers[nextIdx] == null) continue;
-
-            decimal cost = GetTierCost(path.tiers[nextIdx]);
-            if (cost < bestCost || (cost == bestCost && nextIdx < bestTierIndex))
+            int candidateIdx = path.maxAvailableTierIndex + 1;
+            if (candidateIdx >= 0 && candidateIdx < path.tiers.Count && path.tiers[candidateIdx] != null)
             {
-                bestCost = cost;
-                bestPath = path;
-                bestTierIndex = nextIdx;
+                if (candidateIdx < nextTierIdx) nextTierIdx = candidateIdx;
             }
         }
 
-        return bestPath != null;
+        if (nextTierIdx == int.MaxValue) return false;
+
+        for (int p = 0; p < upgradePaths.Count; p++)
+        {
+            UpgradePath path = upgradePaths[p];
+            if (path == null || path.tiers == null) continue;
+            if (nextTierIdx >= path.tiers.Count || path.tiers[nextTierIdx] == null) continue;
+            if (path.maxAvailableTierIndex >= nextTierIdx) continue;
+
+            lockedPaths.Add(path);
+            double cost = GetTierCost(path.tiers[nextTierIdx]);
+            if (cost < cheapestNextCost) cheapestNextCost = cost;
+        }
+
+        return lockedPaths.Count > 0;
     }
 
-    public bool ShouldTriggerNextUnknownUnlockCall(decimal currentMoney, float elapsedSinceLastWave)
+    public bool ShouldTriggerNextUnknownUnlockCall(double currentMoney, float elapsedSinceLastWave)
     {
-        if (IsArcadeUnlockAllMode() || TutorialManager.IsTutorialActive) return false;
-        if (elapsedSinceLastWave < 6f) return false;
+        if (IsArcadeUnlockAllMode() || RunSaveManager.IsNoTutorialTestSandboxActive || TutorialManager.IsTutorialActive) return false;
+        if (elapsedSinceLastWave < 10f) return false;
 
-        if (!TryGetNextCheapestLockedUpgrade(out _, out _, out decimal nextCost))
+        if (!TryGetNextLockedTierWave(out _, out _, out double nextCost))
         {
             return false;
         }
 
-        return currentMoney >= nextCost * 0.75m;
+        if (currentMoney >= nextCost * 0.55) return true;
+
+        bool isFocused = TVFocusController.Instance != null && TVFocusController.Instance.IsInFocusMode;
+        return isFocused && elapsedSinceLastWave >= 115f && currentMoney >= nextCost * 0.20;
     }
 
     public List<string> UnlockNextUpgradeWave()
     {
         List<string> unlockedDescriptions = new List<string>();
-        if (!TryGetNextCheapestLockedUpgrade(out UpgradePath path, out int nextIdx, out decimal nextCost))
+        if (!TryGetNextLockedTierWave(out int tierIdx, out List<UpgradePath> wavePaths, out _))
         {
             return unlockedDescriptions;
         }
 
-        path.maxAvailableTierIndex = nextIdx;
-        UpgradeTier t = path.tiers[nextIdx];
-        if (t != null)
+        for (int i = 0; i < wavePaths.Count; i++)
         {
-            string catLabel = GetCategoryDisplayLabel(path.category);
-            unlockedDescriptions.Add($"- {t.tierName} ({catLabel}, {CurrencyFormatter.Format(nextCost)})");
+            UpgradePath path = wavePaths[i];
+            if (path == null || tierIdx >= path.tiers.Count) continue;
+
+            path.maxAvailableTierIndex = tierIdx;
+            UpgradeTier t = path.tiers[tierIdx];
+            if (t != null)
+            {
+                string catLabel = GetCategoryDisplayLabel(path.category);
+                double cost = GetTierCost(t);
+                unlockedDescriptions.Add($"- {t.tierName} ({catLabel}, {CurrencyFormatter.Format(cost)})");
+            }
         }
 
         if (WorldSpaceUpgradeMenu.ActiveMenu != null && WorldSpaceUpgradeMenu.ActiveMenu.IsMenuOpen)
@@ -1135,12 +1216,6 @@ public class UpgradeManager : MonoBehaviour
                 {
                     hasAny = true;
                 }
-                else
-                {
-                    Bounds fallback = new Bounds(wgo.transform.position, new Vector3(0.32f, 0.16f, 0.32f));
-                    if (!hasAny) { combinedBounds = fallback; hasAny = true; }
-                    else combinedBounds.Encapsulate(fallback);
-                }
             }
         }
 
@@ -1166,52 +1241,16 @@ public class UpgradeManager : MonoBehaviour
 
     public static bool TryGetHierarchyBounds(GameObject root, ref Bounds bounds)
     {
-        if (root == null) return false;
-        bool hasAny = bounds.size.sqrMagnitude > 0.00001f;
+        if (root == null || !root.activeInHierarchy) return false;
+        bool hasAny = bounds.size.sqrMagnitude > 0.0001f;
         Renderer[] rends = root.GetComponentsInChildren<Renderer>(true);
         for (int i = 0; i < rends.Length; i++)
         {
             Renderer r = rends[i];
-            if (r == null) continue;
-            if (!r.enabled && r.gameObject == root && root.transform.childCount > 0) continue;
+            if (r == null || !r.enabled || !r.gameObject.activeInHierarchy) continue;
 
-            Bounds b = default;
-            bool gotBounds = false;
-            if (r.enabled && r.gameObject.activeInHierarchy && r.bounds.size.sqrMagnitude >= 0.000001f)
-            {
-                b = r.bounds;
-                gotBounds = true;
-            }
-            else if (r is MeshRenderer)
-            {
-                MeshFilter mf = r.GetComponent<MeshFilter>();
-                if (mf != null && mf.sharedMesh != null)
-                {
-                    Bounds lb = mf.sharedMesh.bounds;
-                    Vector3 c = lb.center;
-                    Vector3 e = lb.extents;
-                    for (int sx = -1; sx <= 1; sx += 2)
-                    {
-                        for (int sy = -1; sy <= 1; sy += 2)
-                        {
-                            for (int sz = -1; sz <= 1; sz += 2)
-                            {
-                                Vector3 worldPt = r.transform.TransformPoint(new Vector3(c.x + e.x * sx, c.y + e.y * sy, c.z + e.z * sz));
-                                if (!gotBounds)
-                                {
-                                    b = new Bounds(worldPt, Vector3.zero);
-                                    gotBounds = true;
-                                }
-                                else
-                                {
-                                    b.Encapsulate(worldPt);
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            if (!gotBounds || b.size.sqrMagnitude < 0.000001f) continue;
+            Bounds b = r.bounds;
+            if (b.size.sqrMagnitude <= 0.0001f) continue;
 
             if (!hasAny)
             {
@@ -1391,7 +1430,12 @@ public class UpgradeManager : MonoBehaviour
         }
         else if (path.category == UpgradeCategory.SpeedMultiplier)
         {
-            if (bouncer != null) bouncer.SetSpeedMultiplier(newMultiplier);
+            if (bouncer != null)
+            {
+                bouncer.SetSpeedMultiplier(newMultiplier);
+                double pMult = path.tiers[targetIndex].exactCashMultiplier > 0.0 ? path.tiers[targetIndex].exactCashMultiplier : 1.0;
+                bouncer.SetPlayerCashMultiplier(pMult);
+            }
             ApplyWorldVisualsAnimated(path, previousIndex, targetIndex);
         }
         else if (path.category == UpgradeCategory.RemoteUpgrade)
@@ -1405,6 +1449,11 @@ public class UpgradeManager : MonoBehaviour
                 ScreenBumper.ClearAllBumpers();
             }
             ActiveRemoteTier = newRemoteTier;
+            if (bouncer != null)
+            {
+                double rMult = path.tiers[targetIndex].exactCashMultiplier > 0.0 ? path.tiers[targetIndex].exactCashMultiplier : 1.0;
+                bouncer.SetRemoteActiveMultiplier(rMult);
+            }
             ApplyWorldVisualsAnimated(path, previousIndex, targetIndex);
         }
 
@@ -1476,13 +1525,48 @@ public class UpgradeManager : MonoBehaviour
         }
     }
 
+    private Vector3 CaptureAndGetOriginalScale(GameObject obj)
+    {
+        if (obj == null) return Vector3.one;
+        if (originalWorldScales.TryGetValue(obj, out Vector3 saved) && saved.sqrMagnitude > 0.00001f)
+        {
+            return saved;
+        }
+        Vector3 current = obj.transform.localScale;
+        if (current.sqrMagnitude > 0.00001f)
+        {
+            originalWorldScales[obj] = current;
+            return current;
+        }
+        return Vector3.one;
+    }
+
+    private void StopShrinkAndRestoreScale(GameObject obj)
+    {
+        if (obj == null) return;
+        if (activeShrinkCoroutines.TryGetValue(obj, out Coroutine running))
+        {
+            if (running != null) StopCoroutine(running);
+            activeShrinkCoroutines.Remove(obj);
+        }
+        obj.transform.localScale = CaptureAndGetOriginalScale(obj);
+    }
+
     private void SnapWorldVisuals(UpgradePath path, int targetIndex)
     {
+        GameObject targetWgo = (targetIndex >= 0 && targetIndex < path.tiers.Count && path.tiers[targetIndex] != null)
+            ? path.tiers[targetIndex].worldGameObject
+            : null;
+
         for (int i = 0; i < path.tiers.Count; i++)
         {
-            if (path.tiers[i].worldGameObject != null)
+            if (path.tiers[i] == null) continue;
+            GameObject wgo = path.tiers[i].worldGameObject;
+            if (wgo != null)
             {
-                path.tiers[i].worldGameObject.SetActive(i == targetIndex);
+                CaptureAndGetOriginalScale(wgo);
+                StopShrinkAndRestoreScale(wgo);
+                wgo.SetActive(wgo == targetWgo);
             }
 
             BoosterObject b = GetTierBooster(path.tiers[i]);
@@ -1508,14 +1592,43 @@ public class UpgradeManager : MonoBehaviour
 
     private void ApplyWorldVisualsAnimated(UpgradePath path, int previousIndex, int targetIndex)
     {
-        if (previousIndex >= 0 && previousIndex < path.tiers.Count && previousIndex != targetIndex && path.tiers[previousIndex].worldGameObject != null)
+        GameObject prevWgo = (previousIndex >= 0 && previousIndex < path.tiers.Count && path.tiers[previousIndex] != null)
+            ? path.tiers[previousIndex].worldGameObject
+            : null;
+        GameObject targetWgo = (targetIndex >= 0 && targetIndex < path.tiers.Count && path.tiers[targetIndex] != null)
+            ? path.tiers[targetIndex].worldGameObject
+            : null;
+
+        if (targetWgo != null)
         {
-            StartCoroutine(ShrinkAndDisable(path.tiers[previousIndex].worldGameObject));
+            CaptureAndGetOriginalScale(targetWgo);
+            StopShrinkAndRestoreScale(targetWgo);
+            targetWgo.SetActive(true);
         }
 
-        if (path.tiers[targetIndex].worldGameObject != null)
+        if (prevWgo != null && prevWgo != targetWgo)
         {
-            path.tiers[targetIndex].worldGameObject.SetActive(true);
+            CaptureAndGetOriginalScale(prevWgo);
+            StopShrinkAndRestoreScale(prevWgo);
+            if (prevWgo.activeInHierarchy)
+            {
+                activeShrinkCoroutines[prevWgo] = StartCoroutine(ShrinkAndDisable(prevWgo));
+            }
+            else
+            {
+                prevWgo.SetActive(false);
+            }
+        }
+
+        for (int i = 0; i < path.tiers.Count; i++)
+        {
+            if (path.tiers[i] == null) continue;
+            GameObject wgo = path.tiers[i].worldGameObject;
+            if (wgo == null || wgo == targetWgo || wgo == prevWgo) continue;
+            if (wgo.activeSelf && !activeShrinkCoroutines.ContainsKey(wgo))
+            {
+                wgo.SetActive(false);
+            }
         }
 
         if (path.category == UpgradeCategory.SpeedMultiplier)
@@ -1530,18 +1643,23 @@ public class UpgradeManager : MonoBehaviour
 
     private IEnumerator ShrinkAndDisable(GameObject obj)
     {
-        Vector3 startScale = obj.transform.localScale;
-        float time = 0;
-        while (time < worldModelShrinkSpeed)
+        if (obj == null) yield break;
+        Vector3 pristineScale = CaptureAndGetOriginalScale(obj);
+        float time = 0f;
+        while (time < worldModelShrinkSpeed && obj != null)
         {
-            float t = time / worldModelShrinkSpeed;
-            obj.transform.localScale = Vector3.Lerp(startScale, Vector3.zero, t);
+            float t = time / Mathf.Max(0.01f, worldModelShrinkSpeed);
+            obj.transform.localScale = Vector3.Lerp(pristineScale, Vector3.zero, t);
             time += Time.deltaTime;
             yield return null;
         }
-        obj.transform.localScale = Vector3.zero;
-        obj.SetActive(false);
-        obj.transform.localScale = startScale;
+        if (obj != null)
+        {
+            obj.transform.localScale = Vector3.zero;
+            obj.SetActive(false);
+            obj.transform.localScale = pristineScale;
+            activeShrinkCoroutines.Remove(obj);
+        }
     }
 
     private IEnumerator PlayVideoTransition(UpgradePath path, int targetIndex)

@@ -2176,13 +2176,13 @@ namespace Story
                     RunSaveManager.Instance.RecordStoryElementEncountered(card.id);
                 }
 
-                decimal moneyDelta = (decimal)(Mathf.Abs(card.rightMoneyDelta) > 0.001f ? card.rightMoneyDelta : card.leftMoneyDelta);
-                if (moneyDelta != 0m)
+                double moneyDelta = (double)(Mathf.Abs(card.rightMoneyDelta) > 0.001f ? card.rightMoneyDelta : card.leftMoneyDelta);
+                if (moneyDelta != 0.0)
                 {
                     DVDLogoBouncer bouncer = DVDLogoBouncer.Instance != null ? DVDLogoBouncer.Instance : FindObjectOfType<DVDLogoBouncer>();
                     if (bouncer != null)
                     {
-                        if (moneyDelta > 0m) bouncer.AddMoney(moneyDelta);
+                        if (moneyDelta > 0.0) bouncer.AddMoney(moneyDelta);
                         else bouncer.SpendMoney(Math.Abs(moneyDelta));
                     }
                 }
@@ -2281,7 +2281,7 @@ namespace Story
             cardInputCooldown = 0.12f;
 
             string outcomeText = isLeft ? currentCard.leftOutcomeText : currentCard.rightOutcomeText;
-            decimal moneyDelta = (decimal)(isLeft ? currentCard.leftMoneyDelta : currentCard.rightMoneyDelta);
+            double moneyDelta = (double)(isLeft ? currentCard.leftMoneyDelta : currentCard.rightMoneyDelta);
             float depDelta = isLeft ? currentCard.leftDepressionDelta : currentCard.rightDepressionDelta;
             float permDepGainPct = isLeft ? currentCard.leftPermanentDepressionGainPercent : currentCard.rightPermanentDepressionGainPercent;
             float tiredDelta = isLeft ? currentCard.leftTirednessDelta : currentCard.rightTirednessDelta;
@@ -2294,12 +2294,12 @@ namespace Story
                 RunSaveManager.Instance.RecordStoryElementEncountered(currentCard.id);
             }
 
-            if (moneyDelta != 0m)
+            if (moneyDelta != 0.0)
             {
                 DVDLogoBouncer bouncer = DVDLogoBouncer.Instance != null ? DVDLogoBouncer.Instance : FindObjectOfType<DVDLogoBouncer>();
                 if (bouncer != null)
                 {
-                    if (moneyDelta > 0m) bouncer.AddMoney(moneyDelta);
+                    if (moneyDelta > 0.0) bouncer.AddMoney(moneyDelta);
                     else bouncer.SpendMoney(Math.Abs(moneyDelta));
                 }
             }
@@ -2359,12 +2359,12 @@ namespace Story
 
                 if (moneyDeltaText != null)
                 {
-                    if (moneyDelta > 0m)
+                    if (moneyDelta > 0.0)
                     {
                         moneyDeltaText.text = $"CASH IMPACT:   +{CurrencyFormatter.Format(moneyDelta)}";
                         moneyDeltaText.color = new Color(0.38f, 1.0f, 0.52f);
                     }
-                    else if (moneyDelta < 0m)
+                    else if (moneyDelta < 0.0)
                     {
                         moneyDeltaText.text = $"CASH IMPACT:   -{CurrencyFormatter.Format(Math.Abs(moneyDelta))}";
                         moneyDeltaText.color = new Color(1.0f, 0.38f, 0.38f);

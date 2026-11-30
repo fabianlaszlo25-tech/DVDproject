@@ -143,6 +143,7 @@ public class WorldSpaceUpgradeMenu : MonoBehaviour
     private Button scrollDownButton;
 
     private readonly List<TierRowWidgets> tierRows = new List<TierRowWidgets>();
+    private readonly Dictionary<UpgradeCategory, float> savedScrollPositions = new Dictionary<UpgradeCategory, float>();
     private static readonly Dictionary<string, Sprite> cachedStaticThumbnails = new Dictionary<string, Sprite>();
     private static Sprite whiteFallbackSprite;
 
@@ -248,9 +249,18 @@ public class WorldSpaceUpgradeMenu : MonoBehaviour
         }
     }
 
+    private void SaveCurrentScrollPosition()
+    {
+        if (IsMenuOpen && catalogScrollRect != null)
+        {
+            savedScrollPositions[currentCategory] = Mathf.Clamp01(catalogScrollRect.verticalNormalizedPosition);
+        }
+    }
+
     public void OpenMenuForCategory(UpgradeCategory category, Transform stationAnchor = null)
     {
         if (UpgradeManager.Instance == null) return;
+        SaveCurrentScrollPosition();
         UpgradeManager.Instance.EnsureRemoteUpgradePath();
         UpgradePath path = UpgradeManager.Instance.GetPathByCategory(category);
         if (path == null) return;
@@ -332,6 +342,7 @@ public class WorldSpaceUpgradeMenu : MonoBehaviour
     public void CloseMenu()
     {
         if (!IsMenuOpen) return;
+        SaveCurrentScrollPosition();
 
         if (activeTransitionRoutine != null)
         {
@@ -353,6 +364,7 @@ public class WorldSpaceUpgradeMenu : MonoBehaviour
 
     private void CloseMenuImmediate()
     {
+        SaveCurrentScrollPosition();
         if (activeTransitionRoutine != null)
         {
             StopCoroutine(activeTransitionRoutine);
@@ -983,6 +995,7 @@ public class WorldSpaceUpgradeMenu : MonoBehaviour
         float thumbH = Mathf.Max(26f, trackH * ratio);
         float travel = Mathf.Max(0f, trackH - thumbH);
         float norm = Mathf.Clamp01(catalogScrollRect.verticalNormalizedPosition);
+        SaveCurrentScrollPosition();
 
         scrollbarThumbRect.sizeDelta = new Vector2(10f, thumbH);
         scrollbarThumbRect.anchoredPosition = new Vector2(0f, 4f + norm * travel);
@@ -1200,18 +1213,13 @@ public class WorldSpaceUpgradeMenu : MonoBehaviour
         Canvas.ForceUpdateCanvases();
         if (scrollContentRect != null) LayoutRebuilder.ForceRebuildLayoutImmediate(scrollContentRect);
 
-        // Scroll comfortably near top (or active tier if partway down)
+        // Restore the player's last scroll position for this category, or start cleanly at the top (1f)
         if (catalogScrollRect != null)
         {
-            if (currentPath.tiers.Count > 4 && currentPath.equippedIndex > 2)
-            {
-                float approxNorm = 1f - ((float)currentPath.equippedIndex / Mathf.Max(1, currentPath.tiers.Count - 3));
-                catalogScrollRect.verticalNormalizedPosition = Mathf.Clamp01(approxNorm);
-            }
-            else
-            {
-                catalogScrollRect.verticalNormalizedPosition = 1f;
-            }
+            float targetNorm = savedScrollPositions.TryGetValue(currentCategory, out float savedNorm)
+                ? Mathf.Clamp01(savedNorm)
+                : 1f;
+            catalogScrollRect.verticalNormalizedPosition = targetNorm;
         }
         UpdateScrollbarThumbVisual();
     }
@@ -1256,28 +1264,31 @@ public class WorldSpaceUpgradeMenu : MonoBehaviour
         if (tier == null) return "";
         if (category == UpgradeCategory.MoneyMultiplier)
         {
-            decimal baseEdge = (UpgradeManager.Instance != null && UpgradeManager.Instance.bouncer != null)
+            double baseEdge = (UpgradeManager.Instance != null && UpgradeManager.Instance.bouncer != null)
                 ? UpgradeManager.Instance.bouncer.edgeReward
-                : 0.01m;
-            decimal bounceMoney = baseEdge * (decimal)tier.multiplierValue;
-            return $"{CurrencyFormatter.Format(bounceMoney)} / bounce  (x{tier.multiplierValue:N0})";
+                : 0.1;
+            double bounceMoney = baseEdge * (double)tier.multiplierValue;
+            return $"{CurrencyFormatter.Format(bounceMoney)} / bounce  ({CurrencyFormatter.FormatMultiplier(tier.multiplierValue)})";
         }
         if (category == UpgradeCategory.SpeedMultiplier)
         {
-            return $"Bounce Velocity: x{tier.multiplierValue:0.00}";
+            double cashMult = tier.exactCashMultiplier > 1.0 ? tier.exactCashMultiplier : 1.0;
+            return $"Speed: x{tier.multiplierValue:0.##} | Cash: {CurrencyFormatter.FormatMultiplier(cashMult)}";
         }
-        return !string.IsNullOrEmpty(tier.customDescription)
-            ? tier.customDescription
-            : "Special TV Remote Mode";
+        double remoteMult = tier.exactCashMultiplier > 1.0 ? tier.exactCashMultiplier : 1.0;
+        string baseDesc = !string.IsNullOrEmpty(tier.customDescription) ? tier.customDescription : "Special TV Remote Mode";
+        return remoteMult > 1.0
+            ? $"{baseDesc} | Active Cash: {CurrencyFormatter.FormatMultiplier(remoteMult)}"
+            : baseDesc;
     }
 
     private void RefreshLiveRowStates()
     {
         if (currentPath == null || currentPath.tiers == null) return;
 
-        decimal wallet = (UpgradeManager.Instance != null && UpgradeManager.Instance.bouncer != null)
+        double wallet = (UpgradeManager.Instance != null && UpgradeManager.Instance.bouncer != null)
             ? UpgradeManager.Instance.bouncer.currentMoney
-            : 0m;
+            : 0.0;
 
         if (headerWalletText != null)
         {
@@ -1293,7 +1304,7 @@ public class WorldSpaceUpgradeMenu : MonoBehaviour
             bool isAvailable = UpgradeManager.Instance == null || UpgradeManager.Instance.IsTierAvailableToBuy(currentPath, row.tierIndex);
             bool isOwned = currentPath.unlockedIndices != null && currentPath.unlockedIndices.Contains(row.tierIndex);
             bool isEquipped = currentPath.equippedIndex == row.tierIndex;
-            decimal cost = UpgradeManager.Instance != null ? UpgradeManager.Instance.GetTierCost(tier) : (decimal)tier.cost;
+            double cost = UpgradeManager.Instance != null ? UpgradeManager.Instance.GetTierCost(tier) : (double)tier.cost;
             bool canAfford = wallet >= cost;
 
             if (!isAvailable)

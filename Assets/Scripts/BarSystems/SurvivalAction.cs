@@ -350,7 +350,7 @@ public class SurvivalAction : MonoBehaviour
 
     }
 
-    public decimal GetFoodCost()
+    public double GetFoodCost()
 
     {
 
@@ -362,7 +362,7 @@ public class SurvivalAction : MonoBehaviour
 
         }
 
-        return (decimal)baseFoodCost;
+        return (double)baseFoodCost;
 
     }
 
@@ -376,7 +376,7 @@ public class SurvivalAction : MonoBehaviour
 
         if (economyBouncer == null) economyBouncer = FindObjectOfType<DVDLogoBouncer>();
 
-        decimal foodCost = GetFoodCost();
+        double foodCost = GetFoodCost();
 
         if (economyBouncer != null && economyBouncer.currentMoney < foodCost)
 
@@ -751,7 +751,7 @@ public class SurvivalAction : MonoBehaviour
 
         if (interactable != null) interactable.hideHoverText = false;
 
-        decimal cost = GetFoodCost();
+        double cost = GetFoodCost();
 
         if (barManager != null)
 

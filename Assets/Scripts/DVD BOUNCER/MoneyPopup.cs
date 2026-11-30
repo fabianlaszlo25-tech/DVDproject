@@ -49,7 +49,7 @@ public class MoneyPopup : MonoBehaviour
         }
     }
 
-    public void AnimatePopup(decimal amount)
+    public void AnimatePopup(double amount)
     {
         EnsureReferences();
         if (!gameObject.activeInHierarchy || textMesh == null || rectTransform == null)
@@ -58,7 +58,7 @@ public class MoneyPopup : MonoBehaviour
             return;
         }
 
-        textMesh.text = amount >= 0 ? "+" + CurrencyFormatter.Format(amount) : "-" + CurrencyFormatter.Format(-amount);
+        textMesh.text = amount >= 0.0 ? "+" + CurrencyFormatter.Format(amount) : "-" + CurrencyFormatter.Format(-amount);
 
         rectTransform.anchoredPosition = Vector2.zero;
         rectTransform.localScale = Vector3.zero;

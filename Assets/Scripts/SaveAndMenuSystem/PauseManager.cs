@@ -66,12 +66,20 @@ public class PauseManager : MonoBehaviour
     public GameObject mainButtonsPanel;
     [Tooltip("Panel containing the 2 audio sliders (Music & SFX) and Back button.")]
     public GameObject settingsPanel;
+    [Tooltip("Sub-panel under Settings containing Quality, Resolution, Drawn Shader, and Pixelation toggles.")]
+    public GameObject graphicsPanel;
 
     [Header("Pause Menu Buttons")]
     public Button resumeButton;
     public Button settingsButton;
     public Button endRunButton;
+    public Button graphicsButton;
     public Button backFromSettingsButton;
+    public Button backFromGraphicsButton;
+    public Button drawnShaderToggleButton;
+    public TextMeshProUGUI drawnShaderToggleLabel;
+    public Button pixelationToggleButton;
+    public TextMeshProUGUI pixelationToggleLabel;
 
     [Header("Settings Audio Sliders")]
     [Tooltip("Controls music volume on DynamicMusicManager.")]
@@ -80,10 +88,14 @@ public class PauseManager : MonoBehaviour
     public Slider sfxVolumeSlider;
     [Tooltip("Controls mouse sensitivity for crosshair and camera look.")]
     public Slider sensitivitySlider;
-    [Tooltip("Incremental Quality tier slider controlling render scale, resolution, shadows, and AA.")]
+    [Tooltip("Incremental Quality tier slider controlling shadows, MSAA, AA, SSAO, and LOD.")]
     public Slider qualitySlider;
     [Tooltip("Optional label displaying the current Quality tier name.")]
     public TextMeshProUGUI qualityLabelText;
+    [Tooltip("Incremental Resolution scale slider (50% to 100%).")]
+    public Slider resolutionSlider;
+    [Tooltip("Optional label displaying the current Resolution percentage.")]
+    public TextMeshProUGUI resolutionLabelText;
 
     [Header("Paused Audio (Only Sound Playing While Paused)")]
     [Tooltip("Dedicated AudioSource on PauseManager that plays the paused sound while everything else is muted.")]
@@ -117,6 +129,8 @@ public class PauseManager : MonoBehaviour
 
     private int pauseOpenedFrame = -1;
     private int lastMenuActionFrame = -1;
+    private int lastDrawnToggleFrame = -1;
+    private int lastPixelationToggleFrame = -1;
 
     public bool IsPaused => isPaused;
 
@@ -185,6 +199,10 @@ public class PauseManager : MonoBehaviour
         if (settingsPanel != null)
         {
             settingsPanel.SetActive(false);
+        }
+        if (graphicsPanel != null)
+        {
+            graphicsPanel.SetActive(false);
         }
         if (mainButtonsPanel != null)
         {
@@ -356,6 +374,7 @@ public class PauseManager : MonoBehaviour
             }
         }
         if (settingsPanel != null) settingsPanel.SetActive(false);
+        if (graphicsPanel != null) graphicsPanel.SetActive(false);
 
         ResetButtonHoverScales();
         SyncSlidersToCurrentVolumes();
@@ -386,8 +405,9 @@ public class PauseManager : MonoBehaviour
         // 2. Switch Full Screen CRT effect material back to duringgameplay
         SetCrtMaterial(duringGameplayMaterial);
 
-        // 3. Hide Pause Canvas & Settings Panel
+        // 3. Hide Pause Canvas & Settings/Graphics Panels
         ResetButtonHoverScales();
+        if (graphicsPanel != null) graphicsPanel.SetActive(false);
         if (settingsPanel != null) settingsPanel.SetActive(false);
         if (mainButtonsPanel != null) mainButtonsPanel.SetActive(true);
         if (pauseCanvas != null) pauseCanvas.gameObject.SetActive(false);
@@ -419,9 +439,9 @@ public class PauseManager : MonoBehaviour
         NormalizeSliderVisualAlignment(musicVolumeSlider);
         NormalizeSliderVisualAlignment(sfxVolumeSlider);
         NormalizeSliderVisualAlignment(sensitivitySlider);
-        NormalizeSliderVisualAlignment(qualitySlider);
         ResetButtonHoverScales();
 
+        if (graphicsPanel != null) graphicsPanel.SetActive(false);
         if (mainButtonsPanel != null && settingsPanel != null && mainButtonsPanel != settingsPanel)
         {
             mainButtonsPanel.SetActive(false);
@@ -442,8 +462,47 @@ public class PauseManager : MonoBehaviour
         activeDraggedSlider = null;
 
         ResetButtonHoverScales();
+        if (graphicsPanel != null) graphicsPanel.SetActive(false);
         if (settingsPanel != null) settingsPanel.SetActive(false);
         if (mainButtonsPanel != null) mainButtonsPanel.SetActive(true);
+        Canvas.ForceUpdateCanvases();
+    }
+
+    public void OpenGraphicsSettings()
+    {
+        if (!isPaused) return;
+        if (lastMenuActionFrame == Time.frameCount && graphicsPanel != null && graphicsPanel.activeSelf) return;
+        lastMenuActionFrame = Time.frameCount;
+        activeDraggedSlider = null;
+
+        SyncSlidersToCurrentVolumes();
+        NormalizeSliderVisualAlignment(qualitySlider);
+        NormalizeSliderVisualAlignment(resolutionSlider);
+        ResetButtonHoverScales();
+
+        if (settingsPanel != null) settingsPanel.SetActive(false);
+        if (mainButtonsPanel != null && mainButtonsPanel != graphicsPanel) mainButtonsPanel.SetActive(false);
+        if (graphicsPanel != null)
+        {
+            graphicsPanel.SetActive(true);
+            if (graphicsPanel.transform.localScale == Vector3.zero)
+            {
+                graphicsPanel.transform.localScale = Vector3.one;
+            }
+        }
+
+        Canvas.ForceUpdateCanvases();
+    }
+
+    public void CloseGraphicsSettings()
+    {
+        if (lastMenuActionFrame == Time.frameCount && settingsPanel != null && settingsPanel.activeSelf) return;
+        lastMenuActionFrame = Time.frameCount;
+        activeDraggedSlider = null;
+
+        ResetButtonHoverScales();
+        if (graphicsPanel != null) graphicsPanel.SetActive(false);
+        if (settingsPanel != null) settingsPanel.SetActive(true);
         Canvas.ForceUpdateCanvases();
     }
 
@@ -513,13 +572,18 @@ public class PauseManager : MonoBehaviour
         Camera uiCam = GetPauseCanvasEventCamera();
 
         bool mainActive = mainButtonsPanel != null && mainButtonsPanel.activeInHierarchy;
-        bool settingsActive = settingsPanel != null && settingsPanel.activeInHierarchy;
+        bool graphicsActive = graphicsPanel != null && graphicsPanel.activeInHierarchy;
+        bool settingsActive = settingsPanel != null && settingsPanel.activeInHierarchy && !graphicsActive;
 
         // 1. Update button hover scale feedback using unscaled time
         UpdateButtonHoverFeedback(resumeButton, mainActive, mouseScreenPos, uiCam);
         UpdateButtonHoverFeedback(settingsButton, mainActive, mouseScreenPos, uiCam);
         UpdateButtonHoverFeedback(endRunButton, mainActive, mouseScreenPos, uiCam);
+        UpdateButtonHoverFeedback(graphicsButton, settingsActive, mouseScreenPos, uiCam);
         UpdateButtonHoverFeedback(backFromSettingsButton, settingsActive, mouseScreenPos, uiCam);
+        UpdateButtonHoverFeedback(drawnShaderToggleButton, graphicsActive, mouseScreenPos, uiCam);
+        UpdateButtonHoverFeedback(pixelationToggleButton, graphicsActive, mouseScreenPos, uiCam);
+        UpdateButtonHoverFeedback(backFromGraphicsButton, graphicsActive, mouseScreenPos, uiCam);
 
         // Ignore mouse clicks on the exact frame the pause menu was opened (e.g. from clicking the HUD pause button)
         if (Time.frameCount == pauseOpenedFrame)
@@ -528,9 +592,11 @@ public class PauseManager : MonoBehaviour
         }
 
         bool leftPressedThisFrame = WasLeftMousePressedThisFrame();
+        bool leftReleasedThisFrame = WasLeftMouseReleasedThisFrame();
         bool leftHeld = IsLeftMousePressed();
+        bool justReleasedSliderDrag = false;
 
-        // 2. Handle Slider Dragging in Settings Panel with the regular cursor
+        // 2. Handle Slider Dragging in Settings or Graphics Panel with the regular cursor
         if (settingsActive)
         {
             if (leftPressedThisFrame)
@@ -547,9 +613,33 @@ public class PauseManager : MonoBehaviour
                 {
                     activeDraggedSlider = sensitivitySlider;
                 }
-                else if (IsScreenPointNearSlider(qualitySlider, mouseScreenPos, uiCam, 24f))
+            }
+
+            if (activeDraggedSlider != null)
+            {
+                if (leftHeld)
+                {
+                    UpdateSliderValueFromScreenPoint(activeDraggedSlider, mouseScreenPos, uiCam);
+                    return;
+                }
+                else
+                {
+                    activeDraggedSlider = null;
+                    justReleasedSliderDrag = true;
+                }
+            }
+        }
+        else if (graphicsActive)
+        {
+            if (leftPressedThisFrame)
+            {
+                if (IsScreenPointNearSlider(qualitySlider, mouseScreenPos, uiCam, 24f))
                 {
                     activeDraggedSlider = qualitySlider;
+                }
+                else if (IsScreenPointNearSlider(resolutionSlider, mouseScreenPos, uiCam, 24f))
+                {
+                    activeDraggedSlider = resolutionSlider;
                 }
             }
 
@@ -563,6 +653,7 @@ public class PauseManager : MonoBehaviour
                 else
                 {
                     activeDraggedSlider = null;
+                    justReleasedSliderDrag = true;
                 }
             }
         }
@@ -571,8 +662,8 @@ public class PauseManager : MonoBehaviour
             activeDraggedSlider = null;
         }
 
-        // 3. Handle Direct Button Clicks with the regular cursor (if EventSystem didn't already fire this frame)
-        if (leftPressedThisFrame && lastMenuActionFrame != Time.frameCount)
+        // 3. Handle Direct Button Clicks with the regular cursor on mouse release (matches EventSystem click behavior so holding never toggles)
+        if (leftReleasedThisFrame && !justReleasedSliderDrag && activeDraggedSlider == null && lastMenuActionFrame != Time.frameCount)
         {
             if (mainActive)
             {
@@ -595,9 +686,33 @@ public class PauseManager : MonoBehaviour
 
             if (settingsActive)
             {
+                if (IsScreenPointOverButton(graphicsButton, mouseScreenPos, uiCam))
+                {
+                    OpenGraphicsSettings();
+                    return;
+                }
                 if (IsScreenPointOverButton(backFromSettingsButton, mouseScreenPos, uiCam))
                 {
                     CloseSettings();
+                    return;
+                }
+            }
+
+            if (graphicsActive)
+            {
+                if (IsScreenPointOverButton(drawnShaderToggleButton, mouseScreenPos, uiCam))
+                {
+                    OnDrawnShaderToggleClicked();
+                    return;
+                }
+                if (IsScreenPointOverButton(pixelationToggleButton, mouseScreenPos, uiCam))
+                {
+                    OnPixelationToggleClicked();
+                    return;
+                }
+                if (IsScreenPointOverButton(backFromGraphicsButton, mouseScreenPos, uiCam))
+                {
+                    CloseGraphicsSettings();
                     return;
                 }
             }
@@ -627,7 +742,11 @@ public class PauseManager : MonoBehaviour
         if (resumeButton != null) resumeButton.transform.localScale = Vector3.one;
         if (settingsButton != null) settingsButton.transform.localScale = Vector3.one;
         if (endRunButton != null) endRunButton.transform.localScale = Vector3.one;
+        if (graphicsButton != null) graphicsButton.transform.localScale = Vector3.one;
         if (backFromSettingsButton != null) backFromSettingsButton.transform.localScale = Vector3.one;
+        if (drawnShaderToggleButton != null) drawnShaderToggleButton.transform.localScale = Vector3.one;
+        if (pixelationToggleButton != null) pixelationToggleButton.transform.localScale = Vector3.one;
+        if (backFromGraphicsButton != null) backFromGraphicsButton.transform.localScale = Vector3.one;
     }
 
     private bool IsScreenPointOverButton(Button btn, Vector2 screenPos, Camera uiCam)
@@ -706,6 +825,10 @@ public class PauseManager : MonoBehaviour
         {
             OnQualityChanged(newValue);
         }
+        else if (slider == resolutionSlider)
+        {
+            OnResolutionChanged(newValue);
+        }
     }
 
     private Camera GetPauseCanvasEventCamera()
@@ -749,6 +872,23 @@ public class PauseManager : MonoBehaviour
         }
     }
 
+    private static bool WasLeftMouseReleasedThisFrame()
+    {
+        if (Mouse.current != null)
+        {
+            return Mouse.current.leftButton.wasReleasedThisFrame;
+        }
+
+        try
+        {
+            return Input.GetMouseButtonUp(0);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     private static bool IsLeftMousePressed()
     {
         if (Mouse.current != null)
@@ -767,7 +907,7 @@ public class PauseManager : MonoBehaviour
     }
 
     // =========================================================================
-    // AUDIO SLIDER HANDLERS (MUSIC & EVERY OTHER SOUND / SFX)
+    // AUDIO & GRAPHICS SLIDER / TOGGLE HANDLERS
     // =========================================================================
 
     public void OnMusicVolumeChanged(float value)
@@ -813,7 +953,40 @@ public class PauseManager : MonoBehaviour
             qualitySlider.SetValueWithoutNotify(step);
         }
         GlobalQualitySettings.SetQualityLevel(step);
-        UpdateQualityLabelText(step);
+        UpdateGraphicsControlLabels();
+    }
+
+    public void OnResolutionChanged(float value)
+    {
+        if (isUpdatingSlidersInternally) return;
+
+        int step = Mathf.Clamp(Mathf.RoundToInt(value), GlobalQualitySettings.MinResolutionLevel, GlobalQualitySettings.MaxResolutionLevel);
+        if (resolutionSlider != null && Mathf.Abs(resolutionSlider.value - step) > 0.01f)
+        {
+            resolutionSlider.SetValueWithoutNotify(step);
+        }
+        GlobalQualitySettings.SetResolutionLevel(step);
+        UpdateGraphicsControlLabels();
+    }
+
+    public void OnDrawnShaderToggleClicked()
+    {
+        if (lastDrawnToggleFrame == Time.frameCount) return;
+        lastDrawnToggleFrame = Time.frameCount;
+        lastMenuActionFrame = Time.frameCount;
+
+        GlobalQualitySettings.SetDrawnShaderEnabled(!GlobalQualitySettings.DrawnShaderEnabled);
+        UpdateGraphicsControlLabels();
+    }
+
+    public void OnPixelationToggleClicked()
+    {
+        if (lastPixelationToggleFrame == Time.frameCount) return;
+        lastPixelationToggleFrame = Time.frameCount;
+        lastMenuActionFrame = Time.frameCount;
+
+        GlobalQualitySettings.SetPixelationEnabled(!GlobalQualitySettings.PixelationEnabled);
+        UpdateGraphicsControlLabels();
     }
 
     private void UpdateQualityLabelText(int step)
@@ -821,6 +994,34 @@ public class PauseManager : MonoBehaviour
         if (qualityLabelText != null)
         {
             qualityLabelText.text = $"QUALITY: {GlobalQualitySettings.GetQualityTierName(step)}";
+        }
+    }
+
+    private void UpdateGraphicsControlLabels()
+    {
+        UpdateQualityLabelText(GlobalQualitySettings.QualityLevel);
+
+        if (resolutionLabelText != null)
+        {
+            resolutionLabelText.text = $"RESOLUTION: {GlobalQualitySettings.GetResolutionScaleLabel(GlobalQualitySettings.ResolutionLevel)}";
+        }
+        if (drawnShaderToggleLabel != null)
+        {
+            drawnShaderToggleLabel.text = $"DIRTY SHADER: {(GlobalQualitySettings.DrawnShaderEnabled ? "ON" : "OFF")}";
+        }
+        if (drawnShaderToggleButton != null)
+        {
+            Image img = drawnShaderToggleButton.GetComponent<Image>();
+            if (img != null) img.color = GlobalQualitySettings.DrawnShaderEnabled ? new Color(0.84f, 0.96f, 0.86f, 1f) : new Color(0.74f, 0.74f, 0.78f, 1f);
+        }
+        if (pixelationToggleLabel != null)
+        {
+            pixelationToggleLabel.text = $"PIXELATION: {(GlobalQualitySettings.PixelationEnabled ? "ON" : "OFF")}";
+        }
+        if (pixelationToggleButton != null)
+        {
+            Image img = pixelationToggleButton.GetComponent<Image>();
+            if (img != null) img.color = GlobalQualitySettings.PixelationEnabled ? new Color(0.84f, 0.96f, 0.86f, 1f) : new Color(0.74f, 0.74f, 0.78f, 1f);
         }
     }
 
@@ -844,6 +1045,7 @@ public class PauseManager : MonoBehaviour
         float currentSfx = GlobalAudioSettings.SfxVolume;
         float currentSens = GlobalAudioSettings.MouseSensitivity;
         int currentQuality = GlobalQualitySettings.QualityLevel;
+        int currentResolution = GlobalQualitySettings.ResolutionLevel;
 
         if (musicVolumeSlider != null)
         {
@@ -866,7 +1068,14 @@ public class PauseManager : MonoBehaviour
             qualitySlider.wholeNumbers = true;
             qualitySlider.SetValueWithoutNotify(currentQuality);
         }
-        UpdateQualityLabelText(currentQuality);
+        if (resolutionSlider != null)
+        {
+            resolutionSlider.minValue = GlobalQualitySettings.MinResolutionLevel;
+            resolutionSlider.maxValue = GlobalQualitySettings.MaxResolutionLevel;
+            resolutionSlider.wholeNumbers = true;
+            resolutionSlider.SetValueWithoutNotify(currentResolution);
+        }
+        UpdateGraphicsControlLabels();
 
         isUpdatingSlidersInternally = false;
     }
@@ -1082,6 +1291,10 @@ public class PauseManager : MonoBehaviour
         {
             settingsPanel.transform.localScale = Vector3.one;
         }
+        if (graphicsPanel != null && graphicsPanel.transform.localScale == Vector3.zero)
+        {
+            graphicsPanel.transform.localScale = Vector3.one;
+        }
 
         // Keep PauseCanvas above AdjustableACES_OverlayCanvas (32750) and substance overlays (32760-32765)
         pauseCanvas.sortingOrder = 32766;
@@ -1090,6 +1303,7 @@ public class PauseManager : MonoBehaviour
         NormalizeSliderVisualAlignment(sfxVolumeSlider);
         NormalizeSliderVisualAlignment(sensitivitySlider);
         NormalizeSliderVisualAlignment(qualitySlider);
+        NormalizeSliderVisualAlignment(resolutionSlider);
 
         GraphicRaycaster raycaster = pauseCanvas.GetComponent<GraphicRaycaster>();
         if (raycaster == null)
@@ -1324,6 +1538,11 @@ public class PauseManager : MonoBehaviour
                 Transform t = pauseCanvas.transform.Find("SettingsPanel");
                 if (t != null) settingsPanel = t.gameObject;
             }
+            if (graphicsPanel == null)
+            {
+                Transform t = pauseCanvas.transform.Find("GraphicsPanel");
+                if (t != null) graphicsPanel = t.gameObject;
+            }
 
             if (resumeButton == null || settingsButton == null || endRunButton == null || backFromSettingsButton == null)
             {
@@ -1334,103 +1553,196 @@ public class PauseManager : MonoBehaviour
                     if (resumeButton == null && n.Contains("resume")) resumeButton = btns[i];
                     else if (settingsButton == null && n.Contains("settings")) settingsButton = btns[i];
                     else if (endRunButton == null && (n.Contains("end") || n.Contains("run"))) endRunButton = btns[i];
-                    else if (backFromSettingsButton == null && n.Contains("back")) backFromSettingsButton = btns[i];
+                    else if (backFromSettingsButton == null && n.Contains("back") && (graphicsPanel == null || !btns[i].transform.IsChildOf(graphicsPanel.transform))) backFromSettingsButton = btns[i];
                 }
             }
 
-            if (musicVolumeSlider == null || sfxVolumeSlider == null || sensitivitySlider == null || qualitySlider == null)
+            if (musicVolumeSlider == null || sfxVolumeSlider == null || sensitivitySlider == null)
             {
                 Slider[] sliders = pauseCanvas.GetComponentsInChildren<Slider>(true);
                 for (int i = 0; i < sliders.Length; i++)
                 {
                     string n = sliders[i].name.ToLowerInvariant();
-                    if (qualitySlider == null && n.Contains("quality")) qualitySlider = sliders[i];
-                    else if (sensitivitySlider == null && (n.Contains("sens") || n.Contains("mouse"))) sensitivitySlider = sliders[i];
+                    if (sensitivitySlider == null && (n.Contains("sens") || n.Contains("mouse"))) sensitivitySlider = sliders[i];
                     else if (musicVolumeSlider == null && n.Contains("music")) musicVolumeSlider = sliders[i];
                     else if (sfxVolumeSlider == null && (n.Contains("sfx") || n.Contains("sound"))) sfxVolumeSlider = sliders[i];
                 }
             }
 
-            EnsureQualitySliderInExistingSettingsPanel();
+            EnsureGraphicsSubPanelInExistingPauseMenu();
         }
 
         EnsureHudPauseButtonSetup();
     }
 
-    private void EnsureQualitySliderInExistingSettingsPanel()
+    private void EnsureGraphicsSubPanelInExistingPauseMenu()
     {
-        if (settingsPanel == null) return;
+        if (pauseCanvas == null || settingsPanel == null) return;
 
-        Transform rootTr = settingsPanel.transform;
-
-        if (qualityLabelText == null)
+        Transform sRoot = settingsPanel.transform;
+        if (sRoot is RectTransform settingsRT)
         {
-            TextMeshProUGUI[] tmps = settingsPanel.GetComponentsInChildren<TextMeshProUGUI>(true);
-            for (int i = 0; i < tmps.Length; i++)
-            {
-                if (tmps[i] != null && tmps[i].name.IndexOf("Quality", StringComparison.OrdinalIgnoreCase) >= 0)
-                {
-                    qualityLabelText = tmps[i];
-                    break;
-                }
-            }
+            settingsRT.sizeDelta = new Vector2(Mathf.Max(settingsRT.sizeDelta.x, 660f), Mathf.Max(settingsRT.sizeDelta.y, 580f));
         }
 
-        if (qualitySlider == null && sensitivitySlider != null)
+        // Hide any legacy inline QualityLabel / QualitySlider left inside SettingsPanel
+        Transform legacyQLabel = sRoot.Find("QualityLabel");
+        if (legacyQLabel != null) legacyQLabel.gameObject.SetActive(false);
+        Transform legacyQSlider = sRoot.Find("QualitySlider");
+        if (legacyQSlider != null) legacyQSlider.gameObject.SetActive(false);
+        qualitySlider = null;
+        qualityLabelText = null;
+
+        // Space Audio & Sensitivity rows + place GRAPHICS button inside SettingsPanel
+        if (sRoot.Find("SettingsTitle") is RectTransform stRT) stRT.anchoredPosition = new Vector2(0f, 228f);
+        if (sRoot.Find("MusicLabel") is RectTransform mlRT) mlRT.anchoredPosition = new Vector2(0f, 172f);
+        if (musicVolumeSlider != null && musicVolumeSlider.transform is RectTransform msRT) msRT.anchoredPosition = new Vector2(0f, 136f);
+        if (sRoot.Find("SfxLabel") is RectTransform sflRT) sflRT.anchoredPosition = new Vector2(0f, 90f);
+        if (sfxVolumeSlider != null && sfxVolumeSlider.transform is RectTransform sfsRT) sfsRT.anchoredPosition = new Vector2(0f, 54f);
+        if (sRoot.Find("SensitivityLabel") is RectTransform selRT) selRT.anchoredPosition = new Vector2(0f, 8f);
+        if (sensitivitySlider != null && sensitivitySlider.transform is RectTransform sesRT) sesRT.anchoredPosition = new Vector2(0f, -28f);
+
+        Button pauseBtnTemplate = backFromSettingsButton != null ? backFromSettingsButton : (settingsButton != null ? settingsButton : resumeButton);
+        Slider pauseSliderTemplate = sensitivitySlider != null ? sensitivitySlider : (sfxVolumeSlider != null ? sfxVolumeSlider : musicVolumeSlider);
+        TMP_FontAsset fontAsset = qualityLabelText != null ? qualityLabelText.font
+            : (backFromSettingsButton != null ? backFromSettingsButton.GetComponentInChildren<TextMeshProUGUI>(true)?.font : TMP_Settings.defaultFontAsset);
+        if (fontAsset == null) fontAsset = TMP_Settings.defaultFontAsset;
+
+        if (graphicsButton == null)
         {
-            if (rootTr is RectTransform settingsRT)
+            Transform existingGfxBtn = sRoot.Find("GraphicsButton");
+            if (existingGfxBtn != null) graphicsButton = existingGfxBtn.GetComponent<Button>();
+        }
+        if (graphicsButton == null)
+        {
+            graphicsButton = pauseBtnTemplate != null
+                ? ClonePauseButton(pauseBtnTemplate, sRoot, "GraphicsButton", "GRAPHICS", new Vector2(0f, -108f), new Vector2(320f, 56f))
+                : CreateRuntimeButton("GraphicsButton", sRoot, "GRAPHICS", fontAsset, new Vector2(0f, -108f), new Vector2(320f, 56f), new Color(0.92f, 0.92f, 0.92f, 1f));
+        }
+        if (backFromSettingsButton != null && backFromSettingsButton.transform is RectTransform bkRT)
+        {
+            bkRT.anchoredPosition = new Vector2(0f, -198f);
+        }
+
+        // Build or resolve GraphicsPanel under PauseCanvas matching scene art
+        if (graphicsPanel == null)
+        {
+            Transform existingGfxPanel = pauseCanvas.transform.Find("GraphicsPanel");
+            if (existingGfxPanel != null) graphicsPanel = existingGfxPanel.gameObject;
+        }
+
+        if (graphicsPanel == null)
+        {
+            graphicsPanel = new GameObject("GraphicsPanel", typeof(RectTransform));
+            graphicsPanel.layer = settingsPanel.layer;
+            graphicsPanel.transform.SetParent(pauseCanvas.transform, false);
+            RectTransform gfxRT = graphicsPanel.GetComponent<RectTransform>();
+            if (sRoot is RectTransform srcRT)
             {
-                settingsRT.sizeDelta = new Vector2(Mathf.Max(settingsRT.sizeDelta.x, 660f), Mathf.Max(settingsRT.sizeDelta.y, 580f));
+                gfxRT.anchorMin = srcRT.anchorMin;
+                gfxRT.anchorMax = srcRT.anchorMax;
+                gfxRT.pivot = srcRT.pivot;
+                gfxRT.anchoredPosition = srcRT.anchoredPosition;
+                gfxRT.localScale = Vector3.one;
+            }
+            gfxRT.sizeDelta = new Vector2(660f, 620f);
+            Image srcBg = settingsPanel.GetComponent<Image>();
+            if (srcBg != null && srcBg.enabled)
+            {
+                Image gfxBg = graphicsPanel.AddComponent<Image>();
+                gfxBg.sprite = srcBg.sprite;
+                gfxBg.type = srcBg.type;
+                gfxBg.color = srcBg.color;
+                gfxBg.material = srcBg.material;
             }
 
-            Transform settingsTitle = rootTr.Find("SettingsTitle");
-            Transform musicLabel = rootTr.Find("MusicLabel");
-            Transform sfxLabel = rootTr.Find("SfxLabel");
-            Transform sensLabel = rootTr.Find("SensitivityLabel");
-
-            Transform labelTemplate = sensLabel != null ? sensLabel : musicLabel;
-            if (labelTemplate != null)
+            Transform settingsTitleTr = sRoot.Find("SettingsTitle");
+            if (settingsTitleTr != null)
             {
-                GameObject qLabelObj = Instantiate(labelTemplate.gameObject, rootTr);
-                qLabelObj.name = "QualityLabel";
-                qualityLabelText = qLabelObj.GetComponent<TextMeshProUGUI>();
-                if (qLabelObj.transform is RectTransform qlRT)
+                GameObject gtObj = Instantiate(settingsTitleTr.gameObject, graphicsPanel.transform);
+                gtObj.name = "GraphicsTitle";
+                if (gtObj.transform is RectTransform gtRT)
                 {
-                    qlRT.anchoredPosition = new Vector2(0f, -74f);
-                    qlRT.sizeDelta = new Vector2(480f, 40f);
+                    gtRT.anchoredPosition = new Vector2(0f, 248f);
+                    gtRT.sizeDelta = new Vector2(500f, 75f);
                 }
+                TextMeshProUGUI gtTmp = gtObj.GetComponent<TextMeshProUGUI>();
+                if (gtTmp != null) gtTmp.text = "GRAPHICS";
             }
             else
             {
-                qualityLabelText = CreateRuntimeText("QualityLabel", rootTr, "QUALITY: ULTRA", TMP_Settings.defaultFontAsset, 30f, new Vector2(0f, -74f), new Vector2(480f, 40f), Color.white);
+                CreateRuntimeText("GraphicsTitle", graphicsPanel.transform, "GRAPHICS", fontAsset, 50f, new Vector2(0f, 248f), new Vector2(500f, 75f), Color.white);
             }
 
-            GameObject qSliderObj = Instantiate(sensitivitySlider.gameObject, rootTr);
-            qSliderObj.name = "QualitySlider";
-            qualitySlider = qSliderObj.GetComponent<Slider>();
-            if (qualitySlider != null)
+            Transform labelTemplateTr = sRoot.Find("SensitivityLabel") ?? sRoot.Find("SfxLabel");
+            qualityLabelText = ClonePauseLabel(labelTemplateTr, graphicsPanel.transform, "QualityLabel", $"QUALITY: {GlobalQualitySettings.GetQualityTierName(GlobalQualitySettings.QualityLevel)}", fontAsset, 28f, new Vector2(0f, 188f), new Vector2(520f, 38f));
+            qualitySlider = pauseSliderTemplate != null
+                ? ClonePauseSlider(pauseSliderTemplate, graphicsPanel.transform, "QualitySlider", new Vector2(0f, 150f), new Vector2(440f, 34f))
+                : CreateRuntimeSlider("QualitySlider", graphicsPanel.transform, new Vector2(0f, 150f), new Vector2(440f, 34f));
+
+            resolutionLabelText = ClonePauseLabel(labelTemplateTr, graphicsPanel.transform, "ResolutionLabel", $"RESOLUTION: {GlobalQualitySettings.GetResolutionScaleLabel(GlobalQualitySettings.ResolutionLevel)}", fontAsset, 28f, new Vector2(0f, 102f), new Vector2(520f, 38f));
+            resolutionSlider = pauseSliderTemplate != null
+                ? ClonePauseSlider(pauseSliderTemplate, graphicsPanel.transform, "ResolutionSlider", new Vector2(0f, 64f), new Vector2(440f, 34f))
+                : CreateRuntimeSlider("ResolutionSlider", graphicsPanel.transform, new Vector2(0f, 64f), new Vector2(440f, 34f));
+
+            drawnShaderToggleButton = pauseBtnTemplate != null
+                ? ClonePauseButton(pauseBtnTemplate, graphicsPanel.transform, "DrawnShaderToggleButton", "DIRTY SHADER: ON", new Vector2(0f, -4f), new Vector2(390f, 52f))
+                : CreateRuntimeButton("DrawnShaderToggleButton", graphicsPanel.transform, "DIRTY SHADER: ON", fontAsset, new Vector2(0f, -4f), new Vector2(390f, 52f), new Color(0.84f, 0.96f, 0.86f, 1f));
+            drawnShaderToggleLabel = drawnShaderToggleButton.GetComponentInChildren<TextMeshProUGUI>(true);
+
+            pixelationToggleButton = pauseBtnTemplate != null
+                ? ClonePauseButton(pauseBtnTemplate, graphicsPanel.transform, "PixelationToggleButton", "PIXELATION: OFF", new Vector2(0f, -72f), new Vector2(390f, 52f))
+                : CreateRuntimeButton("PixelationToggleButton", graphicsPanel.transform, "PIXELATION: OFF", fontAsset, new Vector2(0f, -72f), new Vector2(390f, 52f), new Color(0.74f, 0.74f, 0.78f, 1f));
+            pixelationToggleLabel = pixelationToggleButton.GetComponentInChildren<TextMeshProUGUI>(true);
+
+            backFromGraphicsButton = pauseBtnTemplate != null
+                ? ClonePauseButton(pauseBtnTemplate, graphicsPanel.transform, "BackFromGraphicsButton", "BACK", new Vector2(0f, -198f), new Vector2(280f, 62f))
+                : CreateRuntimeButton("BackFromGraphicsButton", graphicsPanel.transform, "BACK", fontAsset, new Vector2(0f, -198f), new Vector2(280f, 62f), new Color(0.92f, 0.92f, 0.92f, 1f));
+        }
+        else
+        {
+            Image srcBg = settingsPanel.GetComponent<Image>();
+            Image existingGfxBg = graphicsPanel.GetComponent<Image>();
+            if (existingGfxBg != null && (srcBg == null || !srcBg.enabled))
             {
-                qualitySlider.onValueChanged = new Slider.SliderEvent();
+                existingGfxBg.enabled = false;
             }
-            if (qSliderObj.transform is RectTransform qsRT)
+            Slider[] gfxSliders = graphicsPanel.GetComponentsInChildren<Slider>(true);
+            for (int i = 0; i < gfxSliders.Length; i++)
             {
-                qsRT.anchoredPosition = new Vector2(0f, -110f);
+                if (gfxSliders[i] == null) continue;
+                string n = gfxSliders[i].name.ToLowerInvariant();
+                if (qualitySlider == null && n.Contains("quality")) qualitySlider = gfxSliders[i];
+                else if (resolutionSlider == null && n.Contains("resolution")) resolutionSlider = gfxSliders[i];
             }
 
-            // Re-space all 4 rows cleanly inside SettingsPanel
-            if (settingsTitle is RectTransform stRT) stRT.anchoredPosition = new Vector2(0f, 228f);
-            if (musicLabel is RectTransform mlRT) mlRT.anchoredPosition = new Vector2(0f, 172f);
-            if (musicVolumeSlider != null && musicVolumeSlider.transform is RectTransform msRT) msRT.anchoredPosition = new Vector2(0f, 136f);
-
-            if (sfxLabel is RectTransform sflRT) sflRT.anchoredPosition = new Vector2(0f, 90f);
-            if (sfxVolumeSlider != null && sfxVolumeSlider.transform is RectTransform sfsRT) sfsRT.anchoredPosition = new Vector2(0f, 54f);
-
-            if (sensLabel is RectTransform selRT) selRT.anchoredPosition = new Vector2(0f, 8f);
-            if (sensitivitySlider != null && sensitivitySlider.transform is RectTransform sesRT) sesRT.anchoredPosition = new Vector2(0f, -28f);
-
-            if (backFromSettingsButton != null && backFromSettingsButton.transform is RectTransform bkRT)
+            Button[] gfxBtns = graphicsPanel.GetComponentsInChildren<Button>(true);
+            for (int i = 0; i < gfxBtns.Length; i++)
             {
-                bkRT.anchoredPosition = new Vector2(0f, -198f);
+                if (gfxBtns[i] == null) continue;
+                string n = gfxBtns[i].name.ToLowerInvariant();
+                if (drawnShaderToggleButton == null && n.Contains("drawn"))
+                {
+                    drawnShaderToggleButton = gfxBtns[i];
+                    drawnShaderToggleLabel = gfxBtns[i].GetComponentInChildren<TextMeshProUGUI>(true);
+                }
+                else if (pixelationToggleButton == null && n.Contains("pixel"))
+                {
+                    pixelationToggleButton = gfxBtns[i];
+                    pixelationToggleLabel = gfxBtns[i].GetComponentInChildren<TextMeshProUGUI>(true);
+                }
+                else if (backFromGraphicsButton == null && n.Contains("back"))
+                {
+                    backFromGraphicsButton = gfxBtns[i];
+                }
+            }
+
+            TextMeshProUGUI[] gfxTmps = graphicsPanel.GetComponentsInChildren<TextMeshProUGUI>(true);
+            for (int i = 0; i < gfxTmps.Length; i++)
+            {
+                if (gfxTmps[i] == null) continue;
+                if (qualityLabelText == null && gfxTmps[i].name.IndexOf("Quality", StringComparison.OrdinalIgnoreCase) >= 0) qualityLabelText = gfxTmps[i];
+                else if (resolutionLabelText == null && gfxTmps[i].name.IndexOf("Resolution", StringComparison.OrdinalIgnoreCase) >= 0) resolutionLabelText = gfxTmps[i];
             }
         }
 
@@ -1440,7 +1752,18 @@ public class PauseManager : MonoBehaviour
             qualitySlider.maxValue = GlobalQualitySettings.MaxQualityLevel;
             qualitySlider.wholeNumbers = true;
         }
-        UpdateQualityLabelText(GlobalQualitySettings.QualityLevel);
+        if (resolutionSlider != null)
+        {
+            resolutionSlider.minValue = GlobalQualitySettings.MinResolutionLevel;
+            resolutionSlider.maxValue = GlobalQualitySettings.MaxResolutionLevel;
+            resolutionSlider.wholeNumbers = true;
+        }
+
+        if (!isPaused && graphicsPanel != null)
+        {
+            graphicsPanel.SetActive(false);
+        }
+        UpdateGraphicsControlLabels();
     }
 
     public void EnsureHudPauseButtonSetup()
@@ -1558,6 +1881,11 @@ public class PauseManager : MonoBehaviour
             settingsButton.onClick.RemoveListener(OpenSettings);
             settingsButton.onClick.AddListener(OpenSettings);
         }
+        if (graphicsButton != null)
+        {
+            graphicsButton.onClick.RemoveListener(OpenGraphicsSettings);
+            graphicsButton.onClick.AddListener(OpenGraphicsSettings);
+        }
         if (endRunButton != null)
         {
             endRunButton.onClick.RemoveListener(EndRun);
@@ -1567,6 +1895,21 @@ public class PauseManager : MonoBehaviour
         {
             backFromSettingsButton.onClick.RemoveListener(CloseSettings);
             backFromSettingsButton.onClick.AddListener(CloseSettings);
+        }
+        if (backFromGraphicsButton != null)
+        {
+            backFromGraphicsButton.onClick.RemoveListener(CloseGraphicsSettings);
+            backFromGraphicsButton.onClick.AddListener(CloseGraphicsSettings);
+        }
+        if (drawnShaderToggleButton != null)
+        {
+            drawnShaderToggleButton.onClick.RemoveListener(OnDrawnShaderToggleClicked);
+            drawnShaderToggleButton.onClick.AddListener(OnDrawnShaderToggleClicked);
+        }
+        if (pixelationToggleButton != null)
+        {
+            pixelationToggleButton.onClick.RemoveListener(OnPixelationToggleClicked);
+            pixelationToggleButton.onClick.AddListener(OnPixelationToggleClicked);
         }
         if (musicVolumeSlider != null)
         {
@@ -1592,6 +1935,14 @@ public class PauseManager : MonoBehaviour
             qualitySlider.wholeNumbers = true;
             qualitySlider.onValueChanged.RemoveListener(OnQualityChanged);
             qualitySlider.onValueChanged.AddListener(OnQualityChanged);
+        }
+        if (resolutionSlider != null)
+        {
+            resolutionSlider.minValue = GlobalQualitySettings.MinResolutionLevel;
+            resolutionSlider.maxValue = GlobalQualitySettings.MaxResolutionLevel;
+            resolutionSlider.wholeNumbers = true;
+            resolutionSlider.onValueChanged.RemoveListener(OnResolutionChanged);
+            resolutionSlider.onValueChanged.AddListener(OnResolutionChanged);
         }
     }
 
@@ -1670,13 +2021,132 @@ public class PauseManager : MonoBehaviour
         sensitivitySlider.minValue = GlobalAudioSettings.MinMouseSensitivity;
         sensitivitySlider.maxValue = GlobalAudioSettings.MaxMouseSensitivity;
 
-        qualityLabelText = CreateRuntimeText("QualityLabel", settingsPanel.transform, $"QUALITY: {GlobalQualitySettings.GetQualityTierName(GlobalQualitySettings.QualityLevel)}", fontAsset, 30f, new Vector2(0f, -74f), new Vector2(480f, 40f), Color.white);
-        qualitySlider = CreateRuntimeSlider("QualitySlider", settingsPanel.transform, new Vector2(0f, -110f), new Vector2(440f, 34f));
+        graphicsButton = CreateRuntimeButton("GraphicsButton", settingsPanel.transform, "GRAPHICS", fontAsset, new Vector2(0f, -108f), new Vector2(320f, 56f), new Color(0.88f, 0.92f, 0.98f, 1f));
+        backFromSettingsButton = CreateRuntimeButton("BackButton", settingsPanel.transform, "BACK", fontAsset, new Vector2(0f, -198f), new Vector2(280f, 62f), new Color(0.92f, 0.92f, 0.92f, 1f));
+
+        graphicsPanel = new GameObject("GraphicsPanel", typeof(RectTransform));
+        graphicsPanel.layer = 5;
+        graphicsPanel.transform.SetParent(canvasObj.transform, false);
+        RectTransform gfxRT = graphicsPanel.GetComponent<RectTransform>();
+        gfxRT.sizeDelta = new Vector2(660f, 620f);
+        Image gfxBg = graphicsPanel.AddComponent<Image>();
+        gfxBg.color = new Color(0.08f, 0.08f, 0.10f, 0.92f);
+
+        CreateRuntimeText("GraphicsTitle", graphicsPanel.transform, "GRAPHICS", fontAsset, 50f, new Vector2(0f, 248f), new Vector2(500f, 75f), Color.white);
+        qualityLabelText = CreateRuntimeText("QualityLabel", graphicsPanel.transform, $"QUALITY: {GlobalQualitySettings.GetQualityTierName(GlobalQualitySettings.QualityLevel)}", fontAsset, 28f, new Vector2(0f, 188f), new Vector2(520f, 38f), Color.white);
+        qualitySlider = CreateRuntimeSlider("QualitySlider", graphicsPanel.transform, new Vector2(0f, 150f), new Vector2(440f, 34f));
         qualitySlider.minValue = GlobalQualitySettings.MinQualityLevel;
         qualitySlider.maxValue = GlobalQualitySettings.MaxQualityLevel;
         qualitySlider.wholeNumbers = true;
 
-        backFromSettingsButton = CreateRuntimeButton("BackButton", settingsPanel.transform, "BACK", fontAsset, new Vector2(0f, -198f), new Vector2(280f, 62f), new Color(0.92f, 0.92f, 0.92f, 1f));
+        resolutionLabelText = CreateRuntimeText("ResolutionLabel", graphicsPanel.transform, $"RESOLUTION: {GlobalQualitySettings.GetResolutionScaleLabel(GlobalQualitySettings.ResolutionLevel)}", fontAsset, 28f, new Vector2(0f, 102f), new Vector2(520f, 38f), Color.white);
+        resolutionSlider = CreateRuntimeSlider("ResolutionSlider", graphicsPanel.transform, new Vector2(0f, 64f), new Vector2(440f, 34f));
+        resolutionSlider.minValue = GlobalQualitySettings.MinResolutionLevel;
+        resolutionSlider.maxValue = GlobalQualitySettings.MaxResolutionLevel;
+        resolutionSlider.wholeNumbers = true;
+
+        drawnShaderToggleButton = CreateRuntimeButton("DrawnShaderToggleButton", graphicsPanel.transform, "DIRTY SHADER: ON", fontAsset, new Vector2(0f, -4f), new Vector2(390f, 52f), new Color(0.84f, 0.96f, 0.86f, 1f));
+        drawnShaderToggleLabel = drawnShaderToggleButton.GetComponentInChildren<TextMeshProUGUI>(true);
+
+        pixelationToggleButton = CreateRuntimeButton("PixelationToggleButton", graphicsPanel.transform, "PIXELATION: OFF", fontAsset, new Vector2(0f, -72f), new Vector2(390f, 52f), new Color(0.74f, 0.74f, 0.78f, 1f));
+        pixelationToggleLabel = pixelationToggleButton.GetComponentInChildren<TextMeshProUGUI>(true);
+
+        backFromGraphicsButton = CreateRuntimeButton("BackFromGraphicsButton", graphicsPanel.transform, "BACK", fontAsset, new Vector2(0f, -198f), new Vector2(280f, 62f), new Color(0.92f, 0.92f, 0.92f, 1f));
+        graphicsPanel.SetActive(false);
+    }
+
+    private static Button ClonePauseButton(Button template, Transform parent, string name, string label, Vector2 anchoredPos, Vector2 sizeDelta)
+    {
+        GameObject clone = Instantiate(template.gameObject, parent);
+        clone.name = name;
+        clone.SetActive(true);
+
+        if (clone.transform is RectTransform rt)
+        {
+            rt.anchorMin = new Vector2(0.5f, 0.5f);
+            rt.anchorMax = new Vector2(0.5f, 0.5f);
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.anchoredPosition = anchoredPos;
+            rt.sizeDelta = sizeDelta;
+            rt.localScale = Vector3.one;
+        }
+
+        Button btn = clone.GetComponent<Button>();
+        if (btn != null)
+        {
+            btn.onClick = new Button.ButtonClickedEvent();
+            btn.interactable = true;
+        }
+
+        TextMeshProUGUI tmp = clone.GetComponentInChildren<TextMeshProUGUI>(true);
+        if (tmp != null)
+        {
+            tmp.text = label;
+            tmp.enableAutoSizing = true;
+            tmp.fontSizeMin = 14f;
+            tmp.fontSizeMax = 32f;
+        }
+
+        return btn;
+    }
+
+    private static TextMeshProUGUI ClonePauseLabel(Transform templateTr, Transform parent, string name, string text, TMP_FontAsset fallbackFont, float fontSize, Vector2 anchoredPos, Vector2 sizeDelta)
+    {
+        if (templateTr == null)
+        {
+            return CreateRuntimeText(name, parent, text, fallbackFont, fontSize, anchoredPos, sizeDelta, Color.white);
+        }
+
+        GameObject clone = Instantiate(templateTr.gameObject, parent);
+        clone.name = name;
+        clone.SetActive(true);
+
+        if (clone.transform is RectTransform rt)
+        {
+            rt.anchorMin = new Vector2(0.5f, 0.5f);
+            rt.anchorMax = new Vector2(0.5f, 0.5f);
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.anchoredPosition = anchoredPos;
+            rt.sizeDelta = sizeDelta;
+            rt.localScale = Vector3.one;
+        }
+
+        TextMeshProUGUI tmp = clone.GetComponent<TextMeshProUGUI>();
+        if (tmp != null)
+        {
+            tmp.text = text;
+            tmp.fontSize = fontSize;
+            tmp.alignment = TextAlignmentOptions.Center;
+            tmp.raycastTarget = false;
+        }
+
+        return tmp;
+    }
+
+    private static Slider ClonePauseSlider(Slider template, Transform parent, string name, Vector2 anchoredPos, Vector2 sizeDelta)
+    {
+        GameObject clone = Instantiate(template.gameObject, parent);
+        clone.name = name;
+        clone.SetActive(true);
+
+        if (clone.transform is RectTransform rt)
+        {
+            rt.anchorMin = new Vector2(0.5f, 0.5f);
+            rt.anchorMax = new Vector2(0.5f, 0.5f);
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.anchoredPosition = anchoredPos;
+            rt.sizeDelta = sizeDelta;
+            rt.localScale = Vector3.one;
+        }
+
+        Slider slider = clone.GetComponent<Slider>();
+        if (slider != null)
+        {
+            slider.onValueChanged = new Slider.SliderEvent();
+            slider.interactable = true;
+        }
+
+        return slider;
     }
 
     private static TextMeshProUGUI CreateRuntimeText(string name, Transform parent, string text, TMP_FontAsset font, float size, Vector2 pos, Vector2 sizeDelta, Color color)

@@ -310,11 +310,14 @@ namespace Story
                 // Do not auto-ring random or unlock calls while the tutorial sequence is active
                 if (TutorialManager.IsTutorialActive) return;
 
-                elapsedSinceLastUnlockWave += Time.deltaTime;
+                if (TVFocusController.Instance != null && TVFocusController.Instance.IsInFocusMode)
+                {
+                    elapsedSinceLastUnlockWave += Time.deltaTime;
+                }
 
                 if (UpgradeManager.Instance != null)
                 {
-                    decimal wallet = UpgradeManager.Instance.bouncer != null ? UpgradeManager.Instance.bouncer.currentMoney : 0m;
+                    double wallet = UpgradeManager.Instance.bouncer != null ? UpgradeManager.Instance.bouncer.currentMoney : 0.0;
                     if (UpgradeManager.Instance.ShouldTriggerNextUnknownUnlockCall(wallet, elapsedSinceLastUnlockWave))
                     {
                         isCurrentRingUnknownUnlock = true;

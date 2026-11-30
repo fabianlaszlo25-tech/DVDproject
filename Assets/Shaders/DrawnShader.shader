@@ -373,8 +373,9 @@ Shader "Custom/DrawnShader"
             half4 fragDrawn(Varyings input) : SV_Target
             {
                 UNITY_SETUP_INSTANCE_ID(input);
-                if (_DrawnShaderGlobalDisabled > 0.5 || _EffectEnabled < 0.5 || _EffectIntensity <= 0.001)
+                if (unity_OrthoParams.w > 0.5 || _DrawnShaderGlobalDisabled > 0.5 || _EffectEnabled < 0.5 || _EffectIntensity <= 0.001)
                 {
+                    clip(-1);
                     return half4(0.5, 0.5, 0.5, 1.0);
                 }
 

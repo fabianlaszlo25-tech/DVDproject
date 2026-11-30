@@ -355,16 +355,16 @@ public class BuyableBoosterProp : MonoBehaviour
         }
     }
 
-    public decimal GetInflatedPrice()
+    public double GetInflatedPrice()
     {
-        float mult = BarManager.Instance != null ? BarManager.Instance.CurrentInflationMultiplier : 1f;
-        return (decimal)(price * mult);
+        double mult = BarManager.Instance != null ? BarManager.Instance.CurrentInflationMultiplier : 1.0;
+        return (double)price * mult;
     }
 
     private string FormatHoverText()
     {
-        decimal currentPrice = GetInflatedPrice();
-        string text = $"{propName} - ${currentPrice:0.00}";
+        double currentPrice = GetInflatedPrice();
+        string text = $"{propName} - {CurrencyFormatter.Format(currentPrice)}";
         if (!string.IsNullOrWhiteSpace(effectDescription))
         {
             text += $"\n{effectDescription}";
@@ -414,7 +414,7 @@ public class BuyableBoosterProp : MonoBehaviour
         if (state != State.Idle) return;
 
         // Check if the player has enough money before starting the hold (scaled by inflation)
-        decimal cost = GetInflatedPrice();
+        double cost = GetInflatedPrice();
         if (economyBouncer != null && economyBouncer.currentMoney < cost)
         {
             if (cantAffordSound != null) audioSource.PlayOneShot(cantAffordSound);
@@ -434,7 +434,7 @@ public class BuyableBoosterProp : MonoBehaviour
 
     private IEnumerator ShowNotEnoughMoneyFeedback()
     {
-        interactable.hoverText = $"{propName} - ${GetInflatedPrice():0.00}\n{notEnoughMoneyPrompt}";
+        interactable.hoverText = $"{propName} - {CurrencyFormatter.Format(GetInflatedPrice())}\n{notEnoughMoneyPrompt}";
         yield return new WaitForSeconds(1.2f);
         UpdateHoverText();
         denyMessageRoutine = null;
@@ -491,7 +491,7 @@ public class BuyableBoosterProp : MonoBehaviour
 
     private void TryCompletePurchase()
     {
-        decimal cost = GetInflatedPrice();
+        double cost = GetInflatedPrice();
 
         // Spend the money through DVDLogoBouncer
         if (economyBouncer != null && !economyBouncer.TrySpendMoney(cost))

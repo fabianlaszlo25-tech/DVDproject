@@ -29,6 +29,8 @@ public class MainMenuController : MonoBehaviour
     public GameObject mainButtonsPanel;
     [Tooltip("Panel containing the Music & SFX audio sliders and Back button.")]
     public GameObject settingsPanel;
+    [Tooltip("Sub-panel under Settings containing Quality, Resolution, Drawn Shader, and Pixelation options.")]
+    public GameObject graphicsPanel;
     [Tooltip("Panel asking whether the player wants to play With Tutorial or Without Tutorial.")]
     public GameObject tutorialPromptPanel;
 
@@ -43,16 +45,24 @@ public class MainMenuController : MonoBehaviour
     public Button playWithoutTutorialButton;
     public Button backFromTutorialButton;
 
-    [Header("Settings Panel UI")]
+    [Header("Settings & Graphics Panel UI")]
     public Slider musicVolumeSlider;
     public Slider sfxVolumeSlider;
     public Slider sensitivitySlider;
     public Slider qualitySlider;
+    public Slider resolutionSlider;
     public TextMeshProUGUI musicValueText;
     public TextMeshProUGUI sfxValueText;
     public TextMeshProUGUI sensitivityValueText;
     public TextMeshProUGUI qualityValueText;
+    public TextMeshProUGUI resolutionValueText;
+    public Button graphicsButton;
     public Button backFromSettingsButton;
+    public Button backFromGraphicsButton;
+    public Button drawnShaderToggleButton;
+    public TextMeshProUGUI drawnShaderToggleLabel;
+    public Button pixelationToggleButton;
+    public TextMeshProUGUI pixelationToggleLabel;
 
     [Header("Visual & Transition Settings")]
     public TMP_FontAsset fontAsset;
@@ -70,6 +80,7 @@ public class MainMenuController : MonoBehaviour
 
     private CanvasGroup mainButtonsCanvasGroup;
     private CanvasGroup settingsCanvasGroup;
+    private CanvasGroup graphicsCanvasGroup;
     private CanvasGroup tutorialPromptCanvasGroup;
     private Coroutine transitionRoutine;
     private bool isTransitioning = false;
@@ -78,8 +89,11 @@ public class MainMenuController : MonoBehaviour
 
     private Vector2 mainButtonsBasePos;
     private Vector2 settingsBasePos;
+    private Vector2 graphicsBasePos;
     private Vector2 tutorialPromptBasePos;
     private bool hasRecordedBasePositions = false;
+    private int lastDrawnToggleFrame = -1;
+    private int lastPixelationToggleFrame = -1;
 
     private void Awake()
     {
@@ -187,6 +201,7 @@ public class MainMenuController : MonoBehaviour
         {
             RunSaveManager.Instance.ResetRunForNewGame();
         }
+        RunSaveManager.SetNoTutorialTestSandbox(!withTutorial);
 
         // 2. Record whether to play with or without the tutorial
         TutorialManager.SetMenuTutorialChoice(withTutorial);
@@ -207,6 +222,7 @@ public class MainMenuController : MonoBehaviour
     {
         if (isTransitioning) return;
         isTransitioning = true;
+        RunSaveManager.SetNoTutorialTestSandbox(false);
         PlayClickSound();
 
         if (sceneLoaderFade == null) sceneLoaderFade = FindObjectOfType<SceneLoaderFade>(true);
@@ -278,6 +294,36 @@ public class MainMenuController : MonoBehaviour
             toSettings));
     }
 
+    public void SwitchToGraphics(bool toGraphics)
+    {
+        if (transitionRoutine != null)
+        {
+            StopCoroutine(transitionRoutine);
+        }
+        EnsureCanvasGroups();
+        RecordBasePositions();
+        transitionRoutine = StartCoroutine(TransitionPanelsRoutine(
+            toGraphics ? settingsCanvasGroup : graphicsCanvasGroup,
+            toGraphics ? graphicsCanvasGroup : settingsCanvasGroup,
+            toGraphics ? settingsBasePos : graphicsBasePos,
+            toGraphics ? graphicsBasePos : settingsBasePos,
+            toGraphics));
+    }
+
+    public void OnGraphicsClicked()
+    {
+        if (isTransitioning) return;
+        PlayClickSound();
+        SwitchToGraphics(true);
+    }
+
+    public void OnBackFromGraphicsClicked()
+    {
+        if (isTransitioning) return;
+        PlayClickSound();
+        SwitchToGraphics(false);
+    }
+
     public void SwitchToTutorialPrompt(bool toPrompt)
     {
         if (transitionRoutine != null)
@@ -285,6 +331,7 @@ public class MainMenuController : MonoBehaviour
             StopCoroutine(transitionRoutine);
         }
         EnsureTutorialPromptPanel();
+        EnsureMenuCanvasOnUiLayer();
         EnsureCanvasGroups();
         RecordBasePositions();
         transitionRoutine = StartCoroutine(TransitionPanelsRoutine(
@@ -307,7 +354,7 @@ public class MainMenuController : MonoBehaviour
         isTransitioning = true;
         activeDraggedSlider = null;
 
-        if (incoming == settingsCanvasGroup)
+        if (incoming == settingsCanvasGroup || incoming == graphicsCanvasGroup)
         {
             SyncSlidersToGlobalAudio();
         }
@@ -348,6 +395,8 @@ public class MainMenuController : MonoBehaviour
         outgoing.alpha = 0f;
         outgoing.gameObject.SetActive(false);
         if (outgoingRT != null) outgoingRT.anchoredPosition = outBase;
+        outgoing.interactable = false;
+        outgoing.blocksRaycasts = false;
 
         incoming.alpha = 1f;
         if (incomingRT != null) incomingRT.anchoredPosition = inBase;
@@ -356,6 +405,23 @@ public class MainMenuController : MonoBehaviour
 
         isTransitioning = false;
         transitionRoutine = null;
+    }
+
+    private void EnsureMenuCanvasOnUiLayer()
+    {
+        int uiLayer = LayerMask.NameToLayer("UI");
+        if (uiLayer < 0) uiLayer = 5;
+
+        Canvas rootCanvas = GetComponentInParent<Canvas>();
+        if (rootCanvas == null && mainButtonsPanel != null) rootCanvas = mainButtonsPanel.GetComponentInParent<Canvas>();
+        if (rootCanvas == null && settingsPanel != null) rootCanvas = settingsPanel.GetComponentInParent<Canvas>();
+        if (rootCanvas == null) return;
+
+        Transform[] all = rootCanvas.GetComponentsInChildren<Transform>(true);
+        for (int i = 0; i < all.Length; i++)
+        {
+            if (all[i] != null) all[i].gameObject.layer = uiLayer;
+        }
     }
 
     private void EnsureCanvasGroups()
@@ -370,6 +436,12 @@ public class MainMenuController : MonoBehaviour
         {
             settingsCanvasGroup = settingsPanel.GetComponent<CanvasGroup>();
             if (settingsCanvasGroup == null) settingsCanvasGroup = settingsPanel.AddComponent<CanvasGroup>();
+        }
+
+        if (graphicsPanel != null && graphicsCanvasGroup == null)
+        {
+            graphicsCanvasGroup = graphicsPanel.GetComponent<CanvasGroup>();
+            if (graphicsCanvasGroup == null) graphicsCanvasGroup = graphicsPanel.AddComponent<CanvasGroup>();
         }
 
         if (tutorialPromptPanel != null && tutorialPromptCanvasGroup == null)
@@ -395,6 +467,12 @@ public class MainMenuController : MonoBehaviour
             if (rt != null) settingsBasePos = rt.anchoredPosition;
         }
 
+        if (graphicsPanel != null)
+        {
+            RectTransform rt = graphicsPanel.GetComponent<RectTransform>();
+            if (rt != null) graphicsBasePos = rt.anchoredPosition;
+        }
+
         if (tutorialPromptPanel != null)
         {
             RectTransform rt = tutorialPromptPanel.GetComponent<RectTransform>();
@@ -405,7 +483,7 @@ public class MainMenuController : MonoBehaviour
     }
 
     // =========================================================================
-    // AUDIO SETTINGS & SLIDERS
+    // AUDIO & GRAPHICS SETTINGS / SLIDERS
     // =========================================================================
 
     public void OnMusicSliderChanged(float value)
@@ -453,6 +531,39 @@ public class MainMenuController : MonoBehaviour
         UpdateSliderLabels();
     }
 
+    public void OnResolutionSliderChanged(float value)
+    {
+        if (isUpdatingSlidersInternally) return;
+
+        int step = Mathf.Clamp(Mathf.RoundToInt(value), GlobalQualitySettings.MinResolutionLevel, GlobalQualitySettings.MaxResolutionLevel);
+        if (resolutionSlider != null && Mathf.Abs(resolutionSlider.value - step) > 0.01f)
+        {
+            resolutionSlider.SetValueWithoutNotify(step);
+        }
+        GlobalQualitySettings.SetResolutionLevel(step);
+        UpdateSliderLabels();
+    }
+
+    public void OnDrawnShaderToggleClicked()
+    {
+        if (lastDrawnToggleFrame == Time.frameCount) return;
+        lastDrawnToggleFrame = Time.frameCount;
+
+        PlayClickSound();
+        GlobalQualitySettings.SetDrawnShaderEnabled(!GlobalQualitySettings.DrawnShaderEnabled);
+        UpdateSliderLabels();
+    }
+
+    public void OnPixelationToggleClicked()
+    {
+        if (lastPixelationToggleFrame == Time.frameCount) return;
+        lastPixelationToggleFrame = Time.frameCount;
+
+        PlayClickSound();
+        GlobalQualitySettings.SetPixelationEnabled(!GlobalQualitySettings.PixelationEnabled);
+        UpdateSliderLabels();
+    }
+
     private void SyncSlidersToGlobalAudio()
     {
         isUpdatingSlidersInternally = true;
@@ -478,6 +589,13 @@ public class MainMenuController : MonoBehaviour
                 qualitySlider.maxValue = GlobalQualitySettings.MaxQualityLevel;
                 qualitySlider.wholeNumbers = true;
                 qualitySlider.SetValueWithoutNotify(GlobalQualitySettings.QualityLevel);
+            }
+            if (resolutionSlider != null)
+            {
+                resolutionSlider.minValue = GlobalQualitySettings.MinResolutionLevel;
+                resolutionSlider.maxValue = GlobalQualitySettings.MaxResolutionLevel;
+                resolutionSlider.wholeNumbers = true;
+                resolutionSlider.SetValueWithoutNotify(GlobalQualitySettings.ResolutionLevel);
             }
             UpdateSliderLabels();
         }
@@ -505,6 +623,31 @@ public class MainMenuController : MonoBehaviour
         {
             int step = Mathf.Clamp(Mathf.RoundToInt(qualitySlider.value), GlobalQualitySettings.MinQualityLevel, GlobalQualitySettings.MaxQualityLevel);
             qualityValueText.text = GlobalQualitySettings.GetQualityTierName(step);
+        }
+        if (resolutionValueText != null && resolutionSlider != null)
+        {
+            int step = Mathf.Clamp(Mathf.RoundToInt(resolutionSlider.value), GlobalQualitySettings.MinResolutionLevel, GlobalQualitySettings.MaxResolutionLevel);
+            resolutionValueText.text = GlobalQualitySettings.GetResolutionScaleLabel(step);
+        }
+        if (drawnShaderToggleLabel != null)
+        {
+            drawnShaderToggleLabel.text = $"DIRTY SHADER: {(GlobalQualitySettings.DrawnShaderEnabled ? "ON" : "OFF")}";
+            drawnShaderToggleLabel.color = Color.white;
+        }
+        if (drawnShaderToggleButton != null)
+        {
+            Image img = drawnShaderToggleButton.GetComponent<Image>();
+            if (img != null) img.color = GlobalQualitySettings.DrawnShaderEnabled ? new Color(0.08f, 0.42f, 0.62f, 1f) : new Color(0.06f, 0.13f, 0.22f, 1f);
+        }
+        if (pixelationToggleLabel != null)
+        {
+            pixelationToggleLabel.text = $"PIXELATION: {(GlobalQualitySettings.PixelationEnabled ? "ON" : "OFF")}";
+            pixelationToggleLabel.color = Color.white;
+        }
+        if (pixelationToggleButton != null)
+        {
+            Image img = pixelationToggleButton.GetComponent<Image>();
+            if (img != null) img.color = GlobalQualitySettings.PixelationEnabled ? new Color(0.08f, 0.42f, 0.62f, 1f) : new Color(0.06f, 0.13f, 0.22f, 1f);
         }
     }
 
@@ -684,10 +827,11 @@ public class MainMenuController : MonoBehaviour
                 }
             }
 
-            EnsureQualitySliderUI();
+            EnsureGraphicsSubMenuUI();
         }
 
         EnsureTutorialPromptPanel();
+        EnsureMenuCanvasOnUiLayer();
         EnsureCanvasGroups();
         RecordBasePositions();
 
@@ -700,6 +844,18 @@ public class MainMenuController : MonoBehaviour
                 settingsCanvasGroup.alpha = 0f;
                 settingsCanvasGroup.interactable = false;
                 settingsCanvasGroup.blocksRaycasts = false;
+            }
+        }
+
+        // Graphics panel starts hidden at runtime
+        if (graphicsPanel != null)
+        {
+            graphicsPanel.SetActive(false);
+            if (graphicsCanvasGroup != null)
+            {
+                graphicsCanvasGroup.alpha = 0f;
+                graphicsCanvasGroup.interactable = false;
+                graphicsCanvasGroup.blocksRaycasts = false;
             }
         }
 
@@ -792,9 +948,15 @@ public class MainMenuController : MonoBehaviour
         tutorialPromptPanel = panelObj;
         tutorialPromptCanvasGroup = panelObj.GetComponent<CanvasGroup>();
         tutorialPromptBasePos = dstRT != null ? dstRT.anchoredPosition : Vector2.zero;
+        tutorialPromptPanel.transform.SetAsLastSibling();
     }
 
     private Button CloneMenuButton(Button template, Transform parent, string name, string label, Vector2 anchoredPos)
+    {
+        return CloneMenuButton(template, parent, name, label, anchoredPos, Vector2.zero, 8f, 18f);
+    }
+
+    private Button CloneMenuButton(Button template, Transform parent, string name, string label, Vector2 anchoredPos, Vector2 sizeDelta, float minFontSize, float maxFontSize)
     {
         GameObject clone = Instantiate(template.gameObject, parent);
         clone.name = name;
@@ -808,6 +970,10 @@ public class MainMenuController : MonoBehaviour
         if (rt != null)
         {
             rt.anchoredPosition = anchoredPos;
+            if (sizeDelta != Vector2.zero)
+            {
+                rt.sizeDelta = sizeDelta;
+            }
         }
 
         Button btn = clone.GetComponent<Button>();
@@ -821,106 +987,235 @@ public class MainMenuController : MonoBehaviour
         {
             tmp.text = label;
             tmp.enableAutoSizing = true;
-            tmp.fontSizeMin = 8f;
-            tmp.fontSizeMax = 18f;
+            tmp.fontSizeMin = minFontSize;
+            tmp.fontSizeMax = maxFontSize;
         }
 
         return btn;
     }
 
-    private void EnsureQualitySliderUI()
+    private void EnsureGraphicsSubMenuUI()
     {
-        if (settingsPanel == null) return;
+        if (settingsPanel == null || settingsPanel.transform.parent == null) return;
 
-        Transform rootTr = settingsPanel.transform;
+        Transform sRoot = settingsPanel.transform;
+        Transform settingsTitle = sRoot.Find("SettingsTitle");
+        Transform musicLabel = sRoot.Find("MusicLabel");
+        Transform sfxLabel = sRoot.Find("SfxLabel");
+        Transform sensLabel = sRoot.Find("SensitivityLabel");
 
-        if (qualitySlider == null)
+        // Hide any legacy inline Quality slider/label/value inside SettingsPanel so Settings stays uncluttered
+        Transform legacyQLabel = sRoot.Find("QualityLabel");
+        if (legacyQLabel != null) legacyQLabel.gameObject.SetActive(false);
+        Transform legacyQValue = sRoot.Find("QualityValue");
+        if (legacyQValue != null) legacyQValue.gameObject.SetActive(false);
+        Transform legacyQSlider = sRoot.Find("QualitySlider");
+        if (legacyQSlider != null) legacyQSlider.gameObject.SetActive(false);
+        qualitySlider = null;
+        qualityValueText = null;
+
+        RectTransform settingsRT = settingsPanel.GetComponent<RectTransform>();
+        if (settingsRT != null && settingsRT.sizeDelta.y < 196f)
         {
-            Slider[] sliders = settingsPanel.GetComponentsInChildren<Slider>(true);
-            for (int i = 0; i < sliders.Length; i++)
-            {
-                if (sliders[i] != null && sliders[i].name.IndexOf("Quality", StringComparison.OrdinalIgnoreCase) >= 0)
-                {
-                    qualitySlider = sliders[i];
-                    break;
-                }
-            }
+            settingsRT.sizeDelta = new Vector2(settingsRT.sizeDelta.x, 196f);
         }
 
-        if (qualityValueText == null)
+        // Arrange Audio + Sensitivity rows + GRAPHICS button inside SettingsPanel
+        SetAnchoredPosIfRect(settingsTitle, new Vector2(0f, 80f));
+        SetAnchoredPosIfRect(musicLabel, new Vector2(-46f, 58f));
+        if (musicValueText != null) SetAnchoredPosIfRect(musicValueText.transform, new Vector2(50f, 58f));
+        if (musicVolumeSlider != null) SetAnchoredPosIfRect(musicVolumeSlider.transform, new Vector2(0f, 44f));
+
+        SetAnchoredPosIfRect(sfxLabel, new Vector2(-46f, 28f));
+        if (sfxValueText != null) SetAnchoredPosIfRect(sfxValueText.transform, new Vector2(50f, 28f));
+        if (sfxVolumeSlider != null) SetAnchoredPosIfRect(sfxVolumeSlider.transform, new Vector2(0f, 14f));
+
+        SetAnchoredPosIfRect(sensLabel, new Vector2(-46f, -2f));
+        if (sensitivityValueText != null) SetAnchoredPosIfRect(sensitivityValueText.transform, new Vector2(50f, -2f));
+        if (sensitivitySlider != null) SetAnchoredPosIfRect(sensitivitySlider.transform, new Vector2(0f, -16f));
+
+        Button templateBtn = backFromSettingsButton != null ? backFromSettingsButton : (settingsButton != null ? settingsButton : startRunButton);
+        if (graphicsButton == null)
         {
-            TextMeshProUGUI[] tmps = settingsPanel.GetComponentsInChildren<TextMeshProUGUI>(true);
-            for (int i = 0; i < tmps.Length; i++)
+            Transform existingBtn = sRoot.Find("GraphicsButton");
+            if (existingBtn != null) graphicsButton = existingBtn.GetComponent<Button>();
+            if (graphicsButton == null && templateBtn != null)
             {
-                if (tmps[i] != null && tmps[i].name.IndexOf("QualityValue", StringComparison.OrdinalIgnoreCase) >= 0)
-                {
-                    qualityValueText = tmps[i];
-                    break;
-                }
+                graphicsButton = CloneMenuButton(templateBtn, sRoot, "GraphicsButton", "GRAPHICS", new Vector2(0f, -44f), new Vector2(130f, 20f), 8f, 11f);
             }
         }
-
-        if (qualitySlider == null && sensitivitySlider != null)
+        if (graphicsButton != null)
         {
-            Transform settingsTitle = rootTr.Find("SettingsTitle");
-            Transform musicLabel = rootTr.Find("MusicLabel");
-            Transform sfxLabel = rootTr.Find("SfxLabel");
-            Transform sensLabel = rootTr.Find("SensitivityLabel");
+            SetAnchoredPosIfRect(graphicsButton.transform, new Vector2(0f, -44f));
+            if (graphicsButton.transform is RectTransform gBtnRT) gBtnRT.sizeDelta = new Vector2(130f, 20f);
+        }
 
-            RectTransform settingsRT = settingsPanel.GetComponent<RectTransform>();
-            if (settingsRT != null && settingsRT.sizeDelta.y < 196f)
+        if (backFromSettingsButton != null)
+        {
+            SetAnchoredPosIfRect(backFromSettingsButton.transform, new Vector2(0f, -74f));
+        }
+
+        // Build or locate GraphicsPanel sibling alongside SettingsPanel
+        Transform parent = settingsPanel.transform.parent;
+        if (graphicsPanel == null)
+        {
+            Transform existingGfx = parent.Find("GraphicsPanel");
+            if (existingGfx != null) graphicsPanel = existingGfx.gameObject;
+        }
+
+        if (graphicsPanel == null)
+        {
+            graphicsPanel = new GameObject("GraphicsPanel", typeof(RectTransform), typeof(CanvasGroup));
+            graphicsPanel.layer = settingsPanel.layer;
+            graphicsPanel.transform.SetParent(parent, false);
+
+            RectTransform dstRT = graphicsPanel.GetComponent<RectTransform>();
+            if (settingsRT != null)
             {
-                settingsRT.sizeDelta = new Vector2(settingsRT.sizeDelta.x, 196f);
+                dstRT.anchorMin = settingsRT.anchorMin;
+                dstRT.anchorMax = settingsRT.anchorMax;
+                dstRT.pivot = settingsRT.pivot;
+                dstRT.anchoredPosition = settingsRT.anchoredPosition;
+                dstRT.sizeDelta = new Vector2(settingsRT.sizeDelta.x, Mathf.Max(settingsRT.sizeDelta.y, 206f));
+                dstRT.localScale = settingsRT.localScale;
             }
 
+            Image srcBg = settingsPanel.GetComponent<Image>();
+            if (srcBg != null && srcBg.enabled)
+            {
+                Image dstBg = graphicsPanel.AddComponent<Image>();
+                dstBg.sprite = srcBg.sprite;
+                dstBg.type = srcBg.type;
+                dstBg.color = srcBg.color;
+                dstBg.material = srcBg.material;
+            }
+
+            Transform gRoot = graphicsPanel.transform;
+            if (settingsTitle != null)
+            {
+                GameObject tObj = Instantiate(settingsTitle.gameObject, gRoot);
+                tObj.name = "GraphicsTitle";
+                TextMeshProUGUI tTmp = tObj.GetComponent<TextMeshProUGUI>();
+                if (tTmp != null) tTmp.text = "GRAPHICS";
+                SetAnchoredPosIfRect(tObj.transform, new Vector2(0f, 84f));
+            }
+
+            // Quality row
             if (sensLabel != null)
             {
-                GameObject qLabelObj = Instantiate(sensLabel.gameObject, rootTr);
-                qLabelObj.name = "QualityLabel";
-                TextMeshProUGUI qLabelTmp = qLabelObj.GetComponent<TextMeshProUGUI>();
-                if (qLabelTmp != null) qLabelTmp.text = "QUALITY";
-                SetAnchoredPosIfRect(qLabelObj.transform, new Vector2(-50f, -32f));
+                GameObject ql = Instantiate(sensLabel.gameObject, gRoot);
+                ql.name = "QualityLabel";
+                TextMeshProUGUI qlTmp = ql.GetComponent<TextMeshProUGUI>();
+                if (qlTmp != null) qlTmp.text = "QUALITY";
+                SetAnchoredPosIfRect(ql.transform, new Vector2(-46f, 60f));
             }
-
             if (sensitivityValueText != null)
             {
-                GameObject qValObj = Instantiate(sensitivityValueText.gameObject, rootTr);
-                qValObj.name = "QualityValue";
-                qualityValueText = qValObj.GetComponent<TextMeshProUGUI>();
-                RectTransform qValRT = qValObj.GetComponent<RectTransform>();
-                if (qValRT != null)
+                GameObject qv = Instantiate(sensitivityValueText.gameObject, gRoot);
+                qv.name = "QualityValue";
+                qualityValueText = qv.GetComponent<TextMeshProUGUI>();
+                RectTransform qvRT = qv.GetComponent<RectTransform>();
+                if (qvRT != null)
                 {
-                    qValRT.anchoredPosition = new Vector2(40f, -32f);
-                    qValRT.sizeDelta = new Vector2(86f, 16f);
+                    qvRT.anchoredPosition = new Vector2(40f, 60f);
+                    qvRT.sizeDelta = new Vector2(86f, 16f);
                 }
             }
-
-            GameObject qSliderObj = Instantiate(sensitivitySlider.gameObject, rootTr);
-            qSliderObj.name = "QualitySlider";
-            qualitySlider = qSliderObj.GetComponent<Slider>();
-            if (qualitySlider != null)
+            if (sensitivitySlider != null)
             {
-                qualitySlider.onValueChanged = new Slider.SliderEvent();
+                GameObject qs = Instantiate(sensitivitySlider.gameObject, gRoot);
+                qs.name = "QualitySlider";
+                qualitySlider = qs.GetComponent<Slider>();
+                if (qualitySlider != null) qualitySlider.onValueChanged = new Slider.SliderEvent();
+                SetAnchoredPosIfRect(qs.transform, new Vector2(0f, 46f));
             }
-            SetAnchoredPosIfRect(qSliderObj.transform, new Vector2(0f, -46f));
 
-            // Space all 4 rows cleanly inside SettingsPanel
-            SetAnchoredPosIfRect(settingsTitle, new Vector2(0f, 80f));
-            SetAnchoredPosIfRect(musicLabel, new Vector2(-46f, 58f));
-            if (musicValueText != null) SetAnchoredPosIfRect(musicValueText.transform, new Vector2(50f, 58f));
-            if (musicVolumeSlider != null) SetAnchoredPosIfRect(musicVolumeSlider.transform, new Vector2(0f, 44f));
-
-            SetAnchoredPosIfRect(sfxLabel, new Vector2(-46f, 28f));
-            if (sfxValueText != null) SetAnchoredPosIfRect(sfxValueText.transform, new Vector2(50f, 28f));
-            if (sfxVolumeSlider != null) SetAnchoredPosIfRect(sfxVolumeSlider.transform, new Vector2(0f, 14f));
-
-            SetAnchoredPosIfRect(sensLabel, new Vector2(-46f, -2f));
-            if (sensitivityValueText != null) SetAnchoredPosIfRect(sensitivityValueText.transform, new Vector2(50f, -2f));
-            if (sensitivitySlider != null) SetAnchoredPosIfRect(sensitivitySlider.transform, new Vector2(0f, -16f));
-
-            if (backFromSettingsButton != null)
+            // Resolution row
+            if (sensLabel != null)
             {
-                SetAnchoredPosIfRect(backFromSettingsButton.transform, new Vector2(0f, -74f));
+                GameObject rl = Instantiate(sensLabel.gameObject, gRoot);
+                rl.name = "ResolutionLabel";
+                TextMeshProUGUI rlTmp = rl.GetComponent<TextMeshProUGUI>();
+                if (rlTmp != null) rlTmp.text = "RESOLUTION";
+                SetAnchoredPosIfRect(rl.transform, new Vector2(-46f, 28f));
+            }
+            if (sensitivityValueText != null)
+            {
+                GameObject rv = Instantiate(sensitivityValueText.gameObject, gRoot);
+                rv.name = "ResolutionValue";
+                resolutionValueText = rv.GetComponent<TextMeshProUGUI>();
+                RectTransform rvRT = rv.GetComponent<RectTransform>();
+                if (rvRT != null)
+                {
+                    rvRT.anchoredPosition = new Vector2(40f, 28f);
+                    rvRT.sizeDelta = new Vector2(86f, 16f);
+                }
+            }
+            if (sensitivitySlider != null)
+            {
+                GameObject rs = Instantiate(sensitivitySlider.gameObject, gRoot);
+                rs.name = "ResolutionSlider";
+                resolutionSlider = rs.GetComponent<Slider>();
+                if (resolutionSlider != null) resolutionSlider.onValueChanged = new Slider.SliderEvent();
+                SetAnchoredPosIfRect(rs.transform, new Vector2(0f, 14f));
+            }
+
+            if (templateBtn != null)
+            {
+                drawnShaderToggleButton = CloneMenuButton(templateBtn, gRoot, "DrawnShaderToggleButton", "DIRTY SHADER: ON", new Vector2(0f, -14f), new Vector2(155f, 20f), 7f, 10f);
+                drawnShaderToggleLabel = drawnShaderToggleButton != null ? drawnShaderToggleButton.GetComponentInChildren<TextMeshProUGUI>(true) : null;
+
+                pixelationToggleButton = CloneMenuButton(templateBtn, gRoot, "PixelationToggleButton", "PIXELATION: OFF", new Vector2(0f, -44f), new Vector2(155f, 20f), 7f, 10f);
+                pixelationToggleLabel = pixelationToggleButton != null ? pixelationToggleButton.GetComponentInChildren<TextMeshProUGUI>(true) : null;
+
+                backFromGraphicsButton = CloneMenuButton(templateBtn, gRoot, "BackFromGraphicsButton", "BACK", new Vector2(0f, -76f), new Vector2(90f, 20f), 8f, 12f);
+            }
+        }
+        else
+        {
+            Image srcBg = settingsPanel.GetComponent<Image>();
+            Image existingBg = graphicsPanel.GetComponent<Image>();
+            if (existingBg != null && (srcBg == null || !srcBg.enabled))
+            {
+                existingBg.enabled = false;
+            }
+            Slider[] gfxSliders = graphicsPanel.GetComponentsInChildren<Slider>(true);
+            for (int i = 0; i < gfxSliders.Length; i++)
+            {
+                if (gfxSliders[i] == null) continue;
+                string n = gfxSliders[i].name.ToLowerInvariant();
+                if (qualitySlider == null && n.Contains("quality")) qualitySlider = gfxSliders[i];
+                else if (resolutionSlider == null && n.Contains("resolution")) resolutionSlider = gfxSliders[i];
+            }
+
+            TextMeshProUGUI[] gfxTmps = graphicsPanel.GetComponentsInChildren<TextMeshProUGUI>(true);
+            for (int i = 0; i < gfxTmps.Length; i++)
+            {
+                if (gfxTmps[i] == null) continue;
+                string n = gfxTmps[i].name.ToLowerInvariant();
+                if (qualityValueText == null && n.Contains("qualityvalue")) qualityValueText = gfxTmps[i];
+                else if (resolutionValueText == null && n.Contains("resolutionvalue")) resolutionValueText = gfxTmps[i];
+            }
+
+            Button[] gfxBtns = graphicsPanel.GetComponentsInChildren<Button>(true);
+            for (int i = 0; i < gfxBtns.Length; i++)
+            {
+                if (gfxBtns[i] == null) continue;
+                string n = gfxBtns[i].name.ToLowerInvariant();
+                if (drawnShaderToggleButton == null && n.Contains("drawnshader"))
+                {
+                    drawnShaderToggleButton = gfxBtns[i];
+                    drawnShaderToggleLabel = gfxBtns[i].GetComponentInChildren<TextMeshProUGUI>(true);
+                }
+                else if (pixelationToggleButton == null && n.Contains("pixelation"))
+                {
+                    pixelationToggleButton = gfxBtns[i];
+                    pixelationToggleLabel = gfxBtns[i].GetComponentInChildren<TextMeshProUGUI>(true);
+                }
+                else if (backFromGraphicsButton == null && n.Contains("back"))
+                {
+                    backFromGraphicsButton = gfxBtns[i];
+                }
             }
         }
 
@@ -929,6 +1224,12 @@ public class MainMenuController : MonoBehaviour
             qualitySlider.minValue = GlobalQualitySettings.MinQualityLevel;
             qualitySlider.maxValue = GlobalQualitySettings.MaxQualityLevel;
             qualitySlider.wholeNumbers = true;
+        }
+        if (resolutionSlider != null)
+        {
+            resolutionSlider.minValue = GlobalQualitySettings.MinResolutionLevel;
+            resolutionSlider.maxValue = GlobalQualitySettings.MaxResolutionLevel;
+            resolutionSlider.wholeNumbers = true;
         }
     }
 
@@ -968,28 +1269,48 @@ public class MainMenuController : MonoBehaviour
     {
         if (startRunButton != null)
         {
-            startRunButton.onClick.RemoveListener(OnStartRunClicked);
+            startRunButton.onClick = new Button.ButtonClickedEvent();
             startRunButton.onClick.AddListener(OnStartRunClicked);
         }
         if (arcadeButton != null)
         {
-            arcadeButton.onClick.RemoveListener(OnArcadeClicked);
+            arcadeButton.onClick = new Button.ButtonClickedEvent();
             arcadeButton.onClick.AddListener(OnArcadeClicked);
         }
         if (settingsButton != null)
         {
-            settingsButton.onClick.RemoveListener(OnSettingsClicked);
+            settingsButton.onClick = new Button.ButtonClickedEvent();
             settingsButton.onClick.AddListener(OnSettingsClicked);
+        }
+        if (graphicsButton != null)
+        {
+            graphicsButton.onClick.RemoveListener(OnGraphicsClicked);
+            graphicsButton.onClick.AddListener(OnGraphicsClicked);
         }
         if (quitButton != null)
         {
-            quitButton.onClick.RemoveListener(OnQuitClicked);
+            quitButton.onClick = new Button.ButtonClickedEvent();
             quitButton.onClick.AddListener(OnQuitClicked);
         }
         if (backFromSettingsButton != null)
         {
-            backFromSettingsButton.onClick.RemoveListener(OnBackFromSettingsClicked);
+            backFromSettingsButton.onClick = new Button.ButtonClickedEvent();
             backFromSettingsButton.onClick.AddListener(OnBackFromSettingsClicked);
+        }
+        if (backFromGraphicsButton != null)
+        {
+            backFromGraphicsButton.onClick.RemoveListener(OnBackFromGraphicsClicked);
+            backFromGraphicsButton.onClick.AddListener(OnBackFromGraphicsClicked);
+        }
+        if (drawnShaderToggleButton != null)
+        {
+            drawnShaderToggleButton.onClick.RemoveListener(OnDrawnShaderToggleClicked);
+            drawnShaderToggleButton.onClick.AddListener(OnDrawnShaderToggleClicked);
+        }
+        if (pixelationToggleButton != null)
+        {
+            pixelationToggleButton.onClick.RemoveListener(OnPixelationToggleClicked);
+            pixelationToggleButton.onClick.AddListener(OnPixelationToggleClicked);
         }
         if (playWithTutorialButton != null)
         {
@@ -1031,6 +1352,14 @@ public class MainMenuController : MonoBehaviour
             qualitySlider.onValueChanged.RemoveListener(OnQualitySliderChanged);
             qualitySlider.onValueChanged.AddListener(OnQualitySliderChanged);
         }
+        if (resolutionSlider != null)
+        {
+            resolutionSlider.minValue = GlobalQualitySettings.MinResolutionLevel;
+            resolutionSlider.maxValue = GlobalQualitySettings.MaxResolutionLevel;
+            resolutionSlider.wholeNumbers = true;
+            resolutionSlider.onValueChanged.RemoveListener(OnResolutionSliderChanged);
+            resolutionSlider.onValueChanged.AddListener(OnResolutionSliderChanged);
+        }
     }
 
     // =========================================================================
@@ -1044,14 +1373,17 @@ public class MainMenuController : MonoBehaviour
         Vector2 mouseScreenPos = GetMousePosition();
         Camera uiCam = GetMenuCamera();
 
-        bool settingsActive = settingsPanel != null && settingsPanel.activeInHierarchy;
+        bool graphicsActive = graphicsPanel != null && graphicsPanel.activeInHierarchy;
+        bool settingsActive = settingsPanel != null && settingsPanel.activeInHierarchy && !graphicsActive;
         bool tutorialPromptActive = tutorialPromptPanel != null && tutorialPromptPanel.activeInHierarchy;
-        bool mainActive = mainButtonsPanel != null && mainButtonsPanel.activeInHierarchy && !settingsActive && !tutorialPromptActive;
+        bool mainActive = mainButtonsPanel != null && mainButtonsPanel.activeInHierarchy && !settingsActive && !graphicsActive && !tutorialPromptActive;
 
         bool leftPressedThisFrame = WasLeftMousePressedThisFrame();
+        bool leftReleasedThisFrame = WasLeftMouseReleasedThisFrame();
         bool leftHeld = IsLeftMousePressed();
+        bool justReleasedSliderDrag = false;
 
-        if (tutorialPromptActive && leftPressedThisFrame)
+        if (tutorialPromptActive && leftReleasedThisFrame)
         {
             if (IsScreenPointOverButton(playWithTutorialButton, mouseScreenPos, uiCam, 6f))
             {
@@ -1067,6 +1399,52 @@ public class MainMenuController : MonoBehaviour
             {
                 OnBackFromTutorialPromptClicked();
                 return;
+            }
+        }
+        else if (graphicsActive)
+        {
+            if (leftPressedThisFrame)
+            {
+                if (IsScreenPointNearSlider(qualitySlider, mouseScreenPos, uiCam, 16f))
+                {
+                    activeDraggedSlider = qualitySlider;
+                }
+                else if (IsScreenPointNearSlider(resolutionSlider, mouseScreenPos, uiCam, 16f))
+                {
+                    activeDraggedSlider = resolutionSlider;
+                }
+            }
+
+            if (activeDraggedSlider != null)
+            {
+                if (leftHeld)
+                {
+                    UpdateSliderValueFromScreenPoint(activeDraggedSlider, mouseScreenPos, uiCam);
+                }
+                else
+                {
+                    activeDraggedSlider = null;
+                    justReleasedSliderDrag = true;
+                }
+            }
+
+            if (leftReleasedThisFrame && !justReleasedSliderDrag && activeDraggedSlider == null)
+            {
+                if (IsScreenPointOverButton(drawnShaderToggleButton, mouseScreenPos, uiCam, 6f))
+                {
+                    OnDrawnShaderToggleClicked();
+                    return;
+                }
+                else if (IsScreenPointOverButton(pixelationToggleButton, mouseScreenPos, uiCam, 6f))
+                {
+                    OnPixelationToggleClicked();
+                    return;
+                }
+                else if (IsScreenPointOverButton(backFromGraphicsButton, mouseScreenPos, uiCam, 6f))
+                {
+                    OnBackFromGraphicsClicked();
+                    return;
+                }
             }
         }
         else if (settingsActive)
@@ -1085,15 +1463,6 @@ public class MainMenuController : MonoBehaviour
                 {
                     activeDraggedSlider = sensitivitySlider;
                 }
-                else if (IsScreenPointNearSlider(qualitySlider, mouseScreenPos, uiCam, 16f))
-                {
-                    activeDraggedSlider = qualitySlider;
-                }
-                else if (IsScreenPointOverButton(backFromSettingsButton, mouseScreenPos, uiCam, 6f))
-                {
-                    OnBackFromSettingsClicked();
-                    return;
-                }
             }
 
             if (activeDraggedSlider != null)
@@ -1105,10 +1474,25 @@ public class MainMenuController : MonoBehaviour
                 else
                 {
                     activeDraggedSlider = null;
+                    justReleasedSliderDrag = true;
+                }
+            }
+
+            if (leftReleasedThisFrame && !justReleasedSliderDrag && activeDraggedSlider == null)
+            {
+                if (IsScreenPointOverButton(graphicsButton, mouseScreenPos, uiCam, 6f))
+                {
+                    OnGraphicsClicked();
+                    return;
+                }
+                else if (IsScreenPointOverButton(backFromSettingsButton, mouseScreenPos, uiCam, 6f))
+                {
+                    OnBackFromSettingsClicked();
+                    return;
                 }
             }
         }
-        else if (mainActive && leftPressedThisFrame)
+        else if (mainActive && leftReleasedThisFrame)
         {
             if (IsScreenPointOverButton(startRunButton, mouseScreenPos, uiCam, 6f))
             {
@@ -1145,6 +1529,11 @@ public class MainMenuController : MonoBehaviour
     private bool WasLeftMousePressedThisFrame()
     {
         return Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame;
+    }
+
+    private bool WasLeftMouseReleasedThisFrame()
+    {
+        return Mouse.current != null && Mouse.current.leftButton.wasReleasedThisFrame;
     }
 
     private bool IsLeftMousePressed()

@@ -7,23 +7,32 @@ using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
 
 /// <summary>
-/// Global runtime Quality manager driven by the stepped "Quality" slider in Main Menu & Pause Menu.
-/// Preserves 100% of authored visuals at ULTRA (tier 4, default) and scales down:
-/// - Combined screen resolution / URP renderScale / TV RenderTexture resolutionScale
-/// - Shadow quality, cascades, distance, soft shadows, and shadowmap resolutions
-/// - MSAA & camera post anti-aliasing
-/// - SSAO half-res downsampling / toggle
-/// - Texture mipmap limit, anisotropic filtering, LOD bias, skin weights, reflection probes, soft particles, and particle raycast budget
+/// Global runtime Graphics & Quality manager driven by the Graphics sub-menu in Main Menu & Pause Menu.
+/// Separates:
+/// - Quality tier (shadows, MSAA, camera AA, SSAO, LOD bias, anisotropic filtering, skin weights, probes, particles)
+/// - Resolution scale tier (screen resolution / URP renderScale; TV screen RT resolution stays unaffected)
+/// - Drawn Shader ON/OFF toggle
+/// - Pixelation post-process ON/OFF toggle (OFF by default)
 /// </summary>
 public static class GlobalQualitySettings
 {
     public const string QualityPrefKey = "Settings_QualityLevel";
+    public const string ResolutionPrefKey = "Settings_ResolutionLevel";
+    public const string DrawnShaderPrefKey = "Settings_DrawnShaderEnabled";
+    public const string PixelationPrefKey = "Settings_PixelationEnabled";
 
     public const int MinQualityLevel = 0; // VERY LOW
     public const int MaxQualityLevel = 4; // ULTRA
     public const int DefaultQualityLevel = 4;
 
+    public const int MinResolutionLevel = 0; // 50%
+    public const int MaxResolutionLevel = 4; // 100%
+    public const int DefaultResolutionLevel = 4;
+
     private static int cachedQualityLevel = -1;
+    private static int cachedResolutionLevel = -1;
+    private static int cachedDrawnShaderEnabled = -1; // 1 = ON by default
+    private static int cachedPixelationEnabled = -1;  // 0 = OFF by default
     private static bool hasSubscribedEvents = false;
     private static bool hasCapturedBaselines = false;
 
@@ -84,7 +93,24 @@ public static class GlobalQualitySettings
         public float baseIntensity;
     }
 
+    private struct PixelationBaseline
+    {
+        public ScriptableRendererFeature feature;
+        public bool wasActive;
+        public object settingsObj;
+        public FieldInfo resolutionField;
+        public int baseResolution;
+        public FieldInfo effectMaterialField;
+        public Material effectMaterial;
+        public float basePixelSize;
+        public UniversalRendererData rendererData;
+        public LayerMask baseOpaqueMask;
+        public LayerMask baseTransparentMask;
+        public ScriptableRendererFeature crispUiFeature;
+    }
+
     private static readonly List<SsaoBaseline> ssaoBaselines = new List<SsaoBaseline>();
+    private static readonly List<PixelationBaseline> pixelationBaselines = new List<PixelationBaseline>();
     private static bool hasCapturedSsao = false;
 
     // Per-scene object baselines (keyed by GetInstanceID)
@@ -109,6 +135,45 @@ public static class GlobalQualitySettings
         }
     }
 
+    public static int ResolutionLevel
+    {
+        get
+        {
+            if (cachedResolutionLevel < MinResolutionLevel)
+            {
+                cachedResolutionLevel = Mathf.Clamp(
+                    PlayerPrefs.GetInt(ResolutionPrefKey, DefaultResolutionLevel),
+                    MinResolutionLevel,
+                    MaxResolutionLevel);
+            }
+            return cachedResolutionLevel;
+        }
+    }
+
+    public static bool DrawnShaderEnabled
+    {
+        get
+        {
+            if (cachedDrawnShaderEnabled < 0)
+            {
+                cachedDrawnShaderEnabled = PlayerPrefs.GetInt(DrawnShaderPrefKey, 1) != 0 ? 1 : 0;
+            }
+            return cachedDrawnShaderEnabled != 0;
+        }
+    }
+
+    public static bool PixelationEnabled
+    {
+        get
+        {
+            if (cachedPixelationEnabled < 0)
+            {
+                cachedPixelationEnabled = PlayerPrefs.GetInt(PixelationPrefKey, 0) != 0 ? 1 : 0;
+            }
+            return cachedPixelationEnabled != 0;
+        }
+    }
+
     public static string GetQualityTierName(int level)
     {
         int clamped = Mathf.Clamp(level, MinQualityLevel, MaxQualityLevel);
@@ -122,12 +187,28 @@ public static class GlobalQualitySettings
         }
     }
 
+    public static string GetResolutionScaleLabel(int level)
+    {
+        int clamped = Mathf.Clamp(level, MinResolutionLevel, MaxResolutionLevel);
+        switch (clamped)
+        {
+            case 0: return "50%";
+            case 1: return "62%";
+            case 2: return "75%";
+            case 3: return "88%";
+            default: return "100%";
+        }
+    }
+
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     private static void InitializeAfterSceneLoad()
     {
         EnsureEventSubscriptions();
         CaptureBaselinesIfNeeded();
         ApplyQualityLevel(QualityLevel);
+        ApplyResolutionLevel(ResolutionLevel);
+        ApplyDrawnShaderEnabled(DrawnShaderEnabled);
+        ApplyPixelationEnabled(PixelationEnabled);
     }
 
     public static void EnsureEventSubscriptions()
@@ -189,6 +270,37 @@ public static class GlobalQualitySettings
                 try { b.intensityField.SetValue(b.settingsObj, b.baseIntensity); } catch { }
             }
         }
+
+        for (int i = 0; i < pixelationBaselines.Count; i++)
+        {
+            PixelationBaseline p = pixelationBaselines[i];
+            if (p.feature != null)
+            {
+                p.feature.SetActive(p.wasActive);
+                if (p.settingsObj != null && p.resolutionField != null)
+                {
+                    try { p.resolutionField.SetValue(p.settingsObj, p.baseResolution); } catch { }
+                }
+                if (p.effectMaterial != null && p.effectMaterial.HasProperty("_PixelSize"))
+                {
+                    p.effectMaterial.SetFloat("_PixelSize", p.basePixelSize);
+                }
+            }
+
+            if (p.rendererData != null)
+            {
+                p.rendererData.opaqueLayerMask = p.baseOpaqueMask;
+                p.rendererData.transparentLayerMask = p.baseTransparentMask;
+                if (p.crispUiFeature != null)
+                {
+                    p.rendererData.rendererFeatures.Remove(p.crispUiFeature);
+                    UnityEngine.Object.DestroyImmediate(p.crispUiFeature);
+                    p.crispUiFeature = null;
+                    pixelationBaselines[i] = p;
+                }
+                p.rendererData.SetDirty();
+            }
+        }
     }
 #endif
 
@@ -203,6 +315,9 @@ public static class GlobalQualitySettings
 
         CaptureBaselinesIfNeeded();
         ApplyQualityLevel(QualityLevel);
+        ApplyResolutionLevel(ResolutionLevel);
+        ApplyDrawnShaderEnabled(DrawnShaderEnabled);
+        ApplyPixelationEnabled(PixelationEnabled);
     }
 
     public static void SetQualityLevel(int level)
@@ -217,11 +332,47 @@ public static class GlobalQualitySettings
         ApplyQualityLevel(clamped);
     }
 
+    public static void SetResolutionLevel(int level)
+    {
+        int clamped = Mathf.Clamp(level, MinResolutionLevel, MaxResolutionLevel);
+        cachedResolutionLevel = clamped;
+        PlayerPrefs.SetInt(ResolutionPrefKey, clamped);
+        PlayerPrefs.Save();
+
+        EnsureEventSubscriptions();
+        CaptureBaselinesIfNeeded();
+        ApplyResolutionLevel(clamped);
+    }
+
+    public static void SetDrawnShaderEnabled(bool enabled)
+    {
+        cachedDrawnShaderEnabled = enabled ? 1 : 0;
+        PlayerPrefs.SetInt(DrawnShaderPrefKey, cachedDrawnShaderEnabled);
+        PlayerPrefs.Save();
+
+        EnsureEventSubscriptions();
+        ApplyDrawnShaderEnabled(enabled);
+    }
+
+    public static void SetPixelationEnabled(bool enabled)
+    {
+        cachedPixelationEnabled = enabled ? 1 : 0;
+        PlayerPrefs.SetInt(PixelationPrefKey, cachedPixelationEnabled);
+        PlayerPrefs.Save();
+
+        EnsureEventSubscriptions();
+        CaptureBaselinesIfNeeded();
+        ApplyPixelationEnabled(enabled);
+    }
+
     public static void ApplyLoadedSettings()
     {
         EnsureEventSubscriptions();
         CaptureBaselinesIfNeeded();
         ApplyQualityLevel(QualityLevel);
+        ApplyResolutionLevel(ResolutionLevel);
+        ApplyDrawnShaderEnabled(DrawnShaderEnabled);
+        ApplyPixelationEnabled(PixelationEnabled);
     }
 
     private static UniversalRenderPipelineAsset GetActiveUrpAsset()
@@ -368,6 +519,83 @@ public static class GlobalQualitySettings
             hasCapturedSsao = true;
             ssaoBaselines.Clear();
             DiscoverSsaoFeatures(urp);
+            pixelationBaselines.Clear();
+            DiscoverPixelationFeatures(urp);
+        }
+    }
+
+    private static void DiscoverPixelationFeatures(UniversalRenderPipelineAsset urp)
+    {
+        if (urp == null || fiRendererDataList == null) return;
+
+        ScriptableRendererData[] dataList = fiRendererDataList.GetValue(urp) as ScriptableRendererData[];
+        if (dataList == null) return;
+
+        for (int d = 0; d < dataList.Length; d++)
+        {
+            ScriptableRendererData data = dataList[d];
+            if (data == null || data.rendererFeatures == null) continue;
+            if (!string.IsNullOrEmpty(data.name) && data.name.IndexOf("dvdlogo", StringComparison.OrdinalIgnoreCase) >= 0)
+                continue;
+
+            UniversalRendererData urd = data as UniversalRendererData;
+            UniversalRendererData targetUrd = urd;
+            LayerMask baseOpaque = targetUrd != null ? targetUrd.opaqueLayerMask : (LayerMask)(-1);
+            LayerMask baseTransparent = targetUrd != null ? targetUrd.transparentLayerMask : (LayerMask)(-1);
+
+            for (int f = 0; f < data.rendererFeatures.Count; f++)
+            {
+                ScriptableRendererFeature feat = data.rendererFeatures[f];
+                if (feat == null) continue;
+
+                string typeName = feat.GetType().Name;
+                if (typeName.IndexOf("Pixelation", StringComparison.OrdinalIgnoreCase) < 0)
+                    continue;
+
+                FieldInfo settingsField = feat.GetType().GetField("settings", AllInstanceFlags);
+                object settingsObj = settingsField != null ? settingsField.GetValue(feat) : null;
+                FieldInfo resolutionField = settingsObj != null ? settingsObj.GetType().GetField("resolution", AllInstanceFlags) : null;
+                FieldInfo effectMatField = settingsObj != null ? settingsObj.GetType().GetField("effectMaterial", AllInstanceFlags) : null;
+
+                int baseRes = 320;
+                if (settingsObj != null && resolutionField != null && resolutionField.FieldType == typeof(int))
+                {
+                    baseRes = (int)resolutionField.GetValue(settingsObj);
+                }
+
+                Material effectMat = null;
+                if (settingsObj != null && effectMatField != null)
+                {
+                    effectMat = effectMatField.GetValue(settingsObj) as Material;
+                }
+                if (effectMat == null)
+                {
+                    FieldInfo privMatField = feat.GetType().GetField("_effectMaterial", AllInstanceFlags);
+                    if (privMatField != null) effectMat = privMatField.GetValue(feat) as Material;
+                }
+
+                float basePixelSize = 1f / Mathf.Max(1, baseRes);
+                if (effectMat != null && effectMat.HasProperty("_PixelSize"))
+                {
+                    basePixelSize = effectMat.GetFloat("_PixelSize");
+                }
+
+                pixelationBaselines.Add(new PixelationBaseline
+                {
+                    feature = feat,
+                    wasActive = feat.isActive,
+                    settingsObj = settingsObj,
+                    resolutionField = resolutionField,
+                    baseResolution = baseRes,
+                    effectMaterialField = effectMatField,
+                    effectMaterial = effectMat,
+                    basePixelSize = basePixelSize,
+                    rendererData = targetUrd,
+                    baseOpaqueMask = baseOpaque,
+                    baseTransparentMask = baseTransparent,
+                    crispUiFeature = null
+                });
+            }
         }
     }
 
@@ -445,31 +673,20 @@ public static class GlobalQualitySettings
         catch { return fallback; }
     }
 
-    public static void ApplyQualityLevel(int level)
+    public static void ApplyResolutionLevel(int level)
     {
-        level = Mathf.Clamp(level, MinQualityLevel, MaxQualityLevel);
+        level = Mathf.Clamp(level, MinResolutionLevel, MaxResolutionLevel);
         CaptureBaselinesIfNeeded();
 
-        // 1. Resolution / Render Scale per tier (keep TV RenderTexture resolution untouched)
+        // Resolution / Render Scale per tier (keep TV RenderTexture resolution untouched)
         float targetCombinedScale;
-
         switch (level)
         {
-            case 0: // VERY LOW
-                targetCombinedScale = 0.50f;
-                break;
-            case 1: // LOW
-                targetCombinedScale = 0.62f;
-                break;
-            case 2: // MEDIUM
-                targetCombinedScale = 0.75f;
-                break;
-            case 3: // HIGH
-                targetCombinedScale = 0.88f;
-                break;
-            default: // 4 = ULTRA (exact authored baseline)
-                targetCombinedScale = baseUrpRenderScale;
-                break;
+            case 0: targetCombinedScale = 0.50f; break;
+            case 1: targetCombinedScale = 0.62f; break;
+            case 2: targetCombinedScale = 0.75f; break;
+            case 3: targetCombinedScale = 0.88f; break;
+            default: targetCombinedScale = baseUrpRenderScale; break;
         }
         const float tvResMultiplier = 1.0f;
 
@@ -505,7 +722,126 @@ public static class GlobalQualitySettings
 #endif
         activeUrpRenderScale = urpRenderScale;
 
-        // 2. QualitySettings globals
+        UniversalRenderPipelineAsset urp = GetActiveUrpAsset();
+        if (urp != null)
+        {
+            urp.upscalingFilter = level >= 4 ? baseUrpUpscalingFilter : UpscalingFilterSelection.Linear;
+        }
+
+        // Keep TV RenderTexture scale on DVDLogoBouncer unaffected
+        DVDLogoBouncer[] bouncers = UnityEngine.Object.FindObjectsOfType<DVDLogoBouncer>(true);
+        for (int i = 0; i < bouncers.Length; i++)
+        {
+            DVDLogoBouncer b = bouncers[i];
+            if (b == null) continue;
+            int id = b.GetInstanceID();
+            if (!originalTvResScale.TryGetValue(id, out float origScale))
+            {
+                origScale = b.resolutionScale;
+                originalTvResScale[id] = origScale;
+            }
+            b.SetQualityResolutionMultiplier(1.0f);
+        }
+    }
+
+    public static void ApplyDrawnShaderEnabled(bool enabled)
+    {
+        DrawnShaderRuntime.SetActive(enabled);
+    }
+
+    public static void ApplyPixelationEnabled(bool enabled)
+    {
+        CaptureBaselinesIfNeeded();
+
+        int uiLayer = LayerMask.NameToLayer("UI");
+        if (uiLayer < 0) uiLayer = 5;
+        int uiMask = 1 << uiLayer;
+
+        for (int i = 0; i < pixelationBaselines.Count; i++)
+        {
+            PixelationBaseline p = pixelationBaselines[i];
+            if (p.feature == null) continue;
+
+            if (enabled)
+            {
+                int targetRes = (p.baseResolution > 0 && p.baseResolution < 640) ? p.baseResolution : 440;
+                if (p.settingsObj != null && p.resolutionField != null)
+                {
+                    try { p.resolutionField.SetValue(p.settingsObj, targetRes); } catch { }
+                }
+                if (p.effectMaterial != null && p.effectMaterial.HasProperty("_PixelSize"))
+                {
+                    p.effectMaterial.SetFloat("_PixelSize", Mathf.Max(1f / Mathf.Max(1, targetRes), 0.0001f));
+                }
+                MethodInfo setMatProps = p.feature.GetType().GetMethod("SetMaterialProperties", AllInstanceFlags);
+                if (setMatProps != null)
+                {
+                    try { setMatProps.Invoke(p.feature, null); } catch { }
+                }
+                p.feature.SetActive(true);
+
+                if (p.rendererData != null)
+                {
+                    p.rendererData.opaqueLayerMask = (LayerMask)((int)p.baseOpaqueMask & ~uiMask);
+                    p.rendererData.transparentLayerMask = (LayerMask)((int)p.baseTransparentMask & ~uiMask);
+
+                    if (p.crispUiFeature == null)
+                    {
+                        var ro = ScriptableObject.CreateInstance<RenderObjects>();
+                        ro.hideFlags = HideFlags.DontSave;
+                        ro.name = "CrispUIAfterPixelation";
+                        ro.settings.passTag = "CrispUIAfterPixelation";
+                        ro.settings.Event = RenderPassEvent.BeforeRenderingPostProcessing;
+                        ro.settings.overrideMode = RenderObjects.RenderObjectsSettings.OverrideMaterialMode.None;
+                        ro.settings.overrideDepthState = false;
+                        ro.settings.filterSettings.RenderQueueType = RenderQueueType.Transparent;
+                        ro.settings.filterSettings.LayerMask = uiMask;
+
+                        int pixIdx = p.rendererData.rendererFeatures.IndexOf(p.feature);
+                        if (pixIdx >= 0 && pixIdx + 1 <= p.rendererData.rendererFeatures.Count)
+                        {
+                            p.rendererData.rendererFeatures.Insert(pixIdx + 1, ro);
+                        }
+                        else
+                        {
+                            p.rendererData.rendererFeatures.Add(ro);
+                        }
+                        ro.Create();
+                        p.crispUiFeature = ro;
+                        pixelationBaselines[i] = p;
+                    }
+
+                    if (p.crispUiFeature != null)
+                    {
+                        p.crispUiFeature.SetActive(true);
+                    }
+                    p.rendererData.SetDirty();
+                }
+            }
+            else
+            {
+                p.feature.SetActive(false);
+
+                if (p.rendererData != null)
+                {
+                    p.rendererData.opaqueLayerMask = p.baseOpaqueMask;
+                    p.rendererData.transparentLayerMask = p.baseTransparentMask;
+                    if (p.crispUiFeature != null)
+                    {
+                        p.crispUiFeature.SetActive(false);
+                    }
+                    p.rendererData.SetDirty();
+                }
+            }
+        }
+    }
+
+    public static void ApplyQualityLevel(int level)
+    {
+        level = Mathf.Clamp(level, MinQualityLevel, MaxQualityLevel);
+        CaptureBaselinesIfNeeded();
+
+        // 1. QualitySettings globals (Resolution/RenderScale handled separately by ApplyResolutionLevel)
         if (level >= 4)
         {
             QualitySettings.shadows = baseQsShadows;
@@ -546,7 +882,6 @@ public static class GlobalQualitySettings
         UniversalRenderPipelineAsset urp = GetActiveUrpAsset();
         if (urp != null)
         {
-            urp.renderScale = urpRenderScale;
             urp.upscalingFilter = level >= 4 ? baseUrpUpscalingFilter : UpscalingFilterSelection.Linear;
 
             if (level >= 4)
@@ -723,7 +1058,7 @@ public static class GlobalQualitySettings
                 originalTvResScale[id] = origScale;
             }
 
-            b.SetQualityResolutionMultiplier(tvResMultiplier);
+            b.SetQualityResolutionMultiplier(1.0f);
         }
 
         // 8. Protect baked lightmaps and shadowmasks from globalTextureMipmapLimit dark UV gutter bleed

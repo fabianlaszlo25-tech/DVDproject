@@ -209,19 +209,19 @@ public class BoosterObject : MonoBehaviour
             // --- DVDLogoBouncer Stats ---
             case BoosterStat.MoneyPerEdgeBounce:
                 if (economyBouncer != null)
-                    economyBouncer.edgeReward = CalculateDecimal(economyBouncer.edgeReward, mod);
+                    economyBouncer.edgeReward = CalculateDouble(economyBouncer.edgeReward, mod);
                 break;
 
             case BoosterStat.MoneyPerCornerBounce:
                 if (economyBouncer != null)
-                    economyBouncer.cornerReward = CalculateDecimal(economyBouncer.cornerReward, mod);
+                    economyBouncer.cornerReward = CalculateDouble(economyBouncer.cornerReward, mod);
                 break;
 
             case BoosterStat.MoneyAllBounces:
                 if (economyBouncer != null)
                 {
-                    economyBouncer.edgeReward = CalculateDecimal(economyBouncer.edgeReward, mod);
-                    economyBouncer.cornerReward = CalculateDecimal(economyBouncer.cornerReward, mod);
+                    economyBouncer.edgeReward = CalculateDouble(economyBouncer.edgeReward, mod);
+                    economyBouncer.cornerReward = CalculateDouble(economyBouncer.cornerReward, mod);
                 }
                 break;
 
@@ -409,16 +409,16 @@ public class BoosterObject : MonoBehaviour
         }
     }
 
-    private decimal CalculateDecimal(decimal current, StatModifier mod)
+    private double CalculateDouble(double current, StatModifier mod)
     {
         switch (mod.mode)
         {
             case ModifierMode.FlatAdd:
-                return System.Math.Max(0m, current + (decimal)mod.value);
+                return System.Math.Max(0.0, current + (double)mod.value);
             case ModifierMode.PercentageChange:
-                return System.Math.Max(0m, current * (decimal)(1f + (mod.value / 100f)));
+                return System.Math.Max(0.0, current * (1.0 + (mod.value / 100.0)));
             case ModifierMode.Multiply:
-                return System.Math.Max(0m, current * (decimal)mod.value);
+                return System.Math.Max(0.0, current * (double)mod.value);
             default:
                 return current;
         }

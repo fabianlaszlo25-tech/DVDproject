@@ -433,6 +433,9 @@ public class DrawnShaderTool : EditorWindow, IProcessSceneWithReport
         if (r.gameObject.name.StartsWith("Glow_", StringComparison.Ordinal))
             return false;
 
+        if (DrawnShaderRuntime.IsPermanentlyExcluded(r))
+            return false;
+
         if (r is MeshRenderer mr)
         {
             MeshFilter mf = mr.GetComponent<MeshFilter>();
@@ -592,7 +595,7 @@ public class DrawnShaderTool : EditorWindow, IProcessSceneWithReport
                         if (r == null || !RendererHasDrawnMaterial(r))
                             continue;
 
-                        bool isExcluded = FindRecordInDict(_excludedByKey, r) != null;
+                        bool isExcluded = FindRecordInDict(_excludedByKey, r) != null || DrawnShaderRuntime.IsPermanentlyExcluded(r);
                         bool isNonOpaqueOnly = !HasOpaqueBaseMaterial(r);
                         if (isExcluded || isNonOpaqueOnly)
                         {
@@ -1188,6 +1191,9 @@ public class DrawnShaderTool : EditorWindow, IProcessSceneWithReport
         {
             keptMats.AddRange(cachedBase);
         }
+
+        if (keptMats.Count == 0)
+            return;
 
         Undo.RecordObject(r, "Remove Drawn Shader Material");
         r.sharedMaterials = keptMats.ToArray();

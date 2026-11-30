@@ -2290,6 +2290,8 @@ MonoBehaviour:
   caffeinatedConsumedCount: 0
   highConsumedCount: 0
   nicotinedConsumedCount: 0
+  extraBeerUsesPerSleep: 0
+  extraNicotineUsesPerSleep: 0
   scorePerDollarEarned: 10
   scorePerDaySurvived: 250
   scorePerSubstanceConsumed: 50

@@ -28,7 +28,7 @@ public class SceneLoaderFade : MonoBehaviour
 
     public void LoadSceneWithFade(string sceneName)
     {
-        if (isLoading) return;
+        if (string.IsNullOrEmpty(sceneName) || isLoading) return;
         isLoading = true;
 
         if (gameObject.activeInHierarchy && enabled)
