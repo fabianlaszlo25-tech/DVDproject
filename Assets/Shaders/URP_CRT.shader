@@ -42,6 +42,40 @@ Shader "Hidden/Custom/URP_CRT"
             float _ScanlineCenterAlpha;
             float _ScanlineVignettePower;
 
+            float _GlobalACESAmount;
+            float _GlobalACESExposure;
+            float _GlobalACESContrast;
+            float _GlobalACESSaturation;
+
+            static const float3x3 ACESInputMat =
+            {
+                {0.59719, 0.35458, 0.04823},
+                {0.07600, 0.90834, 0.01566},
+                {0.02840, 0.13383, 0.83777}
+            };
+
+            static const float3x3 ACESOutputMat =
+            {
+                { 1.60475, -0.53108, -0.07367},
+                {-0.10208,  1.10813, -0.00605},
+                {-0.00327, -0.07276,  1.07602}
+            };
+
+            float3 RRTAndODTFit(float3 v)
+            {
+                float3 a = v * (v + 0.0245786) - 0.000090537;
+                float3 b = v * (0.983729 * v + 0.4329510) + 0.238081;
+                return a / b;
+            }
+
+            float3 UnityACESFitted(float3 x)
+            {
+                x = mul(ACESInputMat, x);
+                x = RRTAndODTFit(x);
+                x = mul(ACESOutputMat, x);
+                return saturate(x);
+            }
+
             struct Attributes
             {
                 uint vertexID : SV_VertexID;
@@ -101,6 +135,33 @@ Shader "Hidden/Custom/URP_CRT"
                 float scanline = sin(uv.y * _ScanlineCount * PI);
                 scanline = (scanline * 0.5 + 0.5) * currentScanlineStrength;
                 col.rgb -= scanline;
+
+                // Fused single-pass ACES filmic grading (skip on ortho TV cameras or when unused)
+                if (_GlobalACESAmount > 0.0001 && unity_OrthoParams.w < 0.5)
+                {
+                    float3 linearCol = max(col.rgb, 0.0);
+
+                    #if defined(UNITY_COLORSPACE_GAMMA)
+                        linearCol = pow(linearCol, 2.2);
+                    #endif
+
+                    float3 exposedLinear = linearCol * exp2(_GlobalACESExposure);
+                    float3 acesLinear = UnityACESFitted(exposedLinear);
+
+                    float luma = dot(acesLinear, float3(0.2126, 0.7152, 0.0722));
+                    acesLinear = lerp(luma.xxx, acesLinear, _GlobalACESSaturation);
+                    acesLinear = saturate((acesLinear - 0.5) * _GlobalACESContrast + 0.5);
+
+                    float amount = saturate(_GlobalACESAmount);
+                    float3 gradedLinear = saturate(lerp(linearCol, acesLinear, amount));
+                    float3 blendedLinear = lerp(saturate(linearCol), gradedLinear, amount);
+
+                    #if defined(UNITY_COLORSPACE_GAMMA)
+                        blendedLinear = pow(max(blendedLinear, 0.0), 1.0 / 2.2);
+                    #endif
+
+                    col.rgb = blendedLinear;
+                }
 
                 return col;
             }

@@ -15,20 +15,26 @@ public class WebGLPreloader : MonoBehaviour
     {
         if (loadingBar != null) loadingBar.value = 0f;
 
+        // Run initial hardware guesstimate & live GPU benchmark while keeping the DVD logo bouncing smoothly
+        bool benchmarkDone = false;
+        float benchmarkProgress = 0f;
+        StartCoroutine(RunBenchmarkWrapper(
+            p => benchmarkProgress = p,
+            () => benchmarkDone = true));
+
         LoadingScreenAnimator animator = FindObjectOfType<LoadingScreenAnimator>();
-        if (animator != null)
+        float fallbackTimer = 0f;
+        while (!benchmarkDone || (animator != null ? !animator.minimumAnimationFinished : fallbackTimer < 1f))
         {
-            while (!animator.minimumAnimationFinished)
+            fallbackTimer += Time.unscaledDeltaTime;
+            if (loadingBar != null)
             {
-                yield return null;
+                loadingBar.value = Mathf.Clamp01(benchmarkProgress * 0.25f);
             }
-        }
-        else
-        {
-            yield return new WaitForSeconds(1f);
+            yield return null;
         }
 
-        // Stream the big scene natively in the background without a preload holder
+        // Stream the big scene natively in the background after initial quality/resolution is finalized
         AsyncOperation asyncLoad = SceneManager.LoadSceneAsync(nextSceneName);
         asyncLoad.allowSceneActivation = false;
 
@@ -38,7 +44,7 @@ public class WebGLPreloader : MonoBehaviour
 
             if (loadingBar != null)
             {
-                loadingBar.value = progress;
+                loadingBar.value = 0.25f + progress * 0.75f;
             }
 
             if (asyncLoad.progress >= 0.9f)
@@ -48,5 +54,11 @@ public class WebGLPreloader : MonoBehaviour
 
             yield return null;
         }
+    }
+
+    private IEnumerator RunBenchmarkWrapper(System.Action<float> onProgress, System.Action onComplete)
+    {
+        yield return GlobalQualitySettings.RunStartupBenchmarkCoroutine(onProgress);
+        onComplete?.Invoke();
     }
 }

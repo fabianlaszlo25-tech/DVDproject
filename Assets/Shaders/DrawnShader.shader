@@ -102,6 +102,7 @@ Shader "Custom/DrawnShader"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 
             float _DrawnShaderGlobalDisabled;
+            float _DrawnShaderFastMode;
 
             CBUFFER_START(UnityPerMaterial)
                 float _EffectEnabled;
@@ -293,6 +294,50 @@ Shader "Custom/DrawnShader"
                 float p = clamp(exponent, 0.3, 1.5);
                 float invP = 1.0 / p;
 
+                if (_DrawnShaderFastMode > 0.5)
+                {
+                    float minDist1Sq = 1e9;
+                    float minDist2Sq = 1e9;
+                    float3 octantStart = step(0.5, frac(x3)) - 1.0;
+
+                    [unroll]
+                    for (int k = 0; k <= 1; k++)
+                    {
+                        [unroll]
+                        for (int j = 0; j <= 1; j++)
+                        {
+                            [unroll]
+                            for (int i = 0; i <= 1; i++)
+                            {
+                                float3 cellCoord = baseCell3 + octantStart + float3((float)i, (float)j, (float)k);
+                                float3 rand3 = Hash33(cellCoord);
+                                float3 pt3 = cellCoord + lerp(float3(0.5, 0.5, 0.5), rand3, randomness);
+                                float3 delta = x3 - pt3;
+                                float distSq = dot(delta, delta);
+
+                                if (distSq < minDist1Sq)
+                                {
+                                    minDist2Sq = minDist1Sq;
+                                    minDist1Sq = distSq;
+                                    closestPos = pt3;
+                                    closestHash = rand3;
+                                    closestDelta = delta;
+                                }
+                                else if (distSq < minDist2Sq)
+                                {
+                                    minDist2Sq = distSq;
+                                }
+                            }
+                        }
+                    }
+
+                    outVoronoiPosition = closestPos / safeScale;
+                    outCellHash = closestHash;
+                    outCellDelta = closestDelta;
+                    outBorderDist = max(sqrt(minDist2Sq) - sqrt(minDist1Sq), 0.0);
+                    return;
+                }
+
                 [unroll]
                 for (int k = -1; k <= 1; k++)
                 {
@@ -394,11 +439,15 @@ Shader "Custom/DrawnShader"
                 // ------------------------------------------------------------
                 float3 noiseRGB = BlenderNoiseTextureRGB(triCoord);
 
-                float3 macroDrift = float3(
-                    GradientNoise3D(triCoord * 0.62 + float3(5.3, 13.7, 29.1)),
-                    GradientNoise3D(triCoord * 0.62 + float3(41.9, 7.1, 63.7)),
-                    GradientNoise3D(triCoord * 0.62 + float3(79.3, 53.1, 17.9))
-                ) * _FlatSurfaceSpread;
+                float3 macroDrift = float3(0.0, 0.0, 0.0);
+                if (_DrawnShaderFastMode <= 0.5 && _FlatSurfaceSpread > 0.0001)
+                {
+                    macroDrift = float3(
+                        GradientNoise3D(triCoord * 0.62 + float3(5.3, 13.7, 29.1)),
+                        GradientNoise3D(triCoord * 0.62 + float3(41.9, 7.1, 63.7)),
+                        GradientNoise3D(triCoord * 0.62 + float3(79.3, 53.1, 17.9))
+                    ) * _FlatSurfaceSpread;
+                }
 
                 float3 referenceNormalWS = normalize(normalWS + macroDrift);
                 float3 linearLightVec = referenceNormalWS + _LinearLightFactor * (2.0 * noiseRGB - 1.0);
@@ -450,17 +499,18 @@ Shader "Custom/DrawnShader"
 
                 #if defined(_ADDITIONAL_LIGHTS) || defined(_CLUSTER_LIGHT_LOOP)
                 {
+                    uint maxAddLights = (_DrawnShaderFastMode > 0.5) ? 4u : 16u;
                     #if USE_CLUSTER_LIGHT_LOOP
                     // In Forward+ mode, _FPParams0.z is local light count and _FPParams0.w is additional directional light count.
                     // Looping directly over the visible lights in world space completely eliminates
                     // viewZ Z-Bin and 2D screen-tile boundary lines!
-                    uint totalLights = min((uint)_FPParams0.z + (uint)_FPParams0.w, 16u);
+                    uint totalLights = min((uint)_FPParams0.z + (uint)_FPParams0.w, maxAddLights);
                     [loop]
                     for (uint lightIndex = 0u; lightIndex < totalLights; lightIndex++)
                     {
                         Light addLight = GetAdditionalPerObjectLight(lightIndex, input.positionWS);
                     #else
-                    uint pixelLightCount = GetAdditionalLightsCount();
+                    uint pixelLightCount = min(GetAdditionalLightsCount(), maxAddLights);
                     for (uint lightIndex = 0u; lightIndex < pixelLightCount; ++lightIndex)
                     {
                         Light addLight = GetAdditionalLight(lightIndex, input.positionWS);

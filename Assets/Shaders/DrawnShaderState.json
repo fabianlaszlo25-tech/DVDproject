@@ -669,13 +669,13 @@
             "timestamp": "2026-11-30 01:32:42"
         },
         {
-            "key": "Assets/Scenes/07Arcade.unity::BoosterObjects[19]/NicotineInactive[6]::MeshRenderer",
+            "key": "Assets/Scenes/07Arcade.unity::dvdv[0]/dvdv (1)[6]/dvdv (3)[5]/Torus[0]::MeshRenderer",
             "globalObjectId": "",
             "scenePath": "Assets/Scenes/07Arcade.unity",
-            "hierarchyPath": "BoosterObjects[19]/NicotineInactive[6]",
-            "objectName": "NicotineInactive",
+            "hierarchyPath": "dvdv[0]/dvdv (1)[6]/dvdv (3)[5]/Torus[0]",
+            "objectName": "Torus",
             "originalMaterialCount": 1,
-            "timestamp": "2026-11-30 01:32:42"
+            "timestamp": "2026-12-01 08:48:13"
         },
         {
             "key": "Assets/Scenes/07Arcade.unity::BoosterObjects[19]/HighActive[5]::MeshRenderer",
@@ -687,67 +687,22 @@
             "timestamp": "2026-11-30 01:32:42"
         },
         {
-            "key": "Assets/Scenes/07Arcade.unity::BoosterObjects[19]/HighInactive[4]::MeshRenderer",
+            "key": "Assets/Scenes/07Arcade.unity::dvdv[0]/dvdv (1)[6]/dvdv (3)[5]/Torus.001[1]::MeshRenderer",
             "globalObjectId": "",
             "scenePath": "Assets/Scenes/07Arcade.unity",
-            "hierarchyPath": "BoosterObjects[19]/HighInactive[4]",
-            "objectName": "HighInactive",
+            "hierarchyPath": "dvdv[0]/dvdv (1)[6]/dvdv (3)[5]/Torus.001[1]",
+            "objectName": "Torus.001",
             "originalMaterialCount": 1,
-            "timestamp": "2026-11-30 01:32:42"
+            "timestamp": "2026-12-01 08:48:13"
         },
         {
-            "key": "Assets/Scenes/07Arcade.unity::BoosterObjects[19]/beerActive[3]/Bottle_LOD2[2]::MeshRenderer",
+            "key": "Assets/Scenes/07Arcade.unity::dvdv[0]/dvdv (1)[6]/dvdv (3)[5]/Torus.002[2]::MeshRenderer",
             "globalObjectId": "",
             "scenePath": "Assets/Scenes/07Arcade.unity",
-            "hierarchyPath": "BoosterObjects[19]/beerActive[3]/Bottle_LOD2[2]",
-            "objectName": "Bottle_LOD2",
+            "hierarchyPath": "dvdv[0]/dvdv (1)[6]/dvdv (3)[5]/Torus.002[2]",
+            "objectName": "Torus.002",
             "originalMaterialCount": 1,
-            "timestamp": "2026-11-30 01:32:42"
-        },
-        {
-            "key": "Assets/Scenes/07Arcade.unity::BoosterObjects[19]/beerActive[3]/Bottle_LOD1[1]::MeshRenderer",
-            "globalObjectId": "",
-            "scenePath": "Assets/Scenes/07Arcade.unity",
-            "hierarchyPath": "BoosterObjects[19]/beerActive[3]/Bottle_LOD1[1]",
-            "objectName": "Bottle_LOD1",
-            "originalMaterialCount": 1,
-            "timestamp": "2026-11-30 01:32:42"
-        },
-        {
-            "key": "Assets/Scenes/07Arcade.unity::BoosterObjects[19]/beerActive[3]/Bottle_LOD0[0]::MeshRenderer",
-            "globalObjectId": "",
-            "scenePath": "Assets/Scenes/07Arcade.unity",
-            "hierarchyPath": "BoosterObjects[19]/beerActive[3]/Bottle_LOD0[0]",
-            "objectName": "Bottle_LOD0",
-            "originalMaterialCount": 1,
-            "timestamp": "2026-11-30 01:32:42"
-        },
-        {
-            "key": "Assets/Scenes/07Arcade.unity::BoosterObjects[19]/beerInactive[2]/Bottle_LOD2[2]::MeshRenderer",
-            "globalObjectId": "",
-            "scenePath": "Assets/Scenes/07Arcade.unity",
-            "hierarchyPath": "BoosterObjects[19]/beerInactive[2]/Bottle_LOD2[2]",
-            "objectName": "Bottle_LOD2",
-            "originalMaterialCount": 1,
-            "timestamp": "2026-11-30 01:32:42"
-        },
-        {
-            "key": "Assets/Scenes/07Arcade.unity::BoosterObjects[19]/beerInactive[2]/Bottle_LOD1[1]::MeshRenderer",
-            "globalObjectId": "",
-            "scenePath": "Assets/Scenes/07Arcade.unity",
-            "hierarchyPath": "BoosterObjects[19]/beerInactive[2]/Bottle_LOD1[1]",
-            "objectName": "Bottle_LOD1",
-            "originalMaterialCount": 1,
-            "timestamp": "2026-11-30 01:32:42"
-        },
-        {
-            "key": "Assets/Scenes/07Arcade.unity::BoosterObjects[19]/beerInactive[2]/Bottle_LOD0[0]::MeshRenderer",
-            "globalObjectId": "",
-            "scenePath": "Assets/Scenes/07Arcade.unity",
-            "hierarchyPath": "BoosterObjects[19]/beerInactive[2]/Bottle_LOD0[0]",
-            "objectName": "Bottle_LOD0",
-            "originalMaterialCount": 1,
-            "timestamp": "2026-11-30 01:32:42"
+            "timestamp": "2026-12-01 08:48:13"
         },
         {
             "key": "Assets/Scenes/07Arcade.unity::BoosterObjects[19]/energyACTIVE[1]/Soda can_LOD2[2]::MeshRenderer",
@@ -774,33 +729,6 @@
             "hierarchyPath": "BoosterObjects[19]/energyACTIVE[1]/Soda can_LOD0[0]",
             "objectName": "Soda can_LOD0",
             "originalMaterialCount": 2,
-            "timestamp": "2026-11-30 01:32:42"
-        },
-        {
-            "key": "Assets/Scenes/07Arcade.unity::BoosterObjects[19]/energyINACTIVE[0]/Soda can_LOD2[2]::MeshRenderer",
-            "globalObjectId": "",
-            "scenePath": "Assets/Scenes/07Arcade.unity",
-            "hierarchyPath": "BoosterObjects[19]/energyINACTIVE[0]/Soda can_LOD2[2]",
-            "objectName": "Soda can_LOD2",
-            "originalMaterialCount": 1,
-            "timestamp": "2026-11-30 01:32:42"
-        },
-        {
-            "key": "Assets/Scenes/07Arcade.unity::BoosterObjects[19]/energyINACTIVE[0]/Soda can_LOD1[1]::MeshRenderer",
-            "globalObjectId": "",
-            "scenePath": "Assets/Scenes/07Arcade.unity",
-            "hierarchyPath": "BoosterObjects[19]/energyINACTIVE[0]/Soda can_LOD1[1]",
-            "objectName": "Soda can_LOD1",
-            "originalMaterialCount": 1,
-            "timestamp": "2026-11-30 01:32:42"
-        },
-        {
-            "key": "Assets/Scenes/07Arcade.unity::BoosterObjects[19]/energyINACTIVE[0]/Soda can_LOD0[0]::MeshRenderer",
-            "globalObjectId": "",
-            "scenePath": "Assets/Scenes/07Arcade.unity",
-            "hierarchyPath": "BoosterObjects[19]/energyINACTIVE[0]/Soda can_LOD0[0]",
-            "objectName": "Soda can_LOD0",
-            "originalMaterialCount": 1,
             "timestamp": "2026-11-30 01:32:42"
         },
         {
@@ -1242,33 +1170,6 @@
             "hierarchyPath": "Props[12]/SM_SmallTable_01[36]/SM_SmallTable_01_LOD0[0]",
             "objectName": "SM_SmallTable_01_LOD0",
             "originalMaterialCount": 2,
-            "timestamp": "2026-11-30 01:32:42"
-        },
-        {
-            "key": "Assets/Scenes/07Arcade.unity::Props[12]/Bottle 1 green dirt glass[35]/Bottle_LOD2[2]::MeshRenderer",
-            "globalObjectId": "",
-            "scenePath": "Assets/Scenes/07Arcade.unity",
-            "hierarchyPath": "Props[12]/Bottle 1 green dirt glass[35]/Bottle_LOD2[2]",
-            "objectName": "Bottle_LOD2",
-            "originalMaterialCount": 1,
-            "timestamp": "2026-11-30 01:32:42"
-        },
-        {
-            "key": "Assets/Scenes/07Arcade.unity::Props[12]/Bottle 1 green dirt glass[35]/Bottle_LOD1[1]::MeshRenderer",
-            "globalObjectId": "",
-            "scenePath": "Assets/Scenes/07Arcade.unity",
-            "hierarchyPath": "Props[12]/Bottle 1 green dirt glass[35]/Bottle_LOD1[1]",
-            "objectName": "Bottle_LOD1",
-            "originalMaterialCount": 1,
-            "timestamp": "2026-11-30 01:32:42"
-        },
-        {
-            "key": "Assets/Scenes/07Arcade.unity::Props[12]/Bottle 1 green dirt glass[35]/Bottle_LOD0[0]::MeshRenderer",
-            "globalObjectId": "",
-            "scenePath": "Assets/Scenes/07Arcade.unity",
-            "hierarchyPath": "Props[12]/Bottle 1 green dirt glass[35]/Bottle_LOD0[0]",
-            "objectName": "Bottle_LOD0",
-            "originalMaterialCount": 1,
             "timestamp": "2026-11-30 01:32:42"
         },
         {
@@ -1758,42 +1659,6 @@
             "timestamp": "2026-11-30 01:32:42"
         },
         {
-            "key": "Assets/Scenes/07Arcade.unity::Props[12]/Kitchen_Props_B_Glass_Cup_A4[17]/SM_Glass_Cup_A_LOD3[3]::MeshRenderer",
-            "globalObjectId": "",
-            "scenePath": "Assets/Scenes/07Arcade.unity",
-            "hierarchyPath": "Props[12]/Kitchen_Props_B_Glass_Cup_A4[17]/SM_Glass_Cup_A_LOD3[3]",
-            "objectName": "SM_Glass_Cup_A_LOD3",
-            "originalMaterialCount": 1,
-            "timestamp": "2026-11-30 01:32:42"
-        },
-        {
-            "key": "Assets/Scenes/07Arcade.unity::Props[12]/Kitchen_Props_B_Glass_Cup_A4[17]/SM_Glass_Cup_A_LOD2[2]::MeshRenderer",
-            "globalObjectId": "",
-            "scenePath": "Assets/Scenes/07Arcade.unity",
-            "hierarchyPath": "Props[12]/Kitchen_Props_B_Glass_Cup_A4[17]/SM_Glass_Cup_A_LOD2[2]",
-            "objectName": "SM_Glass_Cup_A_LOD2",
-            "originalMaterialCount": 1,
-            "timestamp": "2026-11-30 01:32:42"
-        },
-        {
-            "key": "Assets/Scenes/07Arcade.unity::Props[12]/Kitchen_Props_B_Glass_Cup_A4[17]/SM_Glass_Cup_A_LOD1[1]::MeshRenderer",
-            "globalObjectId": "",
-            "scenePath": "Assets/Scenes/07Arcade.unity",
-            "hierarchyPath": "Props[12]/Kitchen_Props_B_Glass_Cup_A4[17]/SM_Glass_Cup_A_LOD1[1]",
-            "objectName": "SM_Glass_Cup_A_LOD1",
-            "originalMaterialCount": 1,
-            "timestamp": "2026-11-30 01:32:42"
-        },
-        {
-            "key": "Assets/Scenes/07Arcade.unity::Props[12]/Kitchen_Props_B_Glass_Cup_A4[17]/SM_Glass_Cup_A_LOD0[0]::MeshRenderer",
-            "globalObjectId": "",
-            "scenePath": "Assets/Scenes/07Arcade.unity",
-            "hierarchyPath": "Props[12]/Kitchen_Props_B_Glass_Cup_A4[17]/SM_Glass_Cup_A_LOD0[0]",
-            "objectName": "SM_Glass_Cup_A_LOD0",
-            "originalMaterialCount": 1,
-            "timestamp": "2026-11-30 01:32:42"
-        },
-        {
             "key": "Assets/Scenes/07Arcade.unity::Props[12]/Napkin_Folded4[16]/SM_Napkin_Folded_LOD3[3]::MeshRenderer",
             "globalObjectId": "",
             "scenePath": "Assets/Scenes/07Arcade.unity",
@@ -1863,78 +1728,6 @@
             "hierarchyPath": "Props[12]/Kitchen_Props_B_Fork4_148[15]/SM_Fork_LOD0[0]",
             "objectName": "SM_Fork_LOD0",
             "originalMaterialCount": 2,
-            "timestamp": "2026-11-30 01:32:42"
-        },
-        {
-            "key": "Assets/Scenes/07Arcade.unity::Props[12]/Kitchen_Props_B_Glass_Cup_A2_109[14]/SM_Glass_Cup_A_LOD3[3]::MeshRenderer",
-            "globalObjectId": "",
-            "scenePath": "Assets/Scenes/07Arcade.unity",
-            "hierarchyPath": "Props[12]/Kitchen_Props_B_Glass_Cup_A2_109[14]/SM_Glass_Cup_A_LOD3[3]",
-            "objectName": "SM_Glass_Cup_A_LOD3",
-            "originalMaterialCount": 1,
-            "timestamp": "2026-11-30 01:32:42"
-        },
-        {
-            "key": "Assets/Scenes/07Arcade.unity::Props[12]/Kitchen_Props_B_Glass_Cup_A2_109[14]/SM_Glass_Cup_A_LOD2[2]::MeshRenderer",
-            "globalObjectId": "",
-            "scenePath": "Assets/Scenes/07Arcade.unity",
-            "hierarchyPath": "Props[12]/Kitchen_Props_B_Glass_Cup_A2_109[14]/SM_Glass_Cup_A_LOD2[2]",
-            "objectName": "SM_Glass_Cup_A_LOD2",
-            "originalMaterialCount": 1,
-            "timestamp": "2026-11-30 01:32:42"
-        },
-        {
-            "key": "Assets/Scenes/07Arcade.unity::Props[12]/Kitchen_Props_B_Glass_Cup_A2_109[14]/SM_Glass_Cup_A_LOD1[1]::MeshRenderer",
-            "globalObjectId": "",
-            "scenePath": "Assets/Scenes/07Arcade.unity",
-            "hierarchyPath": "Props[12]/Kitchen_Props_B_Glass_Cup_A2_109[14]/SM_Glass_Cup_A_LOD1[1]",
-            "objectName": "SM_Glass_Cup_A_LOD1",
-            "originalMaterialCount": 1,
-            "timestamp": "2026-11-30 01:32:42"
-        },
-        {
-            "key": "Assets/Scenes/07Arcade.unity::Props[12]/Kitchen_Props_B_Glass_Cup_A2_109[14]/SM_Glass_Cup_A_LOD0[0]::MeshRenderer",
-            "globalObjectId": "",
-            "scenePath": "Assets/Scenes/07Arcade.unity",
-            "hierarchyPath": "Props[12]/Kitchen_Props_B_Glass_Cup_A2_109[14]/SM_Glass_Cup_A_LOD0[0]",
-            "objectName": "SM_Glass_Cup_A_LOD0",
-            "originalMaterialCount": 1,
-            "timestamp": "2026-11-30 01:32:42"
-        },
-        {
-            "key": "Assets/Scenes/07Arcade.unity::Props[12]/Kitchen_Props_B_Glass_Cup_A3[13]/SM_Glass_Cup_A_LOD3[3]::MeshRenderer",
-            "globalObjectId": "",
-            "scenePath": "Assets/Scenes/07Arcade.unity",
-            "hierarchyPath": "Props[12]/Kitchen_Props_B_Glass_Cup_A3[13]/SM_Glass_Cup_A_LOD3[3]",
-            "objectName": "SM_Glass_Cup_A_LOD3",
-            "originalMaterialCount": 1,
-            "timestamp": "2026-11-30 01:32:42"
-        },
-        {
-            "key": "Assets/Scenes/07Arcade.unity::Props[12]/Kitchen_Props_B_Glass_Cup_A3[13]/SM_Glass_Cup_A_LOD2[2]::MeshRenderer",
-            "globalObjectId": "",
-            "scenePath": "Assets/Scenes/07Arcade.unity",
-            "hierarchyPath": "Props[12]/Kitchen_Props_B_Glass_Cup_A3[13]/SM_Glass_Cup_A_LOD2[2]",
-            "objectName": "SM_Glass_Cup_A_LOD2",
-            "originalMaterialCount": 1,
-            "timestamp": "2026-11-30 01:32:42"
-        },
-        {
-            "key": "Assets/Scenes/07Arcade.unity::Props[12]/Kitchen_Props_B_Glass_Cup_A3[13]/SM_Glass_Cup_A_LOD1[1]::MeshRenderer",
-            "globalObjectId": "",
-            "scenePath": "Assets/Scenes/07Arcade.unity",
-            "hierarchyPath": "Props[12]/Kitchen_Props_B_Glass_Cup_A3[13]/SM_Glass_Cup_A_LOD1[1]",
-            "objectName": "SM_Glass_Cup_A_LOD1",
-            "originalMaterialCount": 1,
-            "timestamp": "2026-11-30 01:32:42"
-        },
-        {
-            "key": "Assets/Scenes/07Arcade.unity::Props[12]/Kitchen_Props_B_Glass_Cup_A3[13]/SM_Glass_Cup_A_LOD0[0]::MeshRenderer",
-            "globalObjectId": "",
-            "scenePath": "Assets/Scenes/07Arcade.unity",
-            "hierarchyPath": "Props[12]/Kitchen_Props_B_Glass_Cup_A3[13]/SM_Glass_Cup_A_LOD0[0]",
-            "objectName": "SM_Glass_Cup_A_LOD0",
-            "originalMaterialCount": 1,
             "timestamp": "2026-11-30 01:32:42"
         },
         {
@@ -2430,24 +2223,6 @@
             "hierarchyPath": "Player[10]/forAnims[4]/Flip-flops[8]",
             "objectName": "Flip-flops",
             "originalMaterialCount": 2,
-            "timestamp": "2026-11-30 01:32:42"
-        },
-        {
-            "key": "Assets/Scenes/07Arcade.unity::Player[10]/forAnims[4]/Dummy_Transform[7]::SkinnedMeshRenderer",
-            "globalObjectId": "",
-            "scenePath": "Assets/Scenes/07Arcade.unity",
-            "hierarchyPath": "Player[10]/forAnims[4]/Dummy_Transform[7]",
-            "objectName": "Dummy_Transform",
-            "originalMaterialCount": 1,
-            "timestamp": "2026-11-30 01:32:42"
-        },
-        {
-            "key": "Assets/Scenes/07Arcade.unity::Player[10]/forAnims[4]/Dummy[6]::SkinnedMeshRenderer",
-            "globalObjectId": "",
-            "scenePath": "Assets/Scenes/07Arcade.unity",
-            "hierarchyPath": "Player[10]/forAnims[4]/Dummy[6]",
-            "objectName": "Dummy",
-            "originalMaterialCount": 1,
             "timestamp": "2026-11-30 01:32:42"
         },
         {
@@ -10731,75 +10506,12 @@
             "timestamp": "2026-11-30 01:33:17"
         },
         {
-            "key": "Assets/Scenes/01Day.unity::Props[0]/Kitchen_Props_B_Glass_Cup_A3[92]/SM_Glass_Cup_A_LOD0[0]::MeshRenderer",
-            "globalObjectId": "",
-            "scenePath": "Assets/Scenes/01Day.unity",
-            "hierarchyPath": "Props[0]/Kitchen_Props_B_Glass_Cup_A3[92]/SM_Glass_Cup_A_LOD0[0]",
-            "objectName": "SM_Glass_Cup_A_LOD0",
-            "originalMaterialCount": 1,
-            "timestamp": "2026-11-30 01:33:17"
-        },
-        {
-            "key": "Assets/Scenes/01Day.unity::Props[0]/Kitchen_Props_B_Glass_Cup_A3[92]/SM_Glass_Cup_A_LOD1[1]::MeshRenderer",
-            "globalObjectId": "",
-            "scenePath": "Assets/Scenes/01Day.unity",
-            "hierarchyPath": "Props[0]/Kitchen_Props_B_Glass_Cup_A3[92]/SM_Glass_Cup_A_LOD1[1]",
-            "objectName": "SM_Glass_Cup_A_LOD1",
-            "originalMaterialCount": 1,
-            "timestamp": "2026-11-30 01:33:17"
-        },
-        {
-            "key": "Assets/Scenes/01Day.unity::Props[0]/Kitchen_Props_B_Glass_Cup_A3[92]/SM_Glass_Cup_A_LOD2[2]::MeshRenderer",
-            "globalObjectId": "",
-            "scenePath": "Assets/Scenes/01Day.unity",
-            "hierarchyPath": "Props[0]/Kitchen_Props_B_Glass_Cup_A3[92]/SM_Glass_Cup_A_LOD2[2]",
-            "objectName": "SM_Glass_Cup_A_LOD2",
-            "originalMaterialCount": 1,
-            "timestamp": "2026-11-30 01:33:17"
-        },
-        {
-            "key": "Assets/Scenes/01Day.unity::Props[0]/Kitchen_Props_B_Glass_Cup_A3[92]/SM_Glass_Cup_A_LOD3[3]::MeshRenderer",
-            "globalObjectId": "",
-            "scenePath": "Assets/Scenes/01Day.unity",
-            "hierarchyPath": "Props[0]/Kitchen_Props_B_Glass_Cup_A3[92]/SM_Glass_Cup_A_LOD3[3]",
-            "objectName": "SM_Glass_Cup_A_LOD3",
-            "originalMaterialCount": 1,
-            "timestamp": "2026-11-30 01:33:17"
-        },
-        {
             "key": "Assets/Scenes/01Day.unity::Props[0]/Wood_Bowl_A6[93]/SM_Wood_Bowl_A_LOD0[0]::MeshRenderer",
             "globalObjectId": "",
             "scenePath": "Assets/Scenes/01Day.unity",
             "hierarchyPath": "Props[0]/Wood_Bowl_A6[93]/SM_Wood_Bowl_A_LOD0[0]",
             "objectName": "SM_Wood_Bowl_A_LOD0",
             "originalMaterialCount": 4,
-            "timestamp": "2026-11-30 01:33:17"
-        },
-        {
-            "key": "Assets/Scenes/01Day.unity::Props[0]/Kitchen_Props_B_Glass_Cup_A2_109[94]/SM_Glass_Cup_A_LOD1[1]::MeshRenderer",
-            "globalObjectId": "",
-            "scenePath": "Assets/Scenes/01Day.unity",
-            "hierarchyPath": "Props[0]/Kitchen_Props_B_Glass_Cup_A2_109[94]/SM_Glass_Cup_A_LOD1[1]",
-            "objectName": "SM_Glass_Cup_A_LOD1",
-            "originalMaterialCount": 1,
-            "timestamp": "2026-11-30 01:33:17"
-        },
-        {
-            "key": "Assets/Scenes/01Day.unity::Props[0]/Kitchen_Props_B_Glass_Cup_A2_109[94]/SM_Glass_Cup_A_LOD2[2]::MeshRenderer",
-            "globalObjectId": "",
-            "scenePath": "Assets/Scenes/01Day.unity",
-            "hierarchyPath": "Props[0]/Kitchen_Props_B_Glass_Cup_A2_109[94]/SM_Glass_Cup_A_LOD2[2]",
-            "objectName": "SM_Glass_Cup_A_LOD2",
-            "originalMaterialCount": 1,
-            "timestamp": "2026-11-30 01:33:17"
-        },
-        {
-            "key": "Assets/Scenes/01Day.unity::Props[0]/Kitchen_Props_B_Glass_Cup_A2_109[94]/SM_Glass_Cup_A_LOD3[3]::MeshRenderer",
-            "globalObjectId": "",
-            "scenePath": "Assets/Scenes/01Day.unity",
-            "hierarchyPath": "Props[0]/Kitchen_Props_B_Glass_Cup_A2_109[94]/SM_Glass_Cup_A_LOD3[3]",
-            "objectName": "SM_Glass_Cup_A_LOD3",
-            "originalMaterialCount": 1,
             "timestamp": "2026-11-30 01:33:17"
         },
         {
@@ -11340,42 +11052,6 @@
             "hierarchyPath": "Props[0]/Kitchen_Props_B_Bowl_A4_25[109]/SM_Plate_Mug_Bowl_A_LOD3[3]",
             "objectName": "SM_Plate_Mug_Bowl_A_LOD3",
             "originalMaterialCount": 4,
-            "timestamp": "2026-11-30 01:33:17"
-        },
-        {
-            "key": "Assets/Scenes/01Day.unity::Props[0]/Kitchen_Props_B_Glass_Cup_A4[110]/SM_Glass_Cup_A_LOD0[0]::MeshRenderer",
-            "globalObjectId": "",
-            "scenePath": "Assets/Scenes/01Day.unity",
-            "hierarchyPath": "Props[0]/Kitchen_Props_B_Glass_Cup_A4[110]/SM_Glass_Cup_A_LOD0[0]",
-            "objectName": "SM_Glass_Cup_A_LOD0",
-            "originalMaterialCount": 1,
-            "timestamp": "2026-11-30 01:33:17"
-        },
-        {
-            "key": "Assets/Scenes/01Day.unity::Props[0]/Kitchen_Props_B_Glass_Cup_A4[110]/SM_Glass_Cup_A_LOD1[1]::MeshRenderer",
-            "globalObjectId": "",
-            "scenePath": "Assets/Scenes/01Day.unity",
-            "hierarchyPath": "Props[0]/Kitchen_Props_B_Glass_Cup_A4[110]/SM_Glass_Cup_A_LOD1[1]",
-            "objectName": "SM_Glass_Cup_A_LOD1",
-            "originalMaterialCount": 1,
-            "timestamp": "2026-11-30 01:33:17"
-        },
-        {
-            "key": "Assets/Scenes/01Day.unity::Props[0]/Kitchen_Props_B_Glass_Cup_A4[110]/SM_Glass_Cup_A_LOD2[2]::MeshRenderer",
-            "globalObjectId": "",
-            "scenePath": "Assets/Scenes/01Day.unity",
-            "hierarchyPath": "Props[0]/Kitchen_Props_B_Glass_Cup_A4[110]/SM_Glass_Cup_A_LOD2[2]",
-            "objectName": "SM_Glass_Cup_A_LOD2",
-            "originalMaterialCount": 1,
-            "timestamp": "2026-11-30 01:33:17"
-        },
-        {
-            "key": "Assets/Scenes/01Day.unity::Props[0]/Kitchen_Props_B_Glass_Cup_A4[110]/SM_Glass_Cup_A_LOD3[3]::MeshRenderer",
-            "globalObjectId": "",
-            "scenePath": "Assets/Scenes/01Day.unity",
-            "hierarchyPath": "Props[0]/Kitchen_Props_B_Glass_Cup_A4[110]/SM_Glass_Cup_A_LOD3[3]",
-            "objectName": "SM_Glass_Cup_A_LOD3",
-            "originalMaterialCount": 1,
             "timestamp": "2026-11-30 01:33:17"
         },
         {
@@ -14529,33 +14205,6 @@
             "timestamp": "2026-11-30 01:33:17"
         },
         {
-            "key": "Assets/Scenes/01Day.unity::Props[0]/Bottle 1 green dirt glass[200]/Bottle_LOD0[0]::MeshRenderer",
-            "globalObjectId": "",
-            "scenePath": "Assets/Scenes/01Day.unity",
-            "hierarchyPath": "Props[0]/Bottle 1 green dirt glass[200]/Bottle_LOD0[0]",
-            "objectName": "Bottle_LOD0",
-            "originalMaterialCount": 1,
-            "timestamp": "2026-11-30 01:33:17"
-        },
-        {
-            "key": "Assets/Scenes/01Day.unity::Props[0]/Bottle 1 green dirt glass[200]/Bottle_LOD1[1]::MeshRenderer",
-            "globalObjectId": "",
-            "scenePath": "Assets/Scenes/01Day.unity",
-            "hierarchyPath": "Props[0]/Bottle 1 green dirt glass[200]/Bottle_LOD1[1]",
-            "objectName": "Bottle_LOD1",
-            "originalMaterialCount": 1,
-            "timestamp": "2026-11-30 01:33:17"
-        },
-        {
-            "key": "Assets/Scenes/01Day.unity::Props[0]/Bottle 1 green dirt glass[200]/Bottle_LOD2[2]::MeshRenderer",
-            "globalObjectId": "",
-            "scenePath": "Assets/Scenes/01Day.unity",
-            "hierarchyPath": "Props[0]/Bottle 1 green dirt glass[200]/Bottle_LOD2[2]",
-            "objectName": "Bottle_LOD2",
-            "originalMaterialCount": 1,
-            "timestamp": "2026-11-30 01:33:17"
-        },
-        {
             "key": "Assets/Scenes/01Day.unity::Props[0]/Trash bin 1[201]/Trash bin_LOD0[0]::MeshRenderer",
             "globalObjectId": "",
             "scenePath": "Assets/Scenes/01Day.unity",
@@ -16383,33 +16032,6 @@
             "timestamp": "2026-11-30 01:33:17"
         },
         {
-            "key": "Assets/Scenes/01Day.unity::BoosterObjects[18]/holderForTempBoosters[6]/energyINACTIVE[0]/Soda can_LOD0[0]::MeshRenderer",
-            "globalObjectId": "",
-            "scenePath": "Assets/Scenes/01Day.unity",
-            "hierarchyPath": "BoosterObjects[18]/holderForTempBoosters[6]/energyINACTIVE[0]/Soda can_LOD0[0]",
-            "objectName": "Soda can_LOD0",
-            "originalMaterialCount": 1,
-            "timestamp": "2026-11-30 01:33:17"
-        },
-        {
-            "key": "Assets/Scenes/01Day.unity::BoosterObjects[18]/holderForTempBoosters[6]/energyINACTIVE[0]/Soda can_LOD1[1]::MeshRenderer",
-            "globalObjectId": "",
-            "scenePath": "Assets/Scenes/01Day.unity",
-            "hierarchyPath": "BoosterObjects[18]/holderForTempBoosters[6]/energyINACTIVE[0]/Soda can_LOD1[1]",
-            "objectName": "Soda can_LOD1",
-            "originalMaterialCount": 1,
-            "timestamp": "2026-11-30 01:33:17"
-        },
-        {
-            "key": "Assets/Scenes/01Day.unity::BoosterObjects[18]/holderForTempBoosters[6]/energyINACTIVE[0]/Soda can_LOD2[2]::MeshRenderer",
-            "globalObjectId": "",
-            "scenePath": "Assets/Scenes/01Day.unity",
-            "hierarchyPath": "BoosterObjects[18]/holderForTempBoosters[6]/energyINACTIVE[0]/Soda can_LOD2[2]",
-            "objectName": "Soda can_LOD2",
-            "originalMaterialCount": 1,
-            "timestamp": "2026-11-30 01:33:17"
-        },
-        {
             "key": "Assets/Scenes/01Day.unity::BoosterObjects[18]/holderForTempBoosters[6]/energyACTIVE[1]/Soda can_LOD0[0]::MeshRenderer",
             "globalObjectId": "",
             "scenePath": "Assets/Scenes/01Day.unity",
@@ -16437,84 +16059,12 @@
             "timestamp": "2026-11-30 01:33:17"
         },
         {
-            "key": "Assets/Scenes/01Day.unity::BoosterObjects[18]/holderForTempBoosters[6]/beerInactive[2]/Bottle_LOD0[0]::MeshRenderer",
-            "globalObjectId": "",
-            "scenePath": "Assets/Scenes/01Day.unity",
-            "hierarchyPath": "BoosterObjects[18]/holderForTempBoosters[6]/beerInactive[2]/Bottle_LOD0[0]",
-            "objectName": "Bottle_LOD0",
-            "originalMaterialCount": 1,
-            "timestamp": "2026-11-30 01:33:17"
-        },
-        {
-            "key": "Assets/Scenes/01Day.unity::BoosterObjects[18]/holderForTempBoosters[6]/beerInactive[2]/Bottle_LOD1[1]::MeshRenderer",
-            "globalObjectId": "",
-            "scenePath": "Assets/Scenes/01Day.unity",
-            "hierarchyPath": "BoosterObjects[18]/holderForTempBoosters[6]/beerInactive[2]/Bottle_LOD1[1]",
-            "objectName": "Bottle_LOD1",
-            "originalMaterialCount": 1,
-            "timestamp": "2026-11-30 01:33:17"
-        },
-        {
-            "key": "Assets/Scenes/01Day.unity::BoosterObjects[18]/holderForTempBoosters[6]/beerInactive[2]/Bottle_LOD2[2]::MeshRenderer",
-            "globalObjectId": "",
-            "scenePath": "Assets/Scenes/01Day.unity",
-            "hierarchyPath": "BoosterObjects[18]/holderForTempBoosters[6]/beerInactive[2]/Bottle_LOD2[2]",
-            "objectName": "Bottle_LOD2",
-            "originalMaterialCount": 1,
-            "timestamp": "2026-11-30 01:33:17"
-        },
-        {
-            "key": "Assets/Scenes/01Day.unity::BoosterObjects[18]/holderForTempBoosters[6]/beerActive[3]/Bottle_LOD0[0]::MeshRenderer",
-            "globalObjectId": "",
-            "scenePath": "Assets/Scenes/01Day.unity",
-            "hierarchyPath": "BoosterObjects[18]/holderForTempBoosters[6]/beerActive[3]/Bottle_LOD0[0]",
-            "objectName": "Bottle_LOD0",
-            "originalMaterialCount": 1,
-            "timestamp": "2026-11-30 01:33:17"
-        },
-        {
-            "key": "Assets/Scenes/01Day.unity::BoosterObjects[18]/holderForTempBoosters[6]/beerActive[3]/Bottle_LOD1[1]::MeshRenderer",
-            "globalObjectId": "",
-            "scenePath": "Assets/Scenes/01Day.unity",
-            "hierarchyPath": "BoosterObjects[18]/holderForTempBoosters[6]/beerActive[3]/Bottle_LOD1[1]",
-            "objectName": "Bottle_LOD1",
-            "originalMaterialCount": 1,
-            "timestamp": "2026-11-30 01:33:17"
-        },
-        {
-            "key": "Assets/Scenes/01Day.unity::BoosterObjects[18]/holderForTempBoosters[6]/beerActive[3]/Bottle_LOD2[2]::MeshRenderer",
-            "globalObjectId": "",
-            "scenePath": "Assets/Scenes/01Day.unity",
-            "hierarchyPath": "BoosterObjects[18]/holderForTempBoosters[6]/beerActive[3]/Bottle_LOD2[2]",
-            "objectName": "Bottle_LOD2",
-            "originalMaterialCount": 1,
-            "timestamp": "2026-11-30 01:33:17"
-        },
-        {
-            "key": "Assets/Scenes/01Day.unity::BoosterObjects[18]/holderForTempBoosters[6]/HighInactive[4]::MeshRenderer",
-            "globalObjectId": "",
-            "scenePath": "Assets/Scenes/01Day.unity",
-            "hierarchyPath": "BoosterObjects[18]/holderForTempBoosters[6]/HighInactive[4]",
-            "objectName": "HighInactive",
-            "originalMaterialCount": 1,
-            "timestamp": "2026-11-30 01:33:17"
-        },
-        {
             "key": "Assets/Scenes/01Day.unity::BoosterObjects[18]/holderForTempBoosters[6]/HighActive[5]::MeshRenderer",
             "globalObjectId": "",
             "scenePath": "Assets/Scenes/01Day.unity",
             "hierarchyPath": "BoosterObjects[18]/holderForTempBoosters[6]/HighActive[5]",
             "objectName": "HighActive",
             "originalMaterialCount": 4,
-            "timestamp": "2026-11-30 01:33:17"
-        },
-        {
-            "key": "Assets/Scenes/01Day.unity::BoosterObjects[18]/holderForTempBoosters[6]/NicotineInactive[6]::MeshRenderer",
-            "globalObjectId": "",
-            "scenePath": "Assets/Scenes/01Day.unity",
-            "hierarchyPath": "BoosterObjects[18]/holderForTempBoosters[6]/NicotineInactive[6]",
-            "objectName": "NicotineInactive",
-            "originalMaterialCount": 1,
             "timestamp": "2026-11-30 01:33:17"
         },
         {
@@ -65640,24 +65190,6 @@
             "timestamp": "2026-11-30 01:32:42"
         },
         {
-            "key": "Assets/Scenes/07Arcade.unity::Player[10]/Winston[3]/Dummy_Transform[7]::SkinnedMeshRenderer",
-            "globalObjectId": "",
-            "scenePath": "Assets/Scenes/07Arcade.unity",
-            "hierarchyPath": "Player[10]/Winston[3]/Dummy_Transform[7]",
-            "objectName": "Dummy_Transform",
-            "originalMaterialCount": 1,
-            "timestamp": "2026-11-30 01:32:42"
-        },
-        {
-            "key": "Assets/Scenes/07Arcade.unity::Player[10]/Winston[3]/Dummy[6]::SkinnedMeshRenderer",
-            "globalObjectId": "",
-            "scenePath": "Assets/Scenes/07Arcade.unity",
-            "hierarchyPath": "Player[10]/Winston[3]/Dummy[6]",
-            "objectName": "Dummy",
-            "originalMaterialCount": 1,
-            "timestamp": "2026-11-30 01:32:42"
-        },
-        {
             "key": "Assets/Scenes/07Arcade.unity::Player[10]/Winston[3]/Classic Shorts[5]::SkinnedMeshRenderer",
             "globalObjectId": "",
             "scenePath": "Assets/Scenes/07Arcade.unity",
@@ -67338,15 +66870,6 @@
             "hierarchyPath": "Props[0]/Wood_Bowl_A6[93]/SM_Wood_Bowl_A_LOD3[3]",
             "objectName": "SM_Wood_Bowl_A_LOD3",
             "originalMaterialCount": 4,
-            "timestamp": "2026-11-30 01:33:17"
-        },
-        {
-            "key": "Assets/Scenes/01Day.unity::Props[0]/Kitchen_Props_B_Glass_Cup_A2_109[94]/SM_Glass_Cup_A_LOD0[0]::MeshRenderer",
-            "globalObjectId": "",
-            "scenePath": "Assets/Scenes/01Day.unity",
-            "hierarchyPath": "Props[0]/Kitchen_Props_B_Glass_Cup_A2_109[94]/SM_Glass_Cup_A_LOD0[0]",
-            "objectName": "SM_Glass_Cup_A_LOD0",
-            "originalMaterialCount": 1,
             "timestamp": "2026-11-30 01:33:17"
         },
         {
@@ -71047,6 +70570,375 @@
             "objectName": "Bottle crumple_LOD2",
             "originalMaterialCount": 5,
             "timestamp": "2026-11-30 01:35:25"
+        },
+        {
+            "key": "Assets/Scenes/07Arcade.unity::DepreciatedHolderDO NOT DELET THO[15]/DVDPILEMANAGER[0]/Canvas[0]/BUY[1]/Cube[1]::MeshRenderer",
+            "globalObjectId": "",
+            "scenePath": "Assets/Scenes/07Arcade.unity",
+            "hierarchyPath": "DepreciatedHolderDO NOT DELET THO[15]/DVDPILEMANAGER[0]/Canvas[0]/BUY[1]/Cube[1]",
+            "objectName": "Cube",
+            "originalMaterialCount": 2,
+            "timestamp": "2026-12-01 09:34:45"
+        },
+        {
+            "key": "Assets/Scenes/07Arcade.unity::DepreciatedHolderDO NOT DELET THO[15]/DVDPILEMANAGER[0]/Canvas[0]/PREV[2]/Cube (1)[1]::MeshRenderer",
+            "globalObjectId": "",
+            "scenePath": "Assets/Scenes/07Arcade.unity",
+            "hierarchyPath": "DepreciatedHolderDO NOT DELET THO[15]/DVDPILEMANAGER[0]/Canvas[0]/PREV[2]/Cube (1)[1]",
+            "objectName": "Cube (1)",
+            "originalMaterialCount": 2,
+            "timestamp": "2026-12-01 09:34:45"
+        },
+        {
+            "key": "Assets/Scenes/07Arcade.unity::DepreciatedHolderDO NOT DELET THO[15]/DVDPILEMANAGER[0]/Canvas[0]/NEXT[3]/Cube (2)[1]::MeshRenderer",
+            "globalObjectId": "",
+            "scenePath": "Assets/Scenes/07Arcade.unity",
+            "hierarchyPath": "DepreciatedHolderDO NOT DELET THO[15]/DVDPILEMANAGER[0]/Canvas[0]/NEXT[3]/Cube (2)[1]",
+            "objectName": "Cube (2)",
+            "originalMaterialCount": 2,
+            "timestamp": "2026-12-01 09:34:45"
+        },
+        {
+            "key": "Assets/Scenes/07Arcade.unity::DepreciatedHolderDO NOT DELET THO[15]/DVDPILEMANAGER[0]/Canvas[0]/CLOSE[4]/Cube (1)[1]::MeshRenderer",
+            "globalObjectId": "",
+            "scenePath": "Assets/Scenes/07Arcade.unity",
+            "hierarchyPath": "DepreciatedHolderDO NOT DELET THO[15]/DVDPILEMANAGER[0]/Canvas[0]/CLOSE[4]/Cube (1)[1]",
+            "objectName": "Cube (1)",
+            "originalMaterialCount": 2,
+            "timestamp": "2026-12-01 09:34:45"
+        },
+        {
+            "key": "Assets/Scenes/07Arcade.unity::DepreciatedHolderDO NOT DELET THO[15]/DVDPLAYERMANAGER[1]/Canvas[0]/BUY[1]/Cube[1]::MeshRenderer",
+            "globalObjectId": "",
+            "scenePath": "Assets/Scenes/07Arcade.unity",
+            "hierarchyPath": "DepreciatedHolderDO NOT DELET THO[15]/DVDPLAYERMANAGER[1]/Canvas[0]/BUY[1]/Cube[1]",
+            "objectName": "Cube",
+            "originalMaterialCount": 2,
+            "timestamp": "2026-12-01 09:34:45"
+        },
+        {
+            "key": "Assets/Scenes/07Arcade.unity::DepreciatedHolderDO NOT DELET THO[15]/DVDPLAYERMANAGER[1]/Canvas[0]/PREV[2]/Cube (2)[1]::MeshRenderer",
+            "globalObjectId": "",
+            "scenePath": "Assets/Scenes/07Arcade.unity",
+            "hierarchyPath": "DepreciatedHolderDO NOT DELET THO[15]/DVDPLAYERMANAGER[1]/Canvas[0]/PREV[2]/Cube (2)[1]",
+            "objectName": "Cube (2)",
+            "originalMaterialCount": 2,
+            "timestamp": "2026-12-01 09:34:45"
+        },
+        {
+            "key": "Assets/Scenes/07Arcade.unity::DepreciatedHolderDO NOT DELET THO[15]/DVDPLAYERMANAGER[1]/Canvas[0]/NEXT[3]/Cube (3)[1]::MeshRenderer",
+            "globalObjectId": "",
+            "scenePath": "Assets/Scenes/07Arcade.unity",
+            "hierarchyPath": "DepreciatedHolderDO NOT DELET THO[15]/DVDPLAYERMANAGER[1]/Canvas[0]/NEXT[3]/Cube (3)[1]",
+            "objectName": "Cube (3)",
+            "originalMaterialCount": 2,
+            "timestamp": "2026-12-01 09:34:45"
+        },
+        {
+            "key": "Assets/Scenes/07Arcade.unity::dvdPlayersandsuch[16]/playerbasic[0]/Object.001[0]::MeshRenderer",
+            "globalObjectId": "",
+            "scenePath": "Assets/Scenes/07Arcade.unity",
+            "hierarchyPath": "dvdPlayersandsuch[16]/playerbasic[0]/Object.001[0]",
+            "objectName": "Object.001",
+            "originalMaterialCount": 2,
+            "timestamp": "2026-12-01 09:34:45"
+        },
+        {
+            "key": "Assets/Scenes/07Arcade.unity::dvdPlayersandsuch[16]/playerbasic[0]/Object.002[1]::MeshRenderer",
+            "globalObjectId": "",
+            "scenePath": "Assets/Scenes/07Arcade.unity",
+            "hierarchyPath": "dvdPlayersandsuch[16]/playerbasic[0]/Object.002[1]",
+            "objectName": "Object.002",
+            "originalMaterialCount": 2,
+            "timestamp": "2026-12-01 09:34:45"
+        },
+        {
+            "key": "Assets/Scenes/07Arcade.unity::dvdPlayersandsuch[16]/playerbasic[0]/Object.003[2]::MeshRenderer",
+            "globalObjectId": "",
+            "scenePath": "Assets/Scenes/07Arcade.unity",
+            "hierarchyPath": "dvdPlayersandsuch[16]/playerbasic[0]/Object.003[2]",
+            "objectName": "Object.003",
+            "originalMaterialCount": 2,
+            "timestamp": "2026-12-01 09:34:45"
+        },
+        {
+            "key": "Assets/Scenes/07Arcade.unity::dvdPlayersandsuch[16]/playerbasic[0]/Object.004[3]::MeshRenderer",
+            "globalObjectId": "",
+            "scenePath": "Assets/Scenes/07Arcade.unity",
+            "hierarchyPath": "dvdPlayersandsuch[16]/playerbasic[0]/Object.004[3]",
+            "objectName": "Object.004",
+            "originalMaterialCount": 2,
+            "timestamp": "2026-12-01 09:34:45"
+        },
+        {
+            "key": "Assets/Scenes/07Arcade.unity::dvdPlayersandsuch[16]/playerbasic[0]/Object.005[4]::MeshRenderer",
+            "globalObjectId": "",
+            "scenePath": "Assets/Scenes/07Arcade.unity",
+            "hierarchyPath": "dvdPlayersandsuch[16]/playerbasic[0]/Object.005[4]",
+            "objectName": "Object.005",
+            "originalMaterialCount": 2,
+            "timestamp": "2026-12-01 09:34:45"
+        },
+        {
+            "key": "Assets/Scenes/07Arcade.unity::dvdPlayersandsuch[16]/playerbasic[0]/Object.006[5]::MeshRenderer",
+            "globalObjectId": "",
+            "scenePath": "Assets/Scenes/07Arcade.unity",
+            "hierarchyPath": "dvdPlayersandsuch[16]/playerbasic[0]/Object.006[5]",
+            "objectName": "Object.006",
+            "originalMaterialCount": 2,
+            "timestamp": "2026-12-01 09:34:45"
+        },
+        {
+            "key": "Assets/Scenes/07Arcade.unity::dvdPlayersandsuch[16]/playerbasic[0]/Object.007[6]::MeshRenderer",
+            "globalObjectId": "",
+            "scenePath": "Assets/Scenes/07Arcade.unity",
+            "hierarchyPath": "dvdPlayersandsuch[16]/playerbasic[0]/Object.007[6]",
+            "objectName": "Object.007",
+            "originalMaterialCount": 2,
+            "timestamp": "2026-12-01 09:34:45"
+        },
+        {
+            "key": "Assets/Scenes/07Arcade.unity::BoosterObjects[18]/energyACTIVE[1]/Soda can_LOD0[0]::MeshRenderer",
+            "globalObjectId": "",
+            "scenePath": "Assets/Scenes/07Arcade.unity",
+            "hierarchyPath": "BoosterObjects[18]/energyACTIVE[1]/Soda can_LOD0[0]",
+            "objectName": "Soda can_LOD0",
+            "originalMaterialCount": 2,
+            "timestamp": "2026-12-01 09:34:45"
+        },
+        {
+            "key": "Assets/Scenes/07Arcade.unity::BoosterObjects[18]/energyACTIVE[1]/Soda can_LOD1[1]::MeshRenderer",
+            "globalObjectId": "",
+            "scenePath": "Assets/Scenes/07Arcade.unity",
+            "hierarchyPath": "BoosterObjects[18]/energyACTIVE[1]/Soda can_LOD1[1]",
+            "objectName": "Soda can_LOD1",
+            "originalMaterialCount": 2,
+            "timestamp": "2026-12-01 09:34:45"
+        },
+        {
+            "key": "Assets/Scenes/07Arcade.unity::BoosterObjects[18]/energyACTIVE[1]/Soda can_LOD2[2]::MeshRenderer",
+            "globalObjectId": "",
+            "scenePath": "Assets/Scenes/07Arcade.unity",
+            "hierarchyPath": "BoosterObjects[18]/energyACTIVE[1]/Soda can_LOD2[2]",
+            "objectName": "Soda can_LOD2",
+            "originalMaterialCount": 2,
+            "timestamp": "2026-12-01 09:34:45"
+        },
+        {
+            "key": "Assets/Scenes/07Arcade.unity::BoosterObjects[18]/HighActive[5]::MeshRenderer",
+            "globalObjectId": "",
+            "scenePath": "Assets/Scenes/07Arcade.unity",
+            "hierarchyPath": "BoosterObjects[18]/HighActive[5]",
+            "objectName": "HighActive",
+            "originalMaterialCount": 2,
+            "timestamp": "2026-12-01 09:34:45"
+        },
+        {
+            "key": "Assets/Scenes/07Arcade.unity::BoosterObjects[18]/NicotineActive[7]::MeshRenderer",
+            "globalObjectId": "",
+            "scenePath": "Assets/Scenes/07Arcade.unity",
+            "hierarchyPath": "BoosterObjects[18]/NicotineActive[7]",
+            "objectName": "NicotineActive",
+            "originalMaterialCount": 2,
+            "timestamp": "2026-12-01 09:34:45"
+        },
+        {
+            "key": "Assets/Scenes/07Arcade.unity::interactables[19]/remote[0]::MeshRenderer",
+            "globalObjectId": "",
+            "scenePath": "Assets/Scenes/07Arcade.unity",
+            "hierarchyPath": "interactables[19]/remote[0]",
+            "objectName": "remote",
+            "originalMaterialCount": 2,
+            "timestamp": "2026-12-01 09:34:45"
+        },
+        {
+            "key": "Assets/Scenes/07Arcade.unity::interactables[19]/remote[0]/RemoteControlTV[0]/pCube17_1__mt_Body[0]::SkinnedMeshRenderer",
+            "globalObjectId": "",
+            "scenePath": "Assets/Scenes/07Arcade.unity",
+            "hierarchyPath": "interactables[19]/remote[0]/RemoteControlTV[0]/pCube17_1__mt_Body[0]",
+            "objectName": "pCube17_1__mt_Body",
+            "originalMaterialCount": 2,
+            "timestamp": "2026-12-01 09:34:45"
+        },
+        {
+            "key": "Assets/Scenes/07Arcade.unity::interactables[19]/remote[0]/RemoteControlTV_Tier1[1]/pCube17_1__mt_Body[0]::SkinnedMeshRenderer",
+            "globalObjectId": "",
+            "scenePath": "Assets/Scenes/07Arcade.unity",
+            "hierarchyPath": "interactables[19]/remote[0]/RemoteControlTV_Tier1[1]/pCube17_1__mt_Body[0]",
+            "objectName": "pCube17_1__mt_Body",
+            "originalMaterialCount": 2,
+            "timestamp": "2026-12-01 09:34:45"
+        },
+        {
+            "key": "Assets/Scenes/07Arcade.unity::interactables[19]/remote[0]/RemoteControlTV_Tier2[2]/pCube17_1__mt_Body[0]::SkinnedMeshRenderer",
+            "globalObjectId": "",
+            "scenePath": "Assets/Scenes/07Arcade.unity",
+            "hierarchyPath": "interactables[19]/remote[0]/RemoteControlTV_Tier2[2]/pCube17_1__mt_Body[0]",
+            "objectName": "pCube17_1__mt_Body",
+            "originalMaterialCount": 2,
+            "timestamp": "2026-12-01 09:34:45"
+        },
+        {
+            "key": "Assets/Scenes/07Arcade.unity::interactables[19]/remote[0]/RemoteControlTV_Tier3[3]/pCube17_1__mt_Body[0]::SkinnedMeshRenderer",
+            "globalObjectId": "",
+            "scenePath": "Assets/Scenes/07Arcade.unity",
+            "hierarchyPath": "interactables[19]/remote[0]/RemoteControlTV_Tier3[3]/pCube17_1__mt_Body[0]",
+            "objectName": "pCube17_1__mt_Body",
+            "originalMaterialCount": 2,
+            "timestamp": "2026-12-01 09:34:45"
+        },
+        {
+            "key": "Assets/Scenes/07Arcade.unity::interactables[19]/remote[0]/RemoteControlTV_Tier4[4]/pCube17_1__mt_Body[0]::SkinnedMeshRenderer",
+            "globalObjectId": "",
+            "scenePath": "Assets/Scenes/07Arcade.unity",
+            "hierarchyPath": "interactables[19]/remote[0]/RemoteControlTV_Tier4[4]/pCube17_1__mt_Body[0]",
+            "objectName": "pCube17_1__mt_Body",
+            "originalMaterialCount": 2,
+            "timestamp": "2026-12-01 09:34:45"
+        },
+        {
+            "key": "Assets/Scenes/07Arcade.unity::interactables[19]/remote[0]/RemoteControlTV_Tier5[5]/pCube17_1__mt_Body[0]::SkinnedMeshRenderer",
+            "globalObjectId": "",
+            "scenePath": "Assets/Scenes/07Arcade.unity",
+            "hierarchyPath": "interactables[19]/remote[0]/RemoteControlTV_Tier5[5]/pCube17_1__mt_Body[0]",
+            "objectName": "pCube17_1__mt_Body",
+            "originalMaterialCount": 2,
+            "timestamp": "2026-12-01 09:34:45"
+        },
+        {
+            "key": "Assets/Scenes/07Arcade.unity::interactables[19]/remote[0]/RemoteControlTV_Tier6[6]/pCube17_1__mt_Body[0]::SkinnedMeshRenderer",
+            "globalObjectId": "",
+            "scenePath": "Assets/Scenes/07Arcade.unity",
+            "hierarchyPath": "interactables[19]/remote[0]/RemoteControlTV_Tier6[6]/pCube17_1__mt_Body[0]",
+            "objectName": "pCube17_1__mt_Body",
+            "originalMaterialCount": 2,
+            "timestamp": "2026-12-01 09:34:45"
+        },
+        {
+            "key": "Assets/Scenes/07Arcade.unity::interactables[19]/remote[0]/RemoteControlTV_Tier7[7]/pCube17_1__mt_Body[0]::SkinnedMeshRenderer",
+            "globalObjectId": "",
+            "scenePath": "Assets/Scenes/07Arcade.unity",
+            "hierarchyPath": "interactables[19]/remote[0]/RemoteControlTV_Tier7[7]/pCube17_1__mt_Body[0]",
+            "objectName": "pCube17_1__mt_Body",
+            "originalMaterialCount": 2,
+            "timestamp": "2026-12-01 09:34:45"
+        },
+        {
+            "key": "Assets/Scenes/07Arcade.unity::interactables[19]/remote[0]/RemoteControlTV_Tier8[8]/pCube17_1__mt_Body[0]::SkinnedMeshRenderer",
+            "globalObjectId": "",
+            "scenePath": "Assets/Scenes/07Arcade.unity",
+            "hierarchyPath": "interactables[19]/remote[0]/RemoteControlTV_Tier8[8]/pCube17_1__mt_Body[0]",
+            "objectName": "pCube17_1__mt_Body",
+            "originalMaterialCount": 2,
+            "timestamp": "2026-12-01 09:34:45"
+        },
+        {
+            "key": "Assets/Scenes/07Arcade.unity::interactables[19]/remote[0]/RemoteControlTV_Tier9[9]/pCube17_1__mt_Body[0]::SkinnedMeshRenderer",
+            "globalObjectId": "",
+            "scenePath": "Assets/Scenes/07Arcade.unity",
+            "hierarchyPath": "interactables[19]/remote[0]/RemoteControlTV_Tier9[9]/pCube17_1__mt_Body[0]",
+            "objectName": "pCube17_1__mt_Body",
+            "originalMaterialCount": 2,
+            "timestamp": "2026-12-01 09:34:45"
+        },
+        {
+            "key": "Assets/Scenes/07Arcade.unity::interactables[19]/remote[0]/RemoteControlTV_Tier10[10]/pCube17_1__mt_Body[0]::SkinnedMeshRenderer",
+            "globalObjectId": "",
+            "scenePath": "Assets/Scenes/07Arcade.unity",
+            "hierarchyPath": "interactables[19]/remote[0]/RemoteControlTV_Tier10[10]/pCube17_1__mt_Body[0]",
+            "objectName": "pCube17_1__mt_Body",
+            "originalMaterialCount": 2,
+            "timestamp": "2026-12-01 09:34:45"
+        },
+        {
+            "key": "Assets/Scenes/07Arcade.unity::interactables[19]/remote[0]/RemoteControlTV_Tier11[11]/pCube17_1__mt_Body[0]::SkinnedMeshRenderer",
+            "globalObjectId": "",
+            "scenePath": "Assets/Scenes/07Arcade.unity",
+            "hierarchyPath": "interactables[19]/remote[0]/RemoteControlTV_Tier11[11]/pCube17_1__mt_Body[0]",
+            "objectName": "pCube17_1__mt_Body",
+            "originalMaterialCount": 2,
+            "timestamp": "2026-12-01 09:34:45"
+        },
+        {
+            "key": "Assets/Scenes/07Arcade.unity::interactables[19]/remote[0]/RemoteControlTV_Tier12[12]/pCube17_1__mt_Body[0]::SkinnedMeshRenderer",
+            "globalObjectId": "",
+            "scenePath": "Assets/Scenes/07Arcade.unity",
+            "hierarchyPath": "interactables[19]/remote[0]/RemoteControlTV_Tier12[12]/pCube17_1__mt_Body[0]",
+            "objectName": "pCube17_1__mt_Body",
+            "originalMaterialCount": 2,
+            "timestamp": "2026-12-01 09:34:45"
+        },
+        {
+            "key": "Assets/Scenes/07Arcade.unity::dvdtarget1 (2)[20]::MeshRenderer",
+            "globalObjectId": "",
+            "scenePath": "Assets/Scenes/07Arcade.unity",
+            "hierarchyPath": "dvdtarget1 (2)[20]",
+            "objectName": "dvdtarget1 (2)",
+            "originalMaterialCount": 2,
+            "timestamp": "2026-12-01 09:34:45"
+        },
+        {
+            "key": "Assets/Scenes/07Arcade.unity::KitchenPhone[22]/UK Phone Distressed[0]/UK_Phone[0]::MeshRenderer",
+            "globalObjectId": "",
+            "scenePath": "Assets/Scenes/07Arcade.unity",
+            "hierarchyPath": "KitchenPhone[22]/UK Phone Distressed[0]/UK_Phone[0]",
+            "objectName": "UK_Phone",
+            "originalMaterialCount": 2,
+            "timestamp": "2026-12-01 09:34:45"
+        },
+        {
+            "key": "Assets/Scenes/07Arcade.unity::KitchenPhone[22]/UK Phone Distressed[0]/UK_Phone[0]/Coin Collect Box[0]::MeshRenderer",
+            "globalObjectId": "",
+            "scenePath": "Assets/Scenes/07Arcade.unity",
+            "hierarchyPath": "KitchenPhone[22]/UK Phone Distressed[0]/UK_Phone[0]/Coin Collect Box[0]",
+            "objectName": "Coin Collect Box",
+            "originalMaterialCount": 2,
+            "timestamp": "2026-12-01 09:34:45"
+        },
+        {
+            "key": "Assets/Scenes/07Arcade.unity::KitchenPhone[22]/UK Phone Distressed[0]/UK_Phone[0]/Coin Insert[1]::MeshRenderer",
+            "globalObjectId": "",
+            "scenePath": "Assets/Scenes/07Arcade.unity",
+            "hierarchyPath": "KitchenPhone[22]/UK Phone Distressed[0]/UK_Phone[0]/Coin Insert[1]",
+            "objectName": "Coin Insert",
+            "originalMaterialCount": 2,
+            "timestamp": "2026-12-01 09:34:45"
+        },
+        {
+            "key": "Assets/Scenes/07Arcade.unity::KitchenPhone[22]/UK Phone Distressed[0]/UK_Phone[0]/Coin Return[2]::MeshRenderer",
+            "globalObjectId": "",
+            "scenePath": "Assets/Scenes/07Arcade.unity",
+            "hierarchyPath": "KitchenPhone[22]/UK Phone Distressed[0]/UK_Phone[0]/Coin Return[2]",
+            "objectName": "Coin Return",
+            "originalMaterialCount": 2,
+            "timestamp": "2026-12-01 09:34:45"
+        },
+        {
+            "key": "Assets/Scenes/07Arcade.unity::KitchenPhone[22]/UK Phone Distressed[0]/UK_Phone[0]/Cord[3]::MeshRenderer",
+            "globalObjectId": "",
+            "scenePath": "Assets/Scenes/07Arcade.unity",
+            "hierarchyPath": "KitchenPhone[22]/UK Phone Distressed[0]/UK_Phone[0]/Cord[3]",
+            "objectName": "Cord",
+            "originalMaterialCount": 2,
+            "timestamp": "2026-12-01 09:34:45"
+        },
+        {
+            "key": "Assets/Scenes/07Arcade.unity::KitchenPhone[22]/UK Phone Distressed[0]/UK_Phone[0]/Key Pad[4]::MeshRenderer",
+            "globalObjectId": "",
+            "scenePath": "Assets/Scenes/07Arcade.unity",
+            "hierarchyPath": "KitchenPhone[22]/UK Phone Distressed[0]/UK_Phone[0]/Key Pad[4]",
+            "objectName": "Key Pad",
+            "originalMaterialCount": 2,
+            "timestamp": "2026-12-01 09:34:45"
+        },
+        {
+            "key": "Assets/Scenes/07Arcade.unity::KitchenPhone[22]/UK Phone Distressed[0]/UK_Phone[0]/Receiver[5]::MeshRenderer",
+            "globalObjectId": "",
+            "scenePath": "Assets/Scenes/07Arcade.unity",
+            "hierarchyPath": "KitchenPhone[22]/UK Phone Distressed[0]/UK_Phone[0]/Receiver[5]",
+            "objectName": "Receiver",
+            "originalMaterialCount": 2,
+            "timestamp": "2026-12-01 09:34:45"
         }
     ],
     "excludedRenderers": [

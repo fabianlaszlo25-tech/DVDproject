@@ -53,8 +53,31 @@ public class SmoothCameraFollow : MonoBehaviour
     private Quaternion restingRot = Quaternion.identity;
     private bool hasCapturedRestingPose = false;
 
+    public const float ReferenceAspect = 16f / 9f;
+
     public bool IsInFocusMode => isFocusMode;
     public bool IsExitingFocusTransition => isExitingFocusTransition;
+
+    /// <summary>
+    /// Converts a 16:9 baseline vertical FOV into a Hor+ vertical FOV:
+    /// on aspects narrower than 16:9, vertical FOV expands to preserve the full 16:9 horizontal view;
+    /// on 16:9 and wider aspects, the baseline vertical FOV is kept unchanged.
+    /// </summary>
+    public static float GetAspectAdaptedVerticalFOV(Camera camera, float baseVerticalFov16By9)
+    {
+        if (camera == null) return baseVerticalFov16By9;
+        float aspect = camera.aspect;
+        if (aspect <= 0.01f || aspect >= ReferenceAspect - 0.0001f)
+        {
+            return baseVerticalFov16By9;
+        }
+
+        float clampedBaseFov = Mathf.Clamp(baseVerticalFov16By9, 1f, 170f);
+        float halfTanBase = Mathf.Tan(clampedBaseFov * 0.5f * Mathf.Deg2Rad);
+        float adaptedHalfTan = halfTanBase * (ReferenceAspect / Mathf.Max(0.1f, aspect));
+        float adaptedFov = 2f * Mathf.Atan(adaptedHalfTan) * Mathf.Rad2Deg;
+        return Mathf.Clamp(adaptedFov, clampedBaseFov, 140f);
+    }
 
     void Awake()
     {
@@ -62,6 +85,7 @@ public class SmoothCameraFollow : MonoBehaviour
         if (cam != null && cam.fieldOfView > 1f)
         {
             defaultFOV = cam.fieldOfView;
+            cam.fieldOfView = GetAspectAdaptedVerticalFOV(cam, defaultFOV);
         }
         if (!hasCapturedRestingPose)
         {
@@ -87,6 +111,10 @@ public class SmoothCameraFollow : MonoBehaviour
             hasCapturedRestingPose = true;
         }
         mouseSensitivity = GlobalAudioSettings.MouseSensitivity;
+        if (cam != null && !isFocusMode && !isExitingFocusTransition)
+        {
+            cam.fieldOfView = GetAspectAdaptedVerticalFOV(cam, defaultFOV);
+        }
         if (!staticRestingPose)
         {
             SnapToTargetImmediate();
@@ -103,6 +131,10 @@ public class SmoothCameraFollow : MonoBehaviour
             hasCapturedRestingPose = true;
         }
         mouseSensitivity = GlobalAudioSettings.MouseSensitivity;
+        if (cam != null && !isFocusMode && !isExitingFocusTransition)
+        {
+            cam.fieldOfView = GetAspectAdaptedVerticalFOV(cam, defaultFOV);
+        }
         if (!staticRestingPose)
         {
             SnapToTargetImmediate();
@@ -144,7 +176,7 @@ public class SmoothCameraFollow : MonoBehaviour
         transform.rotation = worldRot;
         if (cam != null)
         {
-            cam.fieldOfView = targetFOV;
+            cam.fieldOfView = GetAspectAdaptedVerticalFOV(cam, targetFOV);
         }
     }
 
@@ -204,6 +236,9 @@ public class SmoothCameraFollow : MonoBehaviour
 
     void LateUpdate()
     {
+        float targetDefaultFOV = GetAspectAdaptedVerticalFOV(cam, defaultFOV);
+        float targetFocusFOV = GetAspectAdaptedVerticalFOV(cam, focusTargetFOV);
+
         if (staticRestingPose)
         {
             if (isFocusMode)
@@ -212,7 +247,7 @@ public class SmoothCameraFollow : MonoBehaviour
                 transform.rotation = Quaternion.Slerp(transform.rotation, focusWorldRot, Time.deltaTime * focusLerpSpeed);
                 if (cam != null)
                 {
-                    cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, focusTargetFOV, Time.deltaTime * focusLerpSpeed);
+                    cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, targetFocusFOV, Time.deltaTime * focusLerpSpeed);
                 }
                 return;
             }
@@ -227,7 +262,7 @@ public class SmoothCameraFollow : MonoBehaviour
                 transform.rotation = Quaternion.Slerp(exitStartRot, restingRot, smoothT);
                 if (cam != null)
                 {
-                    cam.fieldOfView = Mathf.Lerp(exitStartFOV, defaultFOV, smoothT);
+                    cam.fieldOfView = Mathf.Lerp(exitStartFOV, targetDefaultFOV, smoothT);
                 }
 
                 if (t >= 1f)
@@ -235,7 +270,7 @@ public class SmoothCameraFollow : MonoBehaviour
                     isExitingFocusTransition = false;
                     transform.position = restingPos;
                     transform.rotation = restingRot;
-                    if (cam != null) cam.fieldOfView = defaultFOV;
+                    if (cam != null) cam.fieldOfView = targetDefaultFOV;
                 }
                 return;
             }
@@ -251,10 +286,10 @@ public class SmoothCameraFollow : MonoBehaviour
                 transform.rotation = Quaternion.Slerp(transform.rotation, restingRot, Time.deltaTime * focusLerpSpeed);
                 if (Quaternion.Angle(transform.rotation, restingRot) <= 0.01f) transform.rotation = restingRot;
             }
-            if (cam != null && Mathf.Abs(cam.fieldOfView - defaultFOV) > 0.01f)
+            if (cam != null && Mathf.Abs(cam.fieldOfView - targetDefaultFOV) > 0.01f)
             {
-                cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, defaultFOV, Time.deltaTime * focusLerpSpeed);
-                if (Mathf.Abs(cam.fieldOfView - defaultFOV) <= 0.01f) cam.fieldOfView = defaultFOV;
+                cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, targetDefaultFOV, Time.deltaTime * focusLerpSpeed);
+                if (Mathf.Abs(cam.fieldOfView - targetDefaultFOV) <= 0.01f) cam.fieldOfView = targetDefaultFOV;
             }
             return;
         }
@@ -267,7 +302,7 @@ public class SmoothCameraFollow : MonoBehaviour
             transform.rotation = Quaternion.Slerp(transform.rotation, focusWorldRot, Time.deltaTime * focusLerpSpeed);
             if (cam != null)
             {
-                cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, focusTargetFOV, Time.deltaTime * focusLerpSpeed);
+                cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, targetFocusFOV, Time.deltaTime * focusLerpSpeed);
             }
             return;
         }
@@ -289,7 +324,7 @@ public class SmoothCameraFollow : MonoBehaviour
 
             if (cam != null)
             {
-                cam.fieldOfView = Mathf.Lerp(exitStartFOV, defaultFOV, smoothT);
+                cam.fieldOfView = Mathf.Lerp(exitStartFOV, targetDefaultFOV, smoothT);
             }
 
             if (t >= 1f)
@@ -297,7 +332,7 @@ public class SmoothCameraFollow : MonoBehaviour
                 isExitingFocusTransition = false;
                 transform.position = targetPos;
                 transform.rotation = targetRot;
-                if (cam != null) cam.fieldOfView = defaultFOV;
+                if (cam != null) cam.fieldOfView = targetDefaultFOV;
             }
             return;
         }
@@ -306,12 +341,12 @@ public class SmoothCameraFollow : MonoBehaviour
         transform.position = Vector3.Lerp(transform.position, target.position + offset, Time.deltaTime * positionLerpSpeed);
 
         // 2. Smoothly restore default FOV when returning from TV Focus Mode.
-        if (cam != null && Mathf.Abs(cam.fieldOfView - defaultFOV) > 0.01f)
+        if (cam != null && Mathf.Abs(cam.fieldOfView - targetDefaultFOV) > 0.01f)
         {
-            cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, defaultFOV, Time.deltaTime * focusLerpSpeed);
-            if (Mathf.Abs(cam.fieldOfView - defaultFOV) <= 0.01f)
+            cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, targetDefaultFOV, Time.deltaTime * focusLerpSpeed);
+            if (Mathf.Abs(cam.fieldOfView - targetDefaultFOV) <= 0.01f)
             {
-                cam.fieldOfView = defaultFOV;
+                cam.fieldOfView = targetDefaultFOV;
             }
         }
 

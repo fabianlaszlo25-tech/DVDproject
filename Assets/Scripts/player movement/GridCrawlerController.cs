@@ -58,11 +58,23 @@ public class GridCrawlerController : MonoBehaviour
         interactClickCooldown = Mathf.Max(interactClickCooldown, seconds);
     }
 
+    public static GridCrawlerController Instance { get; private set; }
+
     /// <summary>When true the player can't move or look around. Reset automatically when a new scene/player loads.</summary>
     public static bool InputFrozen = false;
 
+    private Camera cachedMainCamera;
+    private Camera cachedCameraScriptCamera;
+    private Canvas cachedRootCanvas;
+    private Camera cachedUiCamera;
+    private bool searchedPauseButton = false;
+    private readonly RaycastHit[] interactRayHits = new RaycastHit[32];
+    private readonly Dictionary<int, InteractableObject> colliderInteractableCache = new Dictionary<int, InteractableObject>();
+    private readonly Dictionary<int, TrashItem> colliderTrashCache = new Dictionary<int, TrashItem>();
+
     private void OnDestroy()
     {
+        if (Instance == this) Instance = null;
         InputFrozen = false;
     }
 
@@ -77,6 +89,7 @@ public class GridCrawlerController : MonoBehaviour
 
     void Awake()
     {
+        Instance = this;
         moveAction = new InputAction("Move", InputActionType.Value);
         moveAction.AddCompositeBinding("Dpad")
             .With("Up", "<Keyboard>/w").With("Up", "<Keyboard>/upArrow")
@@ -89,6 +102,7 @@ public class GridCrawlerController : MonoBehaviour
 
         allArrows = FindObjectsOfType<MovementArrowUI>();
         if (hudPauseButton == null) hudPauseButton = FindObjectOfType<PauseButtonUI>(true);
+        searchedPauseButton = true;
 
         SetupInteractTextOutline();
     }
@@ -218,12 +232,78 @@ public class GridCrawlerController : MonoBehaviour
 
     public static Vector2 GetActiveVirtualScreenPos()
     {
-        GridCrawlerController inst = FindObjectOfType<GridCrawlerController>();
+        GridCrawlerController inst = Instance != null ? Instance : FindObjectOfType<GridCrawlerController>();
         if (inst != null)
         {
             return inst.virtualMousePos;
         }
         return new Vector2(Screen.width * 0.5f, Screen.height * 0.5f);
+    }
+
+    private Camera GetActiveGameplayCamera()
+    {
+        if (cameraScript != null)
+        {
+            if (cachedCameraScriptCamera == null)
+            {
+                cachedCameraScriptCamera = cameraScript.GetComponent<Camera>();
+            }
+            if (cachedCameraScriptCamera != null) return cachedCameraScriptCamera;
+        }
+        if (cachedMainCamera == null) cachedMainCamera = Camera.main;
+        return cachedMainCamera;
+    }
+
+    private Camera GetUiCamera()
+    {
+        if (cachedRootCanvas == null)
+        {
+            if (cropPanel != null) cachedRootCanvas = cropPanel.GetComponentInParent<Canvas>();
+            else if (crosshairContainer != null) cachedRootCanvas = crosshairContainer.GetComponentInParent<Canvas>();
+        }
+        if (cachedRootCanvas != null && cachedRootCanvas.worldCamera != null)
+        {
+            return cachedRootCanvas.worldCamera;
+        }
+        if (cachedUiCamera == null) cachedUiCamera = Camera.main;
+        return cachedUiCamera;
+    }
+
+    private InteractableObject GetCachedInteractable(Collider col)
+    {
+        if (col == null) return null;
+        int colId = col.GetInstanceID();
+        if (colliderInteractableCache.TryGetValue(colId, out InteractableObject cached) && cached != null)
+        {
+            return cached;
+        }
+
+        InteractableObject io = col.GetComponentInParent<InteractableObject>();
+        if (io == null) io = col.GetComponent<InteractableObject>();
+        if (io == null) io = col.GetComponentInChildren<InteractableObject>();
+
+        if (io != null)
+        {
+            colliderInteractableCache[colId] = io;
+        }
+        return io;
+    }
+
+    private TrashItem GetCachedTrashItem(Collider col)
+    {
+        if (col == null) return null;
+        int colId = col.GetInstanceID();
+        if (colliderTrashCache.TryGetValue(colId, out TrashItem cached) && cached != null)
+        {
+            return cached;
+        }
+
+        TrashItem trash = col.GetComponentInParent<TrashItem>();
+        if (trash != null)
+        {
+            colliderTrashCache[colId] = trash;
+        }
+        return trash;
     }
 
     public void SetHudCropPanelVisible(bool visible)
@@ -243,8 +323,8 @@ public class GridCrawlerController : MonoBehaviour
         // and button clicking work smoothly across the entire 1920x1080 screen regardless of camera FOV or cropPanel!
         if (!InputFrozen && cropPanel != null && cropPanel.gameObject.activeInHierarchy)
         {
-            Canvas parentCanvas = cropPanel.GetComponentInParent<Canvas>();
-            Camera uiCam = parentCanvas != null ? parentCanvas.worldCamera : null;
+            if (cachedRootCanvas == null) cachedRootCanvas = cropPanel.GetComponentInParent<Canvas>();
+            Camera uiCam = cachedRootCanvas != null ? cachedRootCanvas.worldCamera : null;
             Rect rect = cropPanel.rect;
 
             if (!hasInitializedVirtualMouse)
@@ -282,10 +362,9 @@ public class GridCrawlerController : MonoBehaviour
 
     private void HandleCursorAndInteractions()
     {
-        Camera cam = cameraScript != null ? cameraScript.GetComponent<Camera>() : Camera.main;
+        Camera cam = GetActiveGameplayCamera();
         if (cam == null) return;
-        Canvas rootCanvas = cropPanel != null ? cropPanel.GetComponentInParent<Canvas>() : (crosshairContainer != null ? crosshairContainer.GetComponentInParent<Canvas>() : null);
-        Camera uiCam = (rootCanvas != null && rootCanvas.worldCamera != null) ? rootCanvas.worldCamera : Camera.main;
+        Camera uiCam = GetUiCamera();
 
         if (crosshairContainer != null && crosshairContainer.parent != null)
         {
@@ -312,7 +391,11 @@ public class GridCrawlerController : MonoBehaviour
 
         ResetAllArrows();
 
-        if (hudPauseButton == null) hudPauseButton = FindObjectOfType<PauseButtonUI>(true);
+        if (hudPauseButton == null && !searchedPauseButton)
+        {
+            hudPauseButton = FindObjectOfType<PauseButtonUI>(true);
+            searchedPauseButton = true;
+        }
 
         if (hudPauseButton != null && hudPauseButton.gameObject.activeInHierarchy)
         {
@@ -394,16 +477,16 @@ public class GridCrawlerController : MonoBehaviour
         {
             SetCrosshairModeState(CrosshairMode.Interact); // Show interact sprite for 3D objects
 
-            TrashItem trash = hit.collider != null ? hit.collider.GetComponentInParent<TrashItem>() : null;
+            TrashItem trash = GetCachedTrashItem(hit.collider);
             if (interactTextUI != null)
             {
-                if (trash != null && BarManager.Instance != null && !BarManager.Instance.CanCleanTrash)
+                string nextInteractText = (trash != null && BarManager.Instance != null && !BarManager.Instance.CanCleanTrash)
+                    ? "Too filthy to clean! Shower first"
+                    : interactObj.hoverText;
+
+                if (!string.Equals(interactTextUI.text, nextInteractText, System.StringComparison.Ordinal))
                 {
-                    interactTextUI.text = "Too filthy to clean! Shower first";
-                }
-                else
-                {
-                    interactTextUI.text = interactObj.hoverText;
+                    interactTextUI.text = nextInteractText;
                 }
                 textTargetScale = interactObj.hideHoverText ? Vector3.zero : Vector3.one;
             }
@@ -446,22 +529,20 @@ public class GridCrawlerController : MonoBehaviour
             }
         }
 
-        // 2. RaycastAll through the scene so non-interactable colliders (walls/counters/zones) never occlude an InteractableObject behind them
-        RaycastHit[] hits = Physics.RaycastAll(ray, interactReach, ~0, QueryTriggerInteraction.Collide);
-        for (int i = 0; i < hits.Length; i++)
+        // 2. Non-allocating raycast through the scene so non-interactable colliders (walls/counters/zones) never occlude an InteractableObject behind them
+        int hitCount = Physics.RaycastNonAlloc(ray, interactRayHits, interactReach, ~0, QueryTriggerInteraction.Collide);
+        for (int i = 0; i < hitCount; i++)
         {
-            Collider col = hits[i].collider;
+            Collider col = interactRayHits[i].collider;
             if (col == null || !col.enabled || col.transform.lossyScale.sqrMagnitude < 0.000001f) continue;
 
-            InteractableObject io = col.GetComponentInParent<InteractableObject>();
-            if (io == null) io = col.GetComponent<InteractableObject>();
-            if (io == null) io = col.GetComponentInChildren<InteractableObject>();
+            InteractableObject io = GetCachedInteractable(col);
 
-            if (io != null && io.enabled && hits[i].distance < bestDist)
+            if (io != null && io.enabled && interactRayHits[i].distance < bestDist)
             {
-                bestDist = hits[i].distance;
+                bestDist = interactRayHits[i].distance;
                 bestInteractable = io;
-                bestHit = hits[i];
+                bestHit = interactRayHits[i];
             }
         }
 
@@ -477,13 +558,13 @@ public class GridCrawlerController : MonoBehaviour
         // Cannot clean trash if at max dirtiness
         if (BarManager.Instance != null && !BarManager.Instance.CanCleanTrash) return;
 
-        Camera cam = cameraScript != null ? cameraScript.GetComponent<Camera>() : Camera.main;
+        Camera cam = GetActiveGameplayCamera();
         if (cam == null) return;
 
         Ray ray = cam.ScreenPointToRay(virtualMousePos);
         if (Physics.Raycast(ray, out RaycastHit hit, interactReach))
         {
-            TrashItem trash = hit.collider.GetComponentInParent<TrashItem>();
+            TrashItem trash = GetCachedTrashItem(hit.collider);
             if (trash != null && !trash.IsClearedOrPoofing) trash.SwipeClear();
         }
     }

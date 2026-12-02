@@ -15,18 +15,37 @@ using UnityEngine.SceneManagement;
 /// 2. Preserves all scene changes during an active run (remaining trash in 01Day when visiting the Bar,
 ///    purchased permanent booster props in both 01Day and BarGameBarni, active timed consumables & combos,
 ///    player position/rotation, and audio volume settings).
-/// 3. Tracks the 8 run statistics for the Dream Sequence generator and the animated Death / Dream summary canvases:
+/// 3. Tracks the 8 run statistics for the animated Death summary and fallback Dream stats summary canvases (RunStatsSummaryUI):
 ///    - Money Earned
 ///    - Days Survived
-///    - Substances Consumed (total + per substance type for procedural dream generation)
+///    - Substances Consumed
 ///    - Money Earned by Gambling
 ///    - Money Lost by Gambling
 ///    - Trash Cleaned
 ///    - Story Elements Encountered This Run
 ///    - Final Score
-/// 4. Handles waking up from the Dream Sequence (resets trash for the new day, sets Depression to 0,
+/// 4. Snapshots the dedicated DreamGenerationData payload (CurrentDreamGenerationData / GetDreamGenerationData())
+///    for the future Dream Sequence generator: Trash Cleaned, each substance consumed individually, and Depression Level.
+/// 5. Handles waking up from the Dream Sequence (resets trash for the new day, sets Depression to 0,
 ///    and keeps all other scene changes, upgrades, and money intact).
 /// </summary>
+
+/// <summary>
+/// Snapshot of the exact inputs handed off to the procedural Dream Sequence generator
+/// when the player goes to sleep: trash cleaned that day, each substance consumed
+/// individually that day, and the player's bedtime depression level.
+/// </summary>
+[Serializable]
+public struct DreamGenerationData
+{
+    public int trashCleaned;
+    public int drunkConsumed;
+    public int caffeinatedConsumed;
+    public int highConsumed;
+    public int nicotinedConsumed;
+    public float depressionLevel;
+}
+
 [DefaultExecutionOrder(-50)]
 public class RunSaveManager : MonoBehaviour
 {
@@ -144,11 +163,22 @@ public class RunSaveManager : MonoBehaviour
     [SerializeField] private int pendingMorningTrashCount = 220;
     [SerializeField] private float pendingMorningDepression = 0f;
 
-    [Header("Per-Substance Breakdown (For Future Dream World Generation)")]
+    [Header("Per-Substance Breakdown (Run Totals)")]
     public int drunkConsumedCount;
     public int caffeinatedConsumedCount;
     public int highConsumedCount;
     public int nicotinedConsumedCount;
+
+    private int drunkConsumedThisDay;
+    private int caffeinatedConsumedThisDay;
+    private int highConsumedThisDay;
+    private int nicotinedConsumedThisDay;
+
+    [Header("Dream Sequence Generation Data (Snapshotted at Bedtime)")]
+    [SerializeField] private DreamGenerationData currentDreamGenerationData;
+
+    public DreamGenerationData CurrentDreamGenerationData => currentDreamGenerationData;
+    public DreamGenerationData GetDreamGenerationData() => currentDreamGenerationData;
 
     [Header("Permanent Sleep Substance Bonuses")]
     public int extraBeerUsesPerSleep;
@@ -420,15 +450,19 @@ public class RunSaveManager : MonoBehaviour
         {
             case ConsumableVisualEffectType.Drunk:
                 drunkConsumedCount++;
+                drunkConsumedThisDay++;
                 break;
             case ConsumableVisualEffectType.Caffeinated:
                 caffeinatedConsumedCount++;
+                caffeinatedConsumedThisDay++;
                 break;
             case ConsumableVisualEffectType.High:
                 highConsumedCount++;
+                highConsumedThisDay++;
                 break;
             case ConsumableVisualEffectType.Nicotined:
                 nicotinedConsumedCount++;
+                nicotinedConsumedThisDay++;
                 break;
         }
     }
@@ -606,6 +640,20 @@ public class RunSaveManager : MonoBehaviour
             substancesConsumedYesterday = substancesConsumedThisDay;
             substancesConsumedThisDay = 0;
 
+            currentDreamGenerationData = new DreamGenerationData
+            {
+                trashCleaned = trashCleanedYesterday,
+                drunkConsumed = drunkConsumedThisDay,
+                caffeinatedConsumed = caffeinatedConsumedThisDay,
+                highConsumed = highConsumedThisDay,
+                nicotinedConsumed = nicotinedConsumedThisDay,
+                depressionLevel = bedtimeDepression
+            };
+            drunkConsumedThisDay = 0;
+            caffeinatedConsumedThisDay = 0;
+            highConsumedThisDay = 0;
+            nicotinedConsumedThisDay = 0;
+
             foodEatenYesterday = foodEatenThisDay;
             foodEatenThisDay = 0;
 
@@ -759,6 +807,11 @@ public class RunSaveManager : MonoBehaviour
         caffeinatedConsumedCount = 0;
         highConsumedCount = 0;
         nicotinedConsumedCount = 0;
+        drunkConsumedThisDay = 0;
+        caffeinatedConsumedThisDay = 0;
+        highConsumedThisDay = 0;
+        nicotinedConsumedThisDay = 0;
+        currentDreamGenerationData = default;
         extraBeerUsesPerSleep = 0;
         extraNicotineUsesPerSleep = 0;
 

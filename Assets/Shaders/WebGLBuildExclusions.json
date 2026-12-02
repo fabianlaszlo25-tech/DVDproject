@@ -1,0 +1,283 @@
+{
+    "enableInWebGLBuild": true,
+    "highlightInEditor": false,
+    "showSceneLabels": true,
+    "highlightColor": {
+        "r": 1.0,
+        "g": 0.30000001192092898,
+        "b": 0.15000000596046449,
+        "a": 1.0
+    },
+    "records": [
+        {
+            "key": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-1030989260-312533392",
+            "globalObjectId": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-1030989260-312533392",
+            "scenePath": "Assets/Scenes/01Day.unity",
+            "hierarchyPath": "Props/SM_BreakfastProps_Bread_36",
+            "indexedHierarchyPath": "Props[0]/SM_BreakfastProps_Bread_36[140]",
+            "objectName": "SM_BreakfastProps_Bread_36",
+            "addedTimestamp": "2026-12-02 14:36:15"
+        },
+        {
+            "key": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-1030985623-742477711",
+            "globalObjectId": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-1030985623-742477711",
+            "scenePath": "Assets/Scenes/01Day.unity",
+            "hierarchyPath": "Props/Kitchen_Props_A_Pot_B_15",
+            "indexedHierarchyPath": "Props[0]/Kitchen_Props_A_Pot_B_15[143]",
+            "objectName": "Kitchen_Props_A_Pot_B_15",
+            "addedTimestamp": "2026-12-02 14:36:15"
+        },
+        {
+            "key": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-1030988265-2001264665",
+            "globalObjectId": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-1030988265-2001264665",
+            "scenePath": "Assets/Scenes/01Day.unity",
+            "hierarchyPath": "Props/Food_Cans_Food_Can_G2",
+            "indexedHierarchyPath": "Props[0]/Food_Cans_Food_Can_G2[41]",
+            "objectName": "Food_Cans_Food_Can_G2",
+            "addedTimestamp": "2026-12-02 14:36:15"
+        },
+        {
+            "key": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-1030990400-1559152276",
+            "globalObjectId": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-1030990400-1559152276",
+            "scenePath": "Assets/Scenes/01Day.unity",
+            "hierarchyPath": "Props/SM_Food_SM_Lemon_156",
+            "indexedHierarchyPath": "Props[0]/SM_Food_SM_Lemon_156[96]",
+            "objectName": "SM_Food_SM_Lemon_156",
+            "addedTimestamp": "2026-12-02 14:36:15"
+        },
+        {
+            "key": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-1030985823-2085242252",
+            "globalObjectId": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-1030985823-2085242252",
+            "scenePath": "Assets/Scenes/01Day.unity",
+            "hierarchyPath": "Props/Kitchen_Props_A_Chicken_Timer_38",
+            "indexedHierarchyPath": "Props[0]/Kitchen_Props_A_Chicken_Timer_38[99]",
+            "objectName": "Kitchen_Props_A_Chicken_Timer_38",
+            "addedTimestamp": "2026-12-02 14:36:15"
+        },
+        {
+            "key": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-1030988185-1665554278",
+            "globalObjectId": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-1030988185-1665554278",
+            "scenePath": "Assets/Scenes/01Day.unity",
+            "hierarchyPath": "Props/Food_Cans_Food_Can_C_14",
+            "indexedHierarchyPath": "Props[0]/Food_Cans_Food_Can_C_14[146]",
+            "objectName": "Food_Cans_Food_Can_C_14",
+            "addedTimestamp": "2026-12-02 14:36:15"
+        },
+        {
+            "key": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-1030990670-1961897255",
+            "globalObjectId": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-1030990670-1961897255",
+            "scenePath": "Assets/Scenes/01Day.unity",
+            "hierarchyPath": "Props/SM_FoodPot_08_25",
+            "indexedHierarchyPath": "Props[0]/SM_FoodPot_08_25[44]",
+            "objectName": "SM_FoodPot_08_25",
+            "addedTimestamp": "2026-12-02 14:36:15"
+        },
+        {
+            "key": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-1030988285-416055166",
+            "globalObjectId": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-1030988285-416055166",
+            "scenePath": "Assets/Scenes/01Day.unity",
+            "hierarchyPath": "Props/Food_Cans_Food_Can_H_24",
+            "indexedHierarchyPath": "Props[0]/Food_Cans_Food_Can_H_24[55]",
+            "objectName": "Food_Cans_Food_Can_H_24",
+            "addedTimestamp": "2026-12-02 14:36:15"
+        },
+        {
+            "key": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-1030988305-971225104",
+            "globalObjectId": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-1030988305-971225104",
+            "scenePath": "Assets/Scenes/01Day.unity",
+            "hierarchyPath": "Props/Food_Cans_Food_Can_I_26",
+            "indexedHierarchyPath": "Props[0]/Food_Cans_Food_Can_I_26[73]",
+            "objectName": "Food_Cans_Food_Can_I_26",
+            "addedTimestamp": "2026-12-02 14:36:15"
+        },
+        {
+            "key": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-1030987761-510470392",
+            "globalObjectId": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-1030987761-510470392",
+            "scenePath": "Assets/Scenes/01Day.unity",
+            "hierarchyPath": "Props/Spoon_Jar_26",
+            "indexedHierarchyPath": "Props[0]/Spoon_Jar_26[167]",
+            "objectName": "Spoon_Jar_26",
+            "addedTimestamp": "2026-12-02 14:36:15"
+        },
+        {
+            "key": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-1030990650-1744586766",
+            "globalObjectId": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-1030990650-1744586766",
+            "scenePath": "Assets/Scenes/01Day.unity",
+            "hierarchyPath": "Props/SM_FoodPot_09_22",
+            "indexedHierarchyPath": "Props[0]/SM_FoodPot_09_22[76]",
+            "objectName": "SM_FoodPot_09_22",
+            "addedTimestamp": "2026-12-02 14:36:15"
+        },
+        {
+            "key": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-1030990630-2057162879",
+            "globalObjectId": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-1030990630-2057162879",
+            "scenePath": "Assets/Scenes/01Day.unity",
+            "hierarchyPath": "Props/SM_FoodPot_14",
+            "indexedHierarchyPath": "Props[0]/SM_FoodPot_14[10]",
+            "objectName": "SM_FoodPot_14",
+            "addedTimestamp": "2026-12-02 14:36:15"
+        },
+        {
+            "key": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-1030990420-271975260",
+            "globalObjectId": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-1030990420-271975260",
+            "scenePath": "Assets/Scenes/01Day.unity",
+            "hierarchyPath": "Props/SM_Food_SM_Pepper_03_160",
+            "indexedHierarchyPath": "Props[0]/SM_Food_SM_Pepper_03_160[12]",
+            "objectName": "SM_Food_SM_Pepper_03_160",
+            "addedTimestamp": "2026-12-02 14:36:15"
+        },
+        {
+            "key": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-1030988145-1751714734",
+            "globalObjectId": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-1030988145-1751714734",
+            "scenePath": "Assets/Scenes/01Day.unity",
+            "hierarchyPath": "Props/Food_Cans_Food_Can_A2",
+            "indexedHierarchyPath": "Props[0]/Food_Cans_Food_Can_A2[102]",
+            "objectName": "Food_Cans_Food_Can_A2",
+            "addedTimestamp": "2026-12-02 14:36:15"
+        },
+        {
+            "key": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-1030988185-1769624213",
+            "globalObjectId": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-1030988185-1769624213",
+            "scenePath": "Assets/Scenes/01Day.unity",
+            "hierarchyPath": "Props/Food_Cans_Food_Can_C2",
+            "indexedHierarchyPath": "Props[0]/Food_Cans_Food_Can_C2[5]",
+            "objectName": "Food_Cans_Food_Can_C2",
+            "addedTimestamp": "2026-12-02 14:36:15"
+        },
+        {
+            "key": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-1030990440-1572085763",
+            "globalObjectId": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-1030990440-1572085763",
+            "scenePath": "Assets/Scenes/01Day.unity",
+            "hierarchyPath": "Props/SM_Food_SM_Pepper_4",
+            "indexedHierarchyPath": "Props[0]/SM_Food_SM_Pepper_4[37]",
+            "objectName": "SM_Food_SM_Pepper_4",
+            "addedTimestamp": "2026-12-02 14:36:15"
+        },
+        {
+            "key": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-1030988245-2104348678",
+            "globalObjectId": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-1030988245-2104348678",
+            "scenePath": "Assets/Scenes/01Day.unity",
+            "hierarchyPath": "Props/Food_Cans_Food_Can_F_20",
+            "indexedHierarchyPath": "Props[0]/Food_Cans_Food_Can_F_20[142]",
+            "objectName": "Food_Cans_Food_Can_F_20",
+            "addedTimestamp": "2026-12-02 14:36:15"
+        },
+        {
+            "key": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-1030988165-1494050151",
+            "globalObjectId": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-1030988165-1494050151",
+            "scenePath": "Assets/Scenes/01Day.unity",
+            "hierarchyPath": "Props/Food_Cans_Food_Can_B_5",
+            "indexedHierarchyPath": "Props[0]/Food_Cans_Food_Can_B_5[166]",
+            "objectName": "Food_Cans_Food_Can_B_5",
+            "addedTimestamp": "2026-12-02 14:36:15"
+        },
+        {
+            "key": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-1030991312-140601394",
+            "globalObjectId": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-1030991312-140601394",
+            "scenePath": "Assets/Scenes/01Day.unity",
+            "hierarchyPath": "Props/SM_KitchenUstensil_Spoon_163",
+            "indexedHierarchyPath": "Props[0]/SM_KitchenUstensil_Spoon_163[113]",
+            "objectName": "SM_KitchenUstensil_Spoon_163",
+            "addedTimestamp": "2026-12-02 14:36:15"
+        },
+        {
+            "key": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-1030988265-179885025",
+            "globalObjectId": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-1030988265-179885025",
+            "scenePath": "Assets/Scenes/01Day.unity",
+            "hierarchyPath": "Props/Food_Cans_Food_Can_G_22",
+            "indexedHierarchyPath": "Props[0]/Food_Cans_Food_Can_G_22[30]",
+            "objectName": "Food_Cans_Food_Can_G_22",
+            "addedTimestamp": "2026-12-02 14:36:15"
+        },
+        {
+            "key": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-1030988145-1747059146",
+            "globalObjectId": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-1030988145-1747059146",
+            "scenePath": "Assets/Scenes/01Day.unity",
+            "hierarchyPath": "Props/Food_Cans_Food_Can_A_2",
+            "indexedHierarchyPath": "Props[0]/Food_Cans_Food_Can_A_2[145]",
+            "objectName": "Food_Cans_Food_Can_A_2",
+            "addedTimestamp": "2026-12-02 14:36:15"
+        },
+        {
+            "key": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-1030990550-1119495974",
+            "globalObjectId": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-1030990550-1119495974",
+            "scenePath": "Assets/Scenes/01Day.unity",
+            "hierarchyPath": "Props/SM_FoodPot_07_3",
+            "indexedHierarchyPath": "Props[0]/SM_FoodPot_07_3[147]",
+            "objectName": "SM_FoodPot_07_3",
+            "addedTimestamp": "2026-12-02 14:36:15"
+        },
+        {
+            "key": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-1030990590-318975326",
+            "globalObjectId": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-1030990590-318975326",
+            "scenePath": "Assets/Scenes/01Day.unity",
+            "hierarchyPath": "Props/SM_FoodPot_9",
+            "indexedHierarchyPath": "Props[0]/SM_FoodPot_9[112]",
+            "objectName": "SM_FoodPot_9",
+            "addedTimestamp": "2026-12-02 14:36:15"
+        },
+        {
+            "key": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-1030990460-1412208725",
+            "globalObjectId": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-1030990460-1412208725",
+            "scenePath": "Assets/Scenes/01Day.unity",
+            "hierarchyPath": "Props/SM_Food_SM_Pepper_5",
+            "indexedHierarchyPath": "Props[0]/SM_Food_SM_Pepper_5[58]",
+            "objectName": "SM_Food_SM_Pepper_5",
+            "addedTimestamp": "2026-12-02 14:36:15"
+        },
+        {
+            "key": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-1030990610-1932659329",
+            "globalObjectId": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-1030990610-1932659329",
+            "scenePath": "Assets/Scenes/01Day.unity",
+            "hierarchyPath": "Props/SM_FoodPot_10",
+            "indexedHierarchyPath": "Props[0]/SM_FoodPot_10[4]",
+            "objectName": "SM_FoodPot_10",
+            "addedTimestamp": "2026-12-02 14:36:15"
+        },
+        {
+            "key": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-1030990420-1125172975",
+            "globalObjectId": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-1030990420-1125172975",
+            "scenePath": "Assets/Scenes/01Day.unity",
+            "hierarchyPath": "Props/SM_Food_SM_Pepper_6",
+            "indexedHierarchyPath": "Props[0]/SM_Food_SM_Pepper_6[59]",
+            "objectName": "SM_Food_SM_Pepper_6",
+            "addedTimestamp": "2026-12-02 14:36:15"
+        },
+        {
+            "key": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-1030988225-460413519",
+            "globalObjectId": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-1030988225-460413519",
+            "scenePath": "Assets/Scenes/01Day.unity",
+            "hierarchyPath": "Props/Food_Cans_Food_Can_E_18",
+            "indexedHierarchyPath": "Props[0]/Food_Cans_Food_Can_E_18[81]",
+            "objectName": "Food_Cans_Food_Can_E_18",
+            "addedTimestamp": "2026-12-02 14:36:15"
+        },
+        {
+            "key": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-1030988205-228910566",
+            "globalObjectId": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-1030988205-228910566",
+            "scenePath": "Assets/Scenes/01Day.unity",
+            "hierarchyPath": "Props/Food_Cans_Food_Can_D_16",
+            "indexedHierarchyPath": "Props[0]/Food_Cans_Food_Can_D_16[65]",
+            "objectName": "Food_Cans_Food_Can_D_16",
+            "addedTimestamp": "2026-12-02 14:36:15"
+        },
+        {
+            "key": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-1030986397-77923684",
+            "globalObjectId": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-1030986397-77923684",
+            "scenePath": "Assets/Scenes/01Day.unity",
+            "hierarchyPath": "Props/Ceramic_Bottle_B_37",
+            "indexedHierarchyPath": "Props[0]/Ceramic_Bottle_B_37[45]",
+            "objectName": "Ceramic_Bottle_B_37",
+            "addedTimestamp": "2026-12-02 14:36:15"
+        },
+        {
+            "key": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-1030985603-611104926",
+            "globalObjectId": "GlobalObjectId_V1-2-e195e24ca5c179c488fcf9c2b02c442c-1030985603-611104926",
+            "scenePath": "Assets/Scenes/01Day.unity",
+            "hierarchyPath": "Props/Kitchen_Props_A_Pot_C_12",
+            "indexedHierarchyPath": "Props[0]/Kitchen_Props_A_Pot_C_12[129]",
+            "objectName": "Kitchen_Props_A_Pot_C_12",
+            "addedTimestamp": "2026-12-02 14:36:15"
+        }
+    ]
+}

@@ -50,7 +50,7 @@ public class PauseButtonUI : MonoBehaviour
         baseScale = transform.localScale;
         targetScale = baseScale;
 
-        if (controller == null) controller = FindObjectOfType<GridCrawlerController>(true);
+        if (controller == null) controller = GridCrawlerController.Instance != null ? GridCrawlerController.Instance : FindObjectOfType<GridCrawlerController>(true);
         if (pauseManager == null) pauseManager = FindObjectOfType<PauseManager>(true);
 
         ApplyTopRightHudPlacement();
@@ -82,8 +82,7 @@ public class PauseButtonUI : MonoBehaviour
     private void Update()
     {
         if (img == null) img = GetComponent<Image>();
-        if (controller == null) controller = FindObjectOfType<GridCrawlerController>(true);
-        if (pauseManager == null) pauseManager = FindObjectOfType<PauseManager>(true);
+        if (controller == null && GridCrawlerController.Instance != null) controller = GridCrawlerController.Instance;
 
         // If controller is missing or disabled, provide fallback hit-testing
         if (controller == null || !controller.enabled)

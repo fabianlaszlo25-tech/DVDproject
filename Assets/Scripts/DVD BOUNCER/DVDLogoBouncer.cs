@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.Events;
+using UnityEngine.Rendering.Universal;
 using TMPro;
 using System.Collections;
 using System.Collections.Generic;
@@ -15,6 +16,9 @@ public class DVDLogoBouncer : MonoBehaviour
     public Transform displayQuad;
     public RenderTexture tvRenderTexture;
     private Collider logoCollider;
+    private Camera lastConfiguredRenderCamera;
+    private bool hasSyncedCameraAspect = false;
+    private float lastSyncedQuadAspect = -1f;
 
     [Header("Audio")]
     public AudioSource audioSource;
@@ -750,12 +754,43 @@ public class DVDLogoBouncer : MonoBehaviour
         SyncCameraAndTextureAspect();
     }
 
+    private void ConfigureRenderCameraForTV()
+    {
+        if (renderCamera == null || renderCamera == lastConfiguredRenderCamera) return;
+        lastConfiguredRenderCamera = renderCamera;
+
+        if (renderCamera == Camera.main || !renderCamera.orthographic) return;
+
+        renderCamera.allowMSAA = false;
+        renderCamera.allowHDR = false;
+        renderCamera.useOcclusionCulling = false;
+
+        UniversalAdditionalCameraData uacd = renderCamera.GetComponent<UniversalAdditionalCameraData>();
+        if (uacd != null)
+        {
+            uacd.renderShadows = false;
+            uacd.antialiasing = AntialiasingMode.None;
+            uacd.requiresColorOption = CameraOverrideOption.Off;
+            uacd.requiresDepthOption = CameraOverrideOption.Off;
+        }
+    }
+
     private void SyncCameraAndTextureAspect()
     {
         if (displayQuad == null || renderCamera == null) return;
 
-        float quadAspect = displayQuad.lossyScale.x / displayQuad.lossyScale.y;
-        renderCamera.aspect = quadAspect;
+        ConfigureRenderCameraForTV();
+
+        float scaleY = displayQuad.lossyScale.y;
+        if (Mathf.Abs(scaleY) < 0.0001f) return;
+
+        float quadAspect = displayQuad.lossyScale.x / scaleY;
+        if (!hasSyncedCameraAspect || Mathf.Abs(lastSyncedQuadAspect - quadAspect) > 0.0001f)
+        {
+            renderCamera.aspect = quadAspect;
+            lastSyncedQuadAspect = quadAspect;
+            hasSyncedCameraAspect = true;
+        }
 
         int targetHeight = Mathf.Max(128, Mathf.RoundToInt(baseVerticalResolution * resolutionScale * qualityResolutionMultiplier));
         int targetWidth = Mathf.RoundToInt(targetHeight * quadAspect);

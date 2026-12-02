@@ -48,34 +48,73 @@ public class FoodPriceDisplay : MonoBehaviour
         }
     }
 
+    private double lastCachedCost = double.NaN;
+    private string cachedFormattedCost = string.Empty;
+    private int lastStateMode = -1;
+    private string lastDenyText;
+    private string lastHoldPrompt;
+
     private void Update()
     {
         if (interactable == null) return;
 
         double currentCost = GetCurrentCost();
-        string formattedCost = CurrencyFormatter.Format(currentCost);
+        bool costChanged = currentCost != lastCachedCost;
+        if (costChanged)
+        {
+            lastCachedCost = currentCost;
+            cachedFormattedCost = CurrencyFormatter.Format(currentCost);
+        }
 
+        int stateMode;
+        string msg = null;
         if (denyMessageTimer > 0f)
         {
             denyMessageTimer -= Time.unscaledDeltaTime;
-            string msg = !string.IsNullOrEmpty(activeDenyMessage) ? activeDenyMessage : notEnoughMoneyMessage;
-            interactable.hoverText = $"{foodName} ({formattedCost})\n{msg}";
+            msg = !string.IsNullOrEmpty(activeDenyMessage) ? activeDenyMessage : notEnoughMoneyMessage;
+            stateMode = 3;
         }
         else
         {
             activeDenyMessage = null;
             if (barManager != null && barManager.currentNeeds >= barManager.maxNeeds - 0.01f)
             {
-                interactable.hoverText = $"{foodName} ({formattedCost})\n(Cannot Eat: Needs Full!)";
+                stateMode = 2;
             }
             else if (!string.IsNullOrEmpty(holdPrompt))
             {
-                interactable.hoverText = $"{foodName} ({formattedCost})\n({holdPrompt})";
+                stateMode = 1;
             }
             else
             {
-                interactable.hoverText = $"{foodName} ({formattedCost})";
+                stateMode = 0;
             }
+        }
+
+        bool dirty = costChanged || stateMode != lastStateMode
+            || (stateMode == 3 && !string.Equals(msg, lastDenyText, System.StringComparison.Ordinal))
+            || (stateMode == 1 && !string.Equals(holdPrompt, lastHoldPrompt, System.StringComparison.Ordinal));
+
+        if (!dirty) return;
+
+        lastStateMode = stateMode;
+        if (stateMode == 3)
+        {
+            lastDenyText = msg;
+            interactable.hoverText = $"{foodName} ({cachedFormattedCost})\n{msg}";
+        }
+        else if (stateMode == 2)
+        {
+            interactable.hoverText = $"{foodName} ({cachedFormattedCost})\n(Cannot Eat: Needs Full!)";
+        }
+        else if (stateMode == 1)
+        {
+            lastHoldPrompt = holdPrompt;
+            interactable.hoverText = $"{foodName} ({cachedFormattedCost})\n({holdPrompt})";
+        }
+        else
+        {
+            interactable.hoverText = $"{foodName} ({cachedFormattedCost})";
         }
     }
 

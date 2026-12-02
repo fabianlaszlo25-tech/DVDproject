@@ -19,6 +19,15 @@ public class BarManager : MonoBehaviour
     public Slider dirtinessSlider;
     public Slider depressionSlider;
 
+    private SliderMaxAlert cachedHungerAlert;
+    private bool hasInitializedUiCaches = false;
+    private bool lastInvertHungerVisuals;
+    private float lastHungerSliderVal = float.NaN;
+    private float lastNeedsSliderVal = float.NaN;
+    private float lastSleepSliderVal = float.NaN;
+    private float lastDirtinessSliderVal = float.NaN;
+    private float lastDepressionSliderVal = float.NaN;
+
     [Header("UI Text")]
     public TMP_Text inflationText;
     public TMP_Text foodCostText;
@@ -401,18 +410,66 @@ public class BarManager : MonoBehaviour
         if (hungerSlider)
         {
             float hungerNorm = currentHunger / maxHunger;
-            hungerSlider.value = invertHungerVisuals ? (1f - hungerNorm) : hungerNorm;
-
-            SliderMaxAlert alert = hungerSlider.GetComponent<SliderMaxAlert>();
-            if (alert != null)
+            float hungerDisplayVal = invertHungerVisuals ? (1f - hungerNorm) : hungerNorm;
+            if (!Mathf.Approximately(hungerDisplayVal, lastHungerSliderVal))
             {
-                alert.alertOnEmpty = invertHungerVisuals;
+                lastHungerSliderVal = hungerDisplayVal;
+                hungerSlider.value = hungerDisplayVal;
+            }
+
+            if (!hasInitializedUiCaches)
+            {
+                cachedHungerAlert = hungerSlider.GetComponent<SliderMaxAlert>();
+                if (cachedHungerAlert != null)
+                {
+                    cachedHungerAlert.alertOnEmpty = invertHungerVisuals;
+                }
+                lastInvertHungerVisuals = invertHungerVisuals;
+                hasInitializedUiCaches = true;
+            }
+            else if (cachedHungerAlert != null && invertHungerVisuals != lastInvertHungerVisuals)
+            {
+                lastInvertHungerVisuals = invertHungerVisuals;
+                cachedHungerAlert.alertOnEmpty = invertHungerVisuals;
             }
         }
-        if (needsSlider) needsSlider.value = currentNeeds / maxNeeds;
-        if (sleepSlider) sleepSlider.value = currentSleep / maxSleep;
-        if (dirtinessSlider) dirtinessSlider.value = currentDirtiness / maxDirtiness;
-        if (depressionSlider) depressionSlider.value = currentDepression / maxDepression;
+
+        if (needsSlider)
+        {
+            float val = currentNeeds / maxNeeds;
+            if (!Mathf.Approximately(val, lastNeedsSliderVal))
+            {
+                lastNeedsSliderVal = val;
+                needsSlider.value = val;
+            }
+        }
+        if (sleepSlider)
+        {
+            float val = currentSleep / maxSleep;
+            if (!Mathf.Approximately(val, lastSleepSliderVal))
+            {
+                lastSleepSliderVal = val;
+                sleepSlider.value = val;
+            }
+        }
+        if (dirtinessSlider)
+        {
+            float val = currentDirtiness / maxDirtiness;
+            if (!Mathf.Approximately(val, lastDirtinessSliderVal))
+            {
+                lastDirtinessSliderVal = val;
+                dirtinessSlider.value = val;
+            }
+        }
+        if (depressionSlider)
+        {
+            float val = currentDepression / maxDepression;
+            if (!Mathf.Approximately(val, lastDepressionSliderVal))
+            {
+                lastDepressionSliderVal = val;
+                depressionSlider.value = val;
+            }
+        }
 
         if (inflationText != null && inflationText.gameObject.activeSelf)
         {

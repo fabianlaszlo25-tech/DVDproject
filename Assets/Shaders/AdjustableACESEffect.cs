@@ -1,198 +1,180 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
-using UnityEngine.UI;
 
 /// <summary>
-/// Standalone Fullscreen Adjustable ACES Tonemapping Effect.
-/// Clones Unity's exact ACES Filmic RRT+ODT tonemapping curve in a fullscreen shader pass
-/// so you can smoothly dial the ACES strength anywhere from 0% to 100% (unlike URP's built-in
-/// Tonemapping Volume override, which is an enum that snaps on/off at weight 0.5).
+/// Drives adjustable ACES filmic tonemapping and color grading uniforms globally for the URP CRT post-process pass.
+/// Eliminates the legacy offscreen camera re-render so the scene only renders once per frame while preserving exact visuals.
 /// </summary>
+[ExecuteAlways]
+[DisallowMultipleComponent]
 public class AdjustableACESEffect : MonoBehaviour
 {
-    private const string ShaderName = "Custom/AdjustableACESShader";
-
-    private static readonly int MainTexId = Shader.PropertyToID("_MainTex");
-    private static readonly int ACESAmountId = Shader.PropertyToID("_ACESAmount");
-    private static readonly int PostExposureId = Shader.PropertyToID("_PostExposure");
-    private static readonly int ContrastId = Shader.PropertyToID("_Contrast");
-    private static readonly int SaturationId = Shader.PropertyToID("_Saturation");
-
-    [Header("Target Camera")]
-    [Tooltip("Leave empty to automatically use Camera.main.")]
+    [Header("Camera & Grading")]
     public Camera targetCamera;
 
-    [Header("Adjustable ACES Tonemapping Controls")]
-    [Tooltip("Smoothly blends ACES Tonemapping from 0 (Completely Off) to 1 (100% Full Unity ACES).")]
     [Range(0f, 1f)]
     public float acesAmount = 1.0f;
 
-    [Tooltip("Pre-tonemap exposure in EV stops (0 = default).")]
     [Range(-3f, 3f)]
     public float postExposure = 0.0f;
 
-    [Tooltip("Fine-tune contrast of the ACES curve (1 = standard ACES).")]
     [Range(0.5f, 1.5f)]
     public float contrast = 1.0f;
 
-    [Tooltip("Fine-tune color saturation of the ACES curve (1 = standard ACES).")]
     [Range(0f, 2f)]
     public float saturation = 1.0f;
 
-    [Header("Auto-Disable Built-In Volume Tonemapping")]
-    [Tooltip("If a Volume is on this GameObject, automatically disables its snapping Tonemapping override so this smooth ACES clone takes over.")]
+    [Header("URP Volume Integration")]
     public bool disableBuiltInVolumeTonemapping = true;
-
-    [Header("Shader Reference")]
-    [Tooltip("Assign 'Custom/AdjustableACESShader' here, or keep it in a Resources folder.")]
     public Shader acesShader;
 
-    private Material acesMaterial;
-    private Canvas overlayCanvas;
-    private RawImage overlayImage;
-    private RenderTexture captureRT;
+    private static readonly int GlobalACESAmountId = Shader.PropertyToID("_GlobalACESAmount");
+    private static readonly int GlobalACESExposureId = Shader.PropertyToID("_GlobalACESExposure");
+    private static readonly int GlobalACESContrastId = Shader.PropertyToID("_GlobalACESContrast");
+    private static readonly int GlobalACESSaturationId = Shader.PropertyToID("_GlobalACESSaturation");
+
+    private static readonly List<AdjustableACESEffect> ActiveInstances = new List<AdjustableACESEffect>();
+
+    private float lastPushedAmount = float.NaN;
+    private float lastPushedExposure = float.NaN;
+    private float lastPushedContrast = float.NaN;
+    private float lastPushedSaturation = float.NaN;
+    private bool checkedVolumeTonemapping;
 
     public void SetACESAmount(float value)
     {
         acesAmount = Mathf.Clamp01(value);
+        PushGlobalsIfChanged(force: true);
     }
 
-    private void Awake()
+    private void OnEnable()
     {
-        if (disableBuiltInVolumeTonemapping)
+        if (!ActiveInstances.Contains(this))
         {
-            Volume vol = GetComponent<Volume>();
-            if (vol != null && vol.profile != null && vol.profile.TryGet(out Tonemapping tm))
-            {
-                tm.active = false;
-            }
+            ActiveInstances.Add(this);
         }
 
-        EnsureInitialized();
-    }
-
-    private void OnDisable()
-    {
-        if (overlayCanvas != null) overlayCanvas.gameObject.SetActive(false);
-    }
-
-    private void OnDestroy()
-    {
-        ReleaseRT();
-        if (acesMaterial != null) Destroy(acesMaterial);
-        if (overlayCanvas != null) Destroy(overlayCanvas.gameObject);
-    }
-
-    private void EnsureInitialized()
-    {
-        if (targetCamera == null) targetCamera = Camera.main;
-        if (acesShader == null) acesShader = Shader.Find(ShaderName);
-        if (acesShader == null) return;
-
-        if (acesMaterial == null)
-        {
-            acesMaterial = new Material(acesShader)
-            {
-                name = "AdjustableACES_Material",
-                hideFlags = HideFlags.HideAndDontSave
-            };
-        }
-
-        if (overlayCanvas == null)
-        {
-            GameObject canvasObj = new GameObject("AdjustableACES_OverlayCanvas");
-            canvasObj.transform.SetParent(transform, false);
-
-            overlayCanvas = canvasObj.AddComponent<Canvas>();
-            overlayCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            // Sits just below UI/Breakdown overlays or at the top of the camera stack
-            overlayCanvas.sortingOrder = 32750;
-
-            CanvasScaler scaler = canvasObj.AddComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-
-            GameObject rawObj = new GameObject("AdjustableACES_RawImage");
-            rawObj.transform.SetParent(overlayCanvas.transform, false);
-
-            overlayImage = rawObj.AddComponent<RawImage>();
-            overlayImage.raycastTarget = false;
-            overlayImage.material = acesMaterial;
-
-            RectTransform rt = overlayImage.rectTransform;
-            rt.anchorMin = Vector2.zero;
-            rt.anchorMax = Vector2.one;
-            rt.offsetMin = Vector2.zero;
-            rt.offsetMax = Vector2.zero;
-
-            canvasObj.SetActive(false);
-        }
-    }
-
-    private void EnsureRT(int width, int height)
-    {
-        width = Mathf.Max(64, width);
-        height = Mathf.Max(64, height);
-
-        if (captureRT != null && captureRT.width == width && captureRT.height == height)
-            return;
-
-        ReleaseRT();
-        captureRT = new RenderTexture(width, height, 24, RenderTextureFormat.DefaultHDR)
-        {
-            name = "AdjustableACES_CaptureRT",
-            filterMode = FilterMode.Bilinear,
-            wrapMode = TextureWrapMode.Clamp
-        };
-        captureRT.Create();
-
-        RenderTexture prevActive = RenderTexture.active;
-        RenderTexture.active = captureRT;
-        GL.Clear(true, true, Color.black);
-        RenderTexture.active = prevActive;
-
-        if (overlayImage != null) overlayImage.texture = captureRT;
-    }
-
-    private void ReleaseRT()
-    {
-        if (captureRT != null)
-        {
-            captureRT.Release();
-            Destroy(captureRT);
-            captureRT = null;
-        }
+        checkedVolumeTonemapping = false;
+        DisableBuiltInTonemappingIfNeeded();
+        PushGlobalsIfChanged(force: true);
     }
 
     private void Update()
     {
-        if (targetCamera == null) targetCamera = Camera.main;
-
-        if (acesAmount <= 0.0001f)
+        if (!checkedVolumeTonemapping && disableBuiltInVolumeTonemapping)
         {
-            if (overlayCanvas != null && overlayCanvas.gameObject.activeSelf)
-                overlayCanvas.gameObject.SetActive(false);
+            DisableBuiltInTonemappingIfNeeded();
+        }
+        PushGlobalsIfChanged(force: false);
+    }
+
+    private void OnValidate()
+    {
+        if (isActiveAndEnabled)
+        {
+            PushGlobalsIfChanged(force: true);
+        }
+    }
+
+    private void OnDisable()
+    {
+        ActiveInstances.Remove(this);
+        InvalidateCachedGlobals();
+        RestoreNextOrClearGlobals();
+    }
+
+    private void OnDestroy()
+    {
+        ActiveInstances.Remove(this);
+        InvalidateCachedGlobals();
+        RestoreNextOrClearGlobals();
+    }
+
+    public static void ResetGlobalACESUniformsIfUnused()
+    {
+        for (int i = ActiveInstances.Count - 1; i >= 0; i--)
+        {
+            AdjustableACESEffect inst = ActiveInstances[i];
+            if (inst == null || !inst.isActiveAndEnabled)
+            {
+                ActiveInstances.RemoveAt(i);
+            }
+        }
+
+        if (ActiveInstances.Count > 0)
+        {
+            ActiveInstances[ActiveInstances.Count - 1].PushGlobalsIfChanged(force: true);
+        }
+        else
+        {
+            ClearGlobalACESUniforms();
+        }
+    }
+
+    private static void RestoreNextOrClearGlobals()
+    {
+        ResetGlobalACESUniformsIfUnused();
+    }
+
+    private static void ClearGlobalACESUniforms()
+    {
+        Shader.SetGlobalFloat(GlobalACESAmountId, 0f);
+        Shader.SetGlobalFloat(GlobalACESExposureId, 0f);
+        Shader.SetGlobalFloat(GlobalACESContrastId, 1f);
+        Shader.SetGlobalFloat(GlobalACESSaturationId, 1f);
+    }
+
+    private void InvalidateCachedGlobals()
+    {
+        lastPushedAmount = float.NaN;
+        lastPushedExposure = float.NaN;
+        lastPushedContrast = float.NaN;
+        lastPushedSaturation = float.NaN;
+    }
+
+    private void PushGlobalsIfChanged(bool force)
+    {
+        float clampedAmount = Mathf.Clamp01(acesAmount);
+        if (!force &&
+            Mathf.Approximately(clampedAmount, lastPushedAmount) &&
+            Mathf.Approximately(postExposure, lastPushedExposure) &&
+            Mathf.Approximately(contrast, lastPushedContrast) &&
+            Mathf.Approximately(saturation, lastPushedSaturation))
+        {
             return;
         }
 
-        EnsureInitialized();
-        if (overlayCanvas != null && !overlayCanvas.gameObject.activeSelf)
-            overlayCanvas.gameObject.SetActive(true);
+        lastPushedAmount = clampedAmount;
+        lastPushedExposure = postExposure;
+        lastPushedContrast = contrast;
+        lastPushedSaturation = saturation;
+
+        Shader.SetGlobalFloat(GlobalACESAmountId, clampedAmount);
+        Shader.SetGlobalFloat(GlobalACESExposureId, postExposure);
+        Shader.SetGlobalFloat(GlobalACESContrastId, contrast);
+        Shader.SetGlobalFloat(GlobalACESSaturationId, saturation);
     }
 
-    private void LateUpdate()
+    private void DisableBuiltInTonemappingIfNeeded()
     {
-        if (acesAmount <= 0.0001f || targetCamera == null || acesMaterial == null) return;
+        checkedVolumeTonemapping = true;
+        if (!disableBuiltInVolumeTonemapping || !Application.isPlaying) return;
 
-        GlobalQualitySettings.GetScaledScreenDimensions(targetCamera, out int rtW, out int rtH);
-        EnsureRT(rtW, rtH);
-        Canvas.ForceUpdateCanvases();
-        GlobalQualitySettings.RenderCameraToTexture(targetCamera, captureRT);
-
-        acesMaterial.SetTexture(MainTexId, captureRT);
-        acesMaterial.SetFloat(ACESAmountId, acesAmount);
-        acesMaterial.SetFloat(PostExposureId, postExposure);
-        acesMaterial.SetFloat(ContrastId, contrast);
-        acesMaterial.SetFloat(SaturationId, saturation);
+        Volume[] volumes = Object.FindObjectsOfType<Volume>(true);
+        for (int i = 0; i < volumes.Length; i++)
+        {
+            Volume vol = volumes[i];
+            if (vol == null) continue;
+            VolumeProfile shared = vol.sharedProfile;
+            if (shared != null && shared.TryGet(out Tonemapping sharedTm) && sharedTm.active)
+            {
+                if (vol.profile != null && vol.profile.TryGet(out Tonemapping runtimeTm))
+                {
+                    runtimeTm.active = false;
+                }
+            }
+        }
     }
 }

@@ -1,5 +1,7 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Reflection;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -9,10 +11,11 @@ using UnityEngine.SceneManagement;
 /// <summary>
 /// Global runtime Graphics & Quality manager driven by the Graphics sub-menu in Main Menu & Pause Menu.
 /// Separates:
-/// - Quality tier (shadows, MSAA, camera AA, SSAO, LOD bias, anisotropic filtering, skin weights, probes, particles)
+/// - Quality tier (shadows, MSAA, camera AA, SSAO, post-processing, LOD bias, anisotropic filtering, skin weights, probes, particles)
 /// - Resolution scale tier (screen resolution / URP renderScale; TV screen RT resolution stays unaffected)
 /// - Drawn Shader ON/OFF toggle
 /// - Pixelation post-process ON/OFF toggle (OFF by default)
+/// - Startup hardware guesstimate + live micro-benchmark during loading screen
 /// </summary>
 public static class GlobalQualitySettings
 {
@@ -20,12 +23,14 @@ public static class GlobalQualitySettings
     public const string ResolutionPrefKey = "Settings_ResolutionLevel";
     public const string DrawnShaderPrefKey = "Settings_DrawnShaderEnabled";
     public const string PixelationPrefKey = "Settings_PixelationEnabled";
+    public const string AutoBenchmarkVersionPrefKey = "Settings_AutoBenchmarkVersion";
+    private const int CurrentAutoBenchmarkVersion = 1;
 
     public const int MinQualityLevel = 0; // VERY LOW
     public const int MaxQualityLevel = 4; // ULTRA
     public const int DefaultQualityLevel = 4;
 
-    public const int MinResolutionLevel = 0; // 50%
+    public const int MinResolutionLevel = 0; // 40%
     public const int MaxResolutionLevel = 4; // 100%
     public const int DefaultResolutionLevel = 4;
 
@@ -35,6 +40,9 @@ public static class GlobalQualitySettings
     private static int cachedPixelationEnabled = -1;  // 0 = OFF by default
     private static bool hasSubscribedEvents = false;
     private static bool hasCapturedBaselines = false;
+    private static bool hasRunSessionBenchmark = false;
+
+    private static readonly int DrawnShaderFastModeId = Shader.PropertyToID("_DrawnShaderFastMode");
 
     // Native resolution captured before any Screen.SetResolution call
     private static int nativeScreenWidth = 0;
@@ -45,6 +53,7 @@ public static class GlobalQualitySettings
     private static UnityEngine.ShadowResolution baseQsShadowRes;
     private static float baseQsShadowDist;
     private static int baseQsShadowCascades;
+    private static ShadowmaskMode baseQsShadowmaskMode;
     private static int baseQsAA;
     private static int baseQsMipLimit;
     private static AnisotropicFiltering baseQsAniso;
@@ -59,10 +68,14 @@ public static class GlobalQualitySettings
     private static UniversalRenderPipelineAsset baselineUrpAsset;
     private static float baseUrpRenderScale = 1f;
     private static float activeUrpRenderScale = 1f;
+    private static bool isOverridingScaleForOffscreenCam = false;
+    private static float savedScaleBeforeOffscreenCam = 1f;
     private static UpscalingFilterSelection baseUrpUpscalingFilter = UpscalingFilterSelection.Auto;
     private static int baseUrpMsaa = 1;
     private static float baseUrpShadowDist = 50f;
     private static int baseUrpShadowCascades = 2;
+    private static bool baseUrpOpaqueTex = false;
+    private static bool baseUrpDepthTex = true;
 
     // Reflection fields for non-public URP shadow settings
     private static readonly BindingFlags AllInstanceFlags = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
@@ -93,6 +106,34 @@ public static class GlobalQualitySettings
         public float baseIntensity;
     }
 
+    private struct FeatureActiveBaseline
+    {
+        public ScriptableRendererFeature feature;
+        public bool wasActive;
+    }
+
+    private struct VolumeProfileBaseline
+    {
+        public bool hasBloom;
+        public bool bloomActive;
+        public BloomDownscaleMode bloomDownscale;
+        public bool bloomHighQuality;
+        public int bloomMaxIterations;
+
+        public bool hasFilmGrain;
+        public bool filmGrainActive;
+
+        public bool hasChromaticAberration;
+        public bool chromaticAberrationActive;
+    }
+
+    private struct CachedFrameCapture
+    {
+        public RenderTexture rt;
+        public int width;
+        public int height;
+    }
+
     private struct PixelationBaseline
     {
         public ScriptableRendererFeature feature;
@@ -108,7 +149,12 @@ public static class GlobalQualitySettings
     }
 
     private static readonly List<SsaoBaseline> ssaoBaselines = new List<SsaoBaseline>();
+    private static readonly List<FeatureActiveBaseline> decalBaselines = new List<FeatureActiveBaseline>();
+    private static readonly List<FeatureActiveBaseline> ditheringBaselines = new List<FeatureActiveBaseline>();
     private static readonly List<PixelationBaseline> pixelationBaselines = new List<PixelationBaseline>();
+    private static readonly Dictionary<int, VolumeProfileBaseline> volumeProfileBaselines = new Dictionary<int, VolumeProfileBaseline>();
+    private static readonly Dictionary<int, CachedFrameCapture> frameCaptureCache = new Dictionary<int, CachedFrameCapture>();
+    private static int cachedCaptureFrame = -1;
     private static bool hasCapturedSsao = false;
 
     // Per-scene object baselines (keyed by GetInstanceID)
@@ -190,10 +236,10 @@ public static class GlobalQualitySettings
         int clamped = Mathf.Clamp(level, MinResolutionLevel, MaxResolutionLevel);
         switch (clamped)
         {
-            case 0: return "50%";
-            case 1: return "62%";
-            case 2: return "75%";
-            case 3: return "88%";
+            case 0: return "40%";
+            case 1: return "55%";
+            case 2: return "70%";
+            case 3: return "85%";
             default: return "100%";
         }
     }
@@ -215,10 +261,47 @@ public static class GlobalQualitySettings
         hasSubscribedEvents = true;
 
         SceneManager.sceneLoaded += OnSceneLoaded;
+        RenderPipelineManager.beginCameraRendering += OnBeginCameraRendering;
+        RenderPipelineManager.endCameraRendering += OnEndCameraRendering;
 
 #if UNITY_EDITOR
         UnityEditor.EditorApplication.playModeStateChanged += OnPlayModeStateChanged;
 #endif
+    }
+
+    private static void OnBeginCameraRendering(ScriptableRenderContext context, Camera cam)
+    {
+        if (!Application.isPlaying || cam == null) return;
+
+        UniversalRenderPipelineAsset urp = GetActiveUrpAsset();
+        if (urp == null) return;
+
+        if (cam.targetTexture != null)
+        {
+            if (!isOverridingScaleForOffscreenCam && Mathf.Abs(urp.renderScale - 1.0f) > 0.0001f)
+            {
+                savedScaleBeforeOffscreenCam = urp.renderScale;
+                isOverridingScaleForOffscreenCam = true;
+                urp.renderScale = 1.0f;
+            }
+        }
+        else if (isOverridingScaleForOffscreenCam)
+        {
+            urp.renderScale = savedScaleBeforeOffscreenCam;
+            isOverridingScaleForOffscreenCam = false;
+        }
+    }
+
+    private static void OnEndCameraRendering(ScriptableRenderContext context, Camera cam)
+    {
+        if (!isOverridingScaleForOffscreenCam) return;
+
+        isOverridingScaleForOffscreenCam = false;
+        UniversalRenderPipelineAsset urp = GetActiveUrpAsset();
+        if (urp != null)
+        {
+            urp.renderScale = savedScaleBeforeOffscreenCam;
+        }
     }
 
 #if UNITY_EDITOR
@@ -245,11 +328,22 @@ public static class GlobalQualitySettings
             originalCamAA.Clear();
             originalCamAAQuality.Clear();
             originalTvResScale.Clear();
+            volumeProfileBaselines.Clear();
+            frameCaptureCache.Clear();
+            cachedCaptureFrame = -1;
+            hasRunSessionBenchmark = false;
         }
     }
 
     private static void RestoreAssetBaselinesForEditorExit()
     {
+        isOverridingScaleForOffscreenCam = false;
+
+        if (hasCapturedBaselines)
+        {
+            QualitySettings.shadowmaskMode = baseQsShadowmaskMode;
+        }
+
         if (baselineUrpAsset != null && hasCapturedBaselines)
         {
             baselineUrpAsset.renderScale = baseUrpRenderScale;
@@ -258,6 +352,8 @@ public static class GlobalQualitySettings
             baselineUrpAsset.msaaSampleCount = baseUrpMsaa;
             baselineUrpAsset.shadowDistance = baseUrpShadowDist;
             baselineUrpAsset.shadowCascadeCount = baseUrpShadowCascades;
+            baselineUrpAsset.supportsCameraOpaqueTexture = baseUrpOpaqueTex;
+            baselineUrpAsset.supportsCameraDepthTexture = baseUrpDepthTex;
 
             SetReflectionValue(baselineUrpAsset, fiMainLightShadows, baseMainLightShadowsObj);
             SetReflectionValue(baselineUrpAsset, fiMainLightShadowRes, baseMainLightShadowResObj);
@@ -266,6 +362,9 @@ public static class GlobalQualitySettings
             SetReflectionValue(baselineUrpAsset, fiSoftShadows, baseSoftShadowsObj);
             SetReflectionValue(baselineUrpAsset, fiAnyShadows, baseAnyShadowsObj);
         }
+
+        Shader.SetGlobalFloat(DrawnShaderFastModeId, 0f);
+        AdjustableACESEffect.ResetGlobalACESUniformsIfUnused();
 
         for (int i = 0; i < ssaoBaselines.Count; i++)
         {
@@ -280,6 +379,18 @@ public static class GlobalQualitySettings
             {
                 try { b.intensityField.SetValue(b.settingsObj, b.baseIntensity); } catch { }
             }
+        }
+
+        for (int i = 0; i < decalBaselines.Count; i++)
+        {
+            FeatureActiveBaseline b = decalBaselines[i];
+            if (b.feature != null) b.feature.SetActive(b.wasActive);
+        }
+
+        for (int i = 0; i < ditheringBaselines.Count; i++)
+        {
+            FeatureActiveBaseline b = ditheringBaselines[i];
+            if (b.feature != null) b.feature.SetActive(b.wasActive);
         }
 
         for (int i = 0; i < pixelationBaselines.Count; i++)
@@ -313,6 +424,10 @@ public static class GlobalQualitySettings
         originalCamAA.Clear();
         originalCamAAQuality.Clear();
         originalTvResScale.Clear();
+        frameCaptureCache.Clear();
+        cachedCaptureFrame = -1;
+
+        AdjustableACESEffect.ResetGlobalACESUniformsIfUnused();
 
         CaptureBaselinesIfNeeded();
         ApplyQualityLevel(QualityLevel);
@@ -422,6 +537,25 @@ public static class GlobalQualitySettings
     {
         if (targetCamera == null || destinationRT == null) return;
 
+        int currentFrame = Time.frameCount;
+        if (cachedCaptureFrame != currentFrame)
+        {
+            frameCaptureCache.Clear();
+            cachedCaptureFrame = currentFrame;
+        }
+
+        int camId = targetCamera.GetInstanceID();
+        if (frameCaptureCache.TryGetValue(camId, out CachedFrameCapture cached) &&
+            cached.rt != null &&
+            cached.rt != destinationRT &&
+            cached.rt.IsCreated() &&
+            cached.width == destinationRT.width &&
+            cached.height == destinationRT.height)
+        {
+            Graphics.Blit(cached.rt, destinationRT);
+            return;
+        }
+
         UniversalRenderPipelineAsset urp = GetActiveUrpAsset();
         float savedScale = urp != null ? urp.renderScale : 1.0f;
         bool restoreScale = urp != null && Mathf.Abs(savedScale - 1.0f) > 0.0001f;
@@ -434,6 +568,12 @@ public static class GlobalQualitySettings
 
             targetCamera.targetTexture = destinationRT;
             targetCamera.Render();
+            frameCaptureCache[camId] = new CachedFrameCapture
+            {
+                rt = destinationRT,
+                width = destinationRT.width,
+                height = destinationRT.height
+            };
         }
         finally
         {
@@ -475,6 +615,7 @@ public static class GlobalQualitySettings
             baseQsShadowRes = QualitySettings.shadowResolution;
             baseQsShadowDist = QualitySettings.shadowDistance;
             baseQsShadowCascades = QualitySettings.shadowCascades;
+            baseQsShadowmaskMode = QualitySettings.shadowmaskMode;
             baseQsAA = QualitySettings.antiAliasing;
             baseQsMipLimit = QualitySettings.globalTextureMipmapLimit;
             baseQsAniso = QualitySettings.anisotropicFiltering;
@@ -495,6 +636,8 @@ public static class GlobalQualitySettings
             baseUrpMsaa = urp.msaaSampleCount;
             baseUrpShadowDist = urp.shadowDistance;
             baseUrpShadowCascades = urp.shadowCascadeCount;
+            baseUrpOpaqueTex = urp.supportsCameraOpaqueTexture;
+            baseUrpDepthTex = urp.supportsCameraDepthTexture;
 
             Type urpType = urp.GetType();
             fiMainLightShadows = urpType.GetField("m_MainLightShadowsSupported", AllInstanceFlags);
@@ -519,6 +662,8 @@ public static class GlobalQualitySettings
         {
             hasCapturedSsao = true;
             ssaoBaselines.Clear();
+            decalBaselines.Clear();
+            ditheringBaselines.Clear();
             DiscoverSsaoFeatures(urp);
             pixelationBaselines.Clear();
             DiscoverPixelationFeatures(urp);
@@ -689,6 +834,43 @@ public static class GlobalQualitySettings
                 if (feat == null) continue;
 
                 string typeName = feat.GetType().Name;
+                if (typeName.IndexOf("DecalRendererFeature", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    decalBaselines.Add(new FeatureActiveBaseline
+                    {
+                        feature = feat,
+                        wasActive = feat.isActive
+                    });
+                    continue;
+                }
+
+                if (typeName.IndexOf("FullScreenPass", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    bool isDither = !string.IsNullOrEmpty(feat.name) &&
+                                    feat.name.IndexOf("Dither", StringComparison.OrdinalIgnoreCase) >= 0;
+                    if (!isDither)
+                    {
+                        FieldInfo passMatFi = feat.GetType().GetField("passMaterial", AllInstanceFlags);
+                        Material passMat = passMatFi != null ? passMatFi.GetValue(feat) as Material : null;
+                        if (passMat != null &&
+                            ((passMat.name != null && passMat.name.IndexOf("Dither", StringComparison.OrdinalIgnoreCase) >= 0) ||
+                             (passMat.shader != null && passMat.shader.name != null && passMat.shader.name.IndexOf("Dither", StringComparison.OrdinalIgnoreCase) >= 0)))
+                        {
+                            isDither = true;
+                        }
+                    }
+
+                    if (isDither)
+                    {
+                        ditheringBaselines.Add(new FeatureActiveBaseline
+                        {
+                            feature = feat,
+                            wasActive = feat.isActive
+                        });
+                    }
+                    continue;
+                }
+
                 if (typeName.IndexOf("ScreenSpaceAmbientOcclusion", StringComparison.OrdinalIgnoreCase) < 0)
                     continue;
 
@@ -754,13 +936,12 @@ public static class GlobalQualitySettings
         float targetCombinedScale;
         switch (level)
         {
-            case 0: targetCombinedScale = 0.50f; break;
-            case 1: targetCombinedScale = 0.62f; break;
-            case 2: targetCombinedScale = 0.75f; break;
-            case 3: targetCombinedScale = 0.88f; break;
+            case 0: targetCombinedScale = 0.40f; break;
+            case 1: targetCombinedScale = 0.55f; break;
+            case 2: targetCombinedScale = 0.70f; break;
+            case 3: targetCombinedScale = 0.85f; break;
             default: targetCombinedScale = baseUrpRenderScale; break;
         }
-        const float tvResMultiplier = 1.0f;
 
         float urpRenderScale;
 #if !UNITY_EDITOR && !UNITY_WEBGL
@@ -775,7 +956,7 @@ public static class GlobalQualitySettings
             else
             {
                 displayResScale = Mathf.Sqrt(targetCombinedScale);
-                urpRenderScale = Mathf.Clamp(targetCombinedScale / displayResScale, 0.5f, 1.0f);
+                urpRenderScale = Mathf.Clamp(targetCombinedScale / displayResScale, 0.35f, 1.0f);
             }
 
             int targetW = Mathf.Max(320, Mathf.RoundToInt(nativeScreenWidth * displayResScale));
@@ -797,22 +978,8 @@ public static class GlobalQualitySettings
         UniversalRenderPipelineAsset urp = GetActiveUrpAsset();
         if (urp != null)
         {
+            urp.renderScale = urpRenderScale;
             urp.upscalingFilter = level >= 4 ? baseUrpUpscalingFilter : UpscalingFilterSelection.Linear;
-        }
-
-        // Keep TV RenderTexture scale on DVDLogoBouncer unaffected
-        DVDLogoBouncer[] bouncers = UnityEngine.Object.FindObjectsOfType<DVDLogoBouncer>(true);
-        for (int i = 0; i < bouncers.Length; i++)
-        {
-            DVDLogoBouncer b = bouncers[i];
-            if (b == null) continue;
-            int id = b.GetInstanceID();
-            if (!originalTvResScale.TryGetValue(id, out float origScale))
-            {
-                origScale = b.resolutionScale;
-                originalTvResScale[id] = origScale;
-            }
-            b.SetQualityResolutionMultiplier(1.0f);
         }
     }
 
@@ -886,6 +1053,8 @@ public static class GlobalQualitySettings
         level = Mathf.Clamp(level, MinQualityLevel, MaxQualityLevel);
         CaptureBaselinesIfNeeded();
 
+        Shader.SetGlobalFloat(DrawnShaderFastModeId, level <= 2 ? 1f : 0f);
+
         // 1. QualitySettings globals (Resolution/RenderScale handled separately by ApplyResolutionLevel)
         if (level >= 4)
         {
@@ -893,6 +1062,7 @@ public static class GlobalQualitySettings
             QualitySettings.shadowResolution = baseQsShadowRes;
             QualitySettings.shadowDistance = baseQsShadowDist;
             QualitySettings.shadowCascades = baseQsShadowCascades;
+            QualitySettings.shadowmaskMode = baseQsShadowmaskMode;
             QualitySettings.antiAliasing = baseQsAA;
             QualitySettings.globalTextureMipmapLimit = baseQsMipLimit;
             QualitySettings.anisotropicFiltering = baseQsAniso;
@@ -903,31 +1073,83 @@ public static class GlobalQualitySettings
             QualitySettings.softParticles = baseQsSoftParticles;
             QualitySettings.particleRaycastBudget = baseQsParticleBudget;
         }
+        else if (level == 3)
+        {
+            QualitySettings.shadows = baseQsShadows;
+            QualitySettings.shadowResolution = UnityEngine.ShadowResolution.High;
+            QualitySettings.shadowDistance = baseQsShadowDist;
+            QualitySettings.shadowCascades = Mathf.Min(Mathf.Max(1, baseQsShadowCascades), 2);
+            QualitySettings.shadowmaskMode = baseQsShadowmaskMode;
+            QualitySettings.antiAliasing = Mathf.Min(baseQsAA, 2);
+            QualitySettings.globalTextureMipmapLimit = 0;
+            QualitySettings.anisotropicFiltering = AnisotropicFiltering.ForceEnable;
+            QualitySettings.lodBias = 1.6f;
+            QualitySettings.skinWeights = SkinWeights.FourBones;
+            QualitySettings.realtimeReflectionProbes = baseQsRealtimeProbes;
+            QualitySettings.softVegetation = baseQsSoftVeg;
+            QualitySettings.softParticles = baseQsSoftParticles;
+            QualitySettings.particleRaycastBudget = 192;
+        }
+        else if (level == 2)
+        {
+            QualitySettings.shadows = UnityEngine.ShadowQuality.HardOnly;
+            QualitySettings.shadowResolution = UnityEngine.ShadowResolution.Medium;
+            QualitySettings.shadowDistance = Mathf.Min(baseQsShadowDist, 18f);
+            QualitySettings.shadowCascades = 1;
+            QualitySettings.shadowmaskMode = ShadowmaskMode.Shadowmask;
+            QualitySettings.antiAliasing = 0;
+            QualitySettings.globalTextureMipmapLimit = 0;
+            QualitySettings.anisotropicFiltering = AnisotropicFiltering.Enable;
+            QualitySettings.lodBias = 1.2f;
+            QualitySettings.skinWeights = SkinWeights.TwoBones;
+            QualitySettings.realtimeReflectionProbes = false;
+            QualitySettings.softVegetation = false;
+            QualitySettings.softParticles = false;
+            QualitySettings.particleRaycastBudget = 96;
+        }
+        else if (level == 1)
+        {
+            QualitySettings.shadows = UnityEngine.ShadowQuality.HardOnly;
+            QualitySettings.shadowResolution = UnityEngine.ShadowResolution.Low;
+            QualitySettings.shadowDistance = 0f;
+            QualitySettings.shadowCascades = 1;
+            QualitySettings.shadowmaskMode = ShadowmaskMode.Shadowmask;
+            QualitySettings.antiAliasing = 0;
+            QualitySettings.globalTextureMipmapLimit = 0;
+            QualitySettings.anisotropicFiltering = AnisotropicFiltering.Disable;
+            QualitySettings.lodBias = 0.85f;
+            QualitySettings.skinWeights = SkinWeights.TwoBones;
+            QualitySettings.realtimeReflectionProbes = false;
+            QualitySettings.softVegetation = false;
+            QualitySettings.softParticles = false;
+            QualitySettings.particleRaycastBudget = 32;
+        }
         else
         {
-            // Keep hard shadows & full shadowDistance active so Mixed DistanceShadowmask lights stay bright without soft PCF cost
-            QualitySettings.shadows = level >= 3 ? baseQsShadows : UnityEngine.ShadowQuality.HardOnly;
-            QualitySettings.shadowResolution = level == 3 ? UnityEngine.ShadowResolution.High
-                : (level == 2 ? UnityEngine.ShadowResolution.Medium : UnityEngine.ShadowResolution.Low);
-            QualitySettings.shadowDistance = baseQsShadowDist;
-            QualitySettings.shadowCascades = level >= 3 ? Mathf.Min(Mathf.Max(1, baseQsShadowCascades), 2) : 1;
-            QualitySettings.antiAliasing = level == 3 ? Mathf.Min(baseQsAA, 2) : 0;
-            QualitySettings.globalTextureMipmapLimit = 0;
-            QualitySettings.anisotropicFiltering = level >= 3 ? AnisotropicFiltering.ForceEnable
-                : (level == 2 ? AnisotropicFiltering.Enable : AnisotropicFiltering.Disable);
-            QualitySettings.lodBias = level == 3 ? 1.6f : (level == 2 ? 1.25f : (level == 1 ? 0.9f : 0.65f));
-            QualitySettings.skinWeights = level >= 3 ? SkinWeights.FourBones : (level >= 1 ? SkinWeights.TwoBones : SkinWeights.OneBone);
-            QualitySettings.realtimeReflectionProbes = level >= 2;
-            QualitySettings.softVegetation = level >= 3;
-            QualitySettings.softParticles = level >= 3 && baseQsSoftParticles;
-            QualitySettings.particleRaycastBudget = level == 3 ? 192 : (level == 2 ? 128 : (level == 1 ? 64 : 16));
+            QualitySettings.shadows = UnityEngine.ShadowQuality.HardOnly;
+            QualitySettings.shadowResolution = UnityEngine.ShadowResolution.Low;
+            QualitySettings.shadowDistance = 0f;
+            QualitySettings.shadowCascades = 1;
+            QualitySettings.shadowmaskMode = ShadowmaskMode.Shadowmask;
+            QualitySettings.antiAliasing = 0;
+            QualitySettings.globalTextureMipmapLimit = 1;
+            QualitySettings.anisotropicFiltering = AnisotropicFiltering.Disable;
+            QualitySettings.lodBias = 0.55f;
+            QualitySettings.skinWeights = SkinWeights.OneBone;
+            QualitySettings.realtimeReflectionProbes = false;
+            QualitySettings.softVegetation = false;
+            QualitySettings.softParticles = false;
+            QualitySettings.particleRaycastBudget = 8;
         }
 
-        // 3. UniversalRenderPipelineAsset settings
+        // 3. UniversalRenderPipelineAsset settings (do not overwrite upscalingFilter controlled by ApplyResolutionLevel)
         UniversalRenderPipelineAsset urp = GetActiveUrpAsset();
         if (urp != null)
         {
-            urp.upscalingFilter = level >= 4 ? baseUrpUpscalingFilter : UpscalingFilterSelection.Linear;
+            // Zero shaders sample _CameraOpaqueTexture; disable across all tiers
+            urp.supportsCameraOpaqueTexture = false;
+            // Depth prepass/copy only needed when SSAO or soft particles are active (Tier >= 2)
+            urp.supportsCameraDepthTexture = level >= 2 && baseUrpDepthTex;
 
             if (level >= 4)
             {
@@ -942,11 +1164,11 @@ public static class GlobalQualitySettings
                 SetReflectionValue(urp, fiSoftShadows, baseSoftShadowsObj);
                 SetReflectionValue(urp, fiAnyShadows, baseAnyShadowsObj);
             }
-            else
+            else if (level == 3)
             {
-                urp.msaaSampleCount = level == 3 ? Mathf.Min(baseUrpMsaa, 2) : 1;
+                urp.msaaSampleCount = Mathf.Min(baseUrpMsaa, 2);
                 urp.shadowDistance = baseUrpShadowDist;
-                urp.shadowCascadeCount = level == 3 ? Mathf.Min(Mathf.Max(1, baseUrpShadowCascades), 2) : 1;
+                urp.shadowCascadeCount = Mathf.Min(Mathf.Max(1, baseUrpShadowCascades), 2);
 
                 int baseMainRes = GetBaselineInt(baseMainLightShadowResObj, 512);
                 int baseAddRes = GetBaselineInt(baseAddLightShadowResObj, 4096);
@@ -954,11 +1176,41 @@ public static class GlobalQualitySettings
                 bool addShadowsOn = baseAddLightShadowsObj is bool bAdd ? bAdd : true;
 
                 SetReflectionValue(urp, fiMainLightShadows, mainShadowsOn);
-                SetReflectionValue(urp, fiMainLightShadowRes, level == 3 ? baseMainRes : (level == 2 ? Mathf.Min(baseMainRes, 512) : 256));
-                SetReflectionValue(urp, fiAddLightShadows, baseAddLightShadowsObj);
-                SetReflectionValue(urp, fiAddLightShadowRes, level == 3 ? baseAddRes : Mathf.Max(2048, baseAddRes / 2));
-                SetReflectionValue(urp, fiSoftShadows, level >= 3 ? baseSoftShadowsObj : false);
+                SetReflectionValue(urp, fiMainLightShadowRes, baseMainRes);
+                SetReflectionValue(urp, fiAddLightShadows, addShadowsOn);
+                SetReflectionValue(urp, fiAddLightShadowRes, baseAddRes);
+                SetReflectionValue(urp, fiSoftShadows, false);
                 SetReflectionValue(urp, fiAnyShadows, mainShadowsOn || addShadowsOn);
+            }
+            else if (level == 2)
+            {
+                urp.msaaSampleCount = 1;
+                urp.shadowDistance = Mathf.Min(baseUrpShadowDist, 18f);
+                urp.shadowCascadeCount = 1;
+
+                int baseMainRes = GetBaselineInt(baseMainLightShadowResObj, 512);
+                bool mainShadowsOn = baseMainLightShadowsObj is bool bMain ? bMain : true;
+
+                SetReflectionValue(urp, fiMainLightShadows, mainShadowsOn);
+                SetReflectionValue(urp, fiMainLightShadowRes, Mathf.Min(baseMainRes, 512));
+                SetReflectionValue(urp, fiAddLightShadows, false);
+                SetReflectionValue(urp, fiAddLightShadowRes, 512);
+                SetReflectionValue(urp, fiSoftShadows, false);
+                SetReflectionValue(urp, fiAnyShadows, mainShadowsOn);
+            }
+            else
+            {
+                // Disable realtime shadowmap passes while keeping Light.shadows = Hard on Mixed lights so SHADOWS_SHADOWMASK stays active
+                urp.msaaSampleCount = 1;
+                urp.shadowDistance = 0f;
+                urp.shadowCascadeCount = 1;
+
+                SetReflectionValue(urp, fiMainLightShadows, false);
+                SetReflectionValue(urp, fiMainLightShadowRes, 256);
+                SetReflectionValue(urp, fiAddLightShadows, false);
+                SetReflectionValue(urp, fiAddLightShadowRes, 256);
+                SetReflectionValue(urp, fiSoftShadows, false);
+                SetReflectionValue(urp, fiAnyShadows, false);
             }
         }
 
@@ -968,19 +1220,7 @@ public static class GlobalQualitySettings
             SsaoBaseline b = ssaoBaselines[i];
             if (b.feature == null) continue;
 
-            if (level >= 4)
-            {
-                b.feature.SetActive(b.wasActive);
-                if (b.settingsObj != null && b.downsampleField != null)
-                {
-                    try { b.downsampleField.SetValue(b.settingsObj, b.wasDownsampled); } catch { }
-                }
-                if (b.settingsObj != null && b.intensityField != null)
-                {
-                    try { b.intensityField.SetValue(b.settingsObj, b.baseIntensity); } catch { }
-                }
-            }
-            else if (level == 3)
+            if (level >= 3)
             {
                 b.feature.SetActive(b.wasActive);
                 if (b.settingsObj != null && b.downsampleField != null)
@@ -1009,6 +1249,29 @@ public static class GlobalQualitySettings
                 b.feature.SetActive(false);
             }
         }
+
+        // Disable unused DecalRendererFeature across all tiers (zero DecalProjectors exist in project)
+        for (int i = 0; i < decalBaselines.Count; i++)
+        {
+            FeatureActiveBaseline b = decalBaselines[i];
+            if (b.feature != null && b.feature.isActive)
+            {
+                b.feature.SetActive(false);
+            }
+        }
+
+        // Disable Dithering fullscreen pass on Tier 0-1 (low-end / no-GPU WebGL); preserve URP_CRT everywhere
+        for (int i = 0; i < ditheringBaselines.Count; i++)
+        {
+            FeatureActiveBaseline b = ditheringBaselines[i];
+            if (b.feature != null)
+            {
+                b.feature.SetActive(level >= 2 ? b.wasActive : false);
+            }
+        }
+
+        // Adjust runtime Volume post-processing tiers without mutating sharedProfile assets
+        ApplyVolumeQualityTier(level);
 
         // 5. Scene Lights
         Light[] lights = UnityEngine.Object.FindObjectsOfType<Light>(true);
@@ -1090,7 +1353,8 @@ public static class GlobalQualitySettings
             }
         }
 
-        // 7. TV RenderTexture scale on DVDLogoBouncer
+        // 7. TV RenderTexture scale on DVDLogoBouncer (keep native 1.0x so Resolution slider only scales Main Camera once)
+        const float tvMult = 1.0f;
         DVDLogoBouncer[] bouncers = UnityEngine.Object.FindObjectsOfType<DVDLogoBouncer>(true);
         for (int i = 0; i < bouncers.Length; i++)
         {
@@ -1103,11 +1367,358 @@ public static class GlobalQualitySettings
                 originalTvResScale[id] = origScale;
             }
 
-            b.SetQualityResolutionMultiplier(1.0f);
+            b.SetQualityResolutionMultiplier(tvMult);
         }
 
         // 8. Protect baked lightmaps and shadowmasks from globalTextureMipmapLimit dark UV gutter bleed
         ProtectBakedLightmapsFromMipmapLimit();
+    }
+
+    private static void ApplyVolumeQualityTier(int level)
+    {
+        if (!Application.isPlaying) return;
+
+        Volume[] volumes = UnityEngine.Object.FindObjectsOfType<Volume>(true);
+        for (int i = 0; i < volumes.Length; i++)
+        {
+            Volume vol = volumes[i];
+            if (vol == null) continue;
+
+            VolumeProfile shared = vol.sharedProfile;
+            if (shared == null) continue;
+
+            int sharedId = shared.GetInstanceID();
+            if (!volumeProfileBaselines.TryGetValue(sharedId, out VolumeProfileBaseline baseline))
+            {
+                baseline = default;
+                if (shared.TryGet(out Bloom sharedBloom))
+                {
+                    baseline.hasBloom = true;
+                    baseline.bloomActive = sharedBloom.active;
+                    baseline.bloomDownscale = sharedBloom.downscale.value;
+                    baseline.bloomHighQuality = sharedBloom.highQualityFiltering.value;
+                    baseline.bloomMaxIterations = sharedBloom.maxIterations.value;
+                }
+                if (shared.TryGet(out FilmGrain sharedGrain))
+                {
+                    baseline.hasFilmGrain = true;
+                    baseline.filmGrainActive = sharedGrain.active;
+                }
+                if (shared.TryGet(out ChromaticAberration sharedCa))
+                {
+                    baseline.hasChromaticAberration = true;
+                    baseline.chromaticAberrationActive = sharedCa.active;
+                }
+                volumeProfileBaselines[sharedId] = baseline;
+            }
+
+            if (!baseline.hasBloom && !baseline.hasFilmGrain && !baseline.hasChromaticAberration)
+                continue;
+
+            VolumeProfile runtimeProfile = vol.profile;
+            if (runtimeProfile == null) continue;
+
+            if (baseline.hasBloom && runtimeProfile.TryGet(out Bloom bloom))
+            {
+                if (level >= 4)
+                {
+                    bloom.active = baseline.bloomActive;
+                    bloom.downscale.value = baseline.bloomDownscale;
+                    bloom.highQualityFiltering.value = baseline.bloomHighQuality;
+                    bloom.maxIterations.value = baseline.bloomMaxIterations;
+                }
+                else if (level == 3)
+                {
+                    bloom.active = baseline.bloomActive;
+                    bloom.downscale.value = BloomDownscaleMode.Quarter;
+                    bloom.highQualityFiltering.value = false;
+                    bloom.maxIterations.value = Mathf.Min(baseline.bloomMaxIterations, 5);
+                }
+                else if (level == 2)
+                {
+                    bloom.active = baseline.bloomActive;
+                    bloom.downscale.value = BloomDownscaleMode.Quarter;
+                    bloom.highQualityFiltering.value = false;
+                    bloom.maxIterations.value = Mathf.Min(baseline.bloomMaxIterations, 4);
+                }
+                else
+                {
+                    bloom.active = false;
+                }
+            }
+
+            if (baseline.hasFilmGrain && runtimeProfile.TryGet(out FilmGrain grain))
+            {
+                grain.active = level >= 3 && baseline.filmGrainActive;
+            }
+
+            if (baseline.hasChromaticAberration && runtimeProfile.TryGet(out ChromaticAberration ca))
+            {
+                ca.active = level >= 2 && baseline.chromaticAberrationActive;
+            }
+        }
+    }
+
+    public static IEnumerator RunStartupBenchmarkCoroutine(Action<float> onProgress = null)
+    {
+        if (hasRunSessionBenchmark || PlayerPrefs.GetInt(AutoBenchmarkVersionPrefKey, 0) >= CurrentAutoBenchmarkVersion)
+        {
+            hasRunSessionBenchmark = true;
+            onProgress?.Invoke(1f);
+            yield break;
+        }
+
+        hasRunSessionBenchmark = true;
+        EvaluateHardwareCeilings(out bool isSoftwareOrNoGpu, out int maxQuality, out int maxResolution, out bool recommendDrawn);
+
+        if (isSoftwareOrNoGpu)
+        {
+            ApplyBenchmarkRecommendation(0, 0, false);
+            onProgress?.Invoke(1f);
+            yield break;
+        }
+
+        const int WarmupFrames = 2;
+        const int MeasureFrames = 12;
+        const int TotalFrames = WarmupFrames + MeasureFrames;
+        const int PassesPerFrame = 8;
+
+        int probeW = Mathf.Clamp(Screen.width, 640, 1280);
+        int probeH = Mathf.Clamp(Screen.height, 360, 720);
+
+        RenderTexture rtA = null;
+        RenderTexture rtB = null;
+        Material probeMat = null;
+
+        try
+        {
+            rtA = RenderTexture.GetTemporary(probeW, probeH, 0, RenderTextureFormat.Default);
+            rtB = RenderTexture.GetTemporary(probeW, probeH, 0, RenderTextureFormat.Default);
+
+            Shader crtShader = Shader.Find("Hidden/Custom/URP_CRT");
+            if (crtShader != null)
+            {
+                probeMat = new Material(crtShader);
+                probeMat.hideFlags = HideFlags.HideAndDontSave;
+            }
+        }
+        catch
+        {
+            CleanupBenchmarkResources(rtA, rtB, probeMat);
+            ApplyBenchmarkRecommendation(
+                Mathf.Min(2, maxQuality),
+                Mathf.Min(2, maxResolution),
+                recommendDrawn);
+            onProgress?.Invoke(1f);
+            yield break;
+        }
+
+        List<double> frameSamples = new List<double>(MeasureFrames);
+        Stopwatch frameSw = new Stopwatch();
+        int slowStreak = 0;
+
+        for (int frame = 0; frame < TotalFrames; frame++)
+        {
+            frameSw.Restart();
+            RunProbePasses(rtA, rtB, probeMat, PassesPerFrame);
+
+            onProgress?.Invoke((float)(frame + 1) / TotalFrames);
+            yield return null;
+
+            frameSw.Stop();
+            double elapsedMs = frameSw.Elapsed.TotalMilliseconds;
+
+            if (frame >= WarmupFrames)
+            {
+                frameSamples.Add(elapsedMs);
+                if (elapsedMs > 48.0)
+                {
+                    slowStreak++;
+                    if (slowStreak >= 2)
+                    {
+                        break;
+                    }
+                }
+                else
+                {
+                    slowStreak = 0;
+                }
+            }
+        }
+
+        CleanupBenchmarkResources(rtA, rtB, probeMat);
+
+        double medianMs = 20.0;
+        if (frameSamples.Count > 0)
+        {
+            frameSamples.Sort();
+            medianMs = frameSamples[frameSamples.Count / 2];
+        }
+
+        int chosenQuality;
+        int chosenResolution;
+        bool chosenDrawn;
+
+        if (medianMs >= 42.0)
+        {
+            chosenQuality = 0;
+            chosenResolution = 0;
+            chosenDrawn = false;
+        }
+        else if (medianMs >= 27.0)
+        {
+            chosenQuality = 1;
+            chosenResolution = 1;
+            chosenDrawn = false;
+        }
+        else if (medianMs >= 20.0)
+        {
+            chosenQuality = 2;
+            chosenResolution = 2;
+            chosenDrawn = true;
+        }
+        else if (medianMs >= 18.0)
+        {
+            chosenQuality = 3;
+            chosenResolution = 3;
+            chosenDrawn = true;
+        }
+        else
+        {
+            chosenQuality = 4;
+            chosenResolution = 4;
+            chosenDrawn = true;
+        }
+
+        chosenQuality = Mathf.Clamp(chosenQuality, MinQualityLevel, maxQuality);
+        chosenResolution = Mathf.Clamp(chosenResolution, MinResolutionLevel, maxResolution);
+        if (!recommendDrawn && chosenQuality <= 1)
+        {
+            chosenDrawn = false;
+        }
+
+        ApplyBenchmarkRecommendation(chosenQuality, chosenResolution, chosenDrawn);
+        onProgress?.Invoke(1f);
+    }
+
+    private static void RunProbePasses(RenderTexture rtA, RenderTexture rtB, Material probeMat, int passes)
+    {
+        if (rtA == null || rtB == null) return;
+        try
+        {
+            if (probeMat != null)
+            {
+                Shader.SetGlobalFloat("_GlobalACESAmount", 0.72f);
+                Shader.SetGlobalFloat("_GlobalACESExposure", -0.69f);
+                Shader.SetGlobalFloat("_GlobalACESContrast", 1.11f);
+                Shader.SetGlobalFloat("_GlobalACESSaturation", 1.32f);
+            }
+
+            for (int p = 0; p < passes; p++)
+            {
+                RenderTexture src = (p & 1) == 0 ? rtA : rtB;
+                RenderTexture dst = (p & 1) == 0 ? rtB : rtA;
+                if (probeMat != null)
+                {
+                    Graphics.Blit(src, dst, probeMat);
+                }
+                else
+                {
+                    Graphics.Blit(src, dst);
+                }
+            }
+        }
+        catch { }
+        finally
+        {
+            if (probeMat != null)
+            {
+                AdjustableACESEffect.ResetGlobalACESUniformsIfUnused();
+            }
+        }
+    }
+
+    private static void CleanupBenchmarkResources(RenderTexture rtA, RenderTexture rtB, Material probeMat)
+    {
+        if (rtA != null) RenderTexture.ReleaseTemporary(rtA);
+        if (rtB != null) RenderTexture.ReleaseTemporary(rtB);
+        if (probeMat != null) UnityEngine.Object.Destroy(probeMat);
+        AdjustableACESEffect.ResetGlobalACESUniformsIfUnused();
+    }
+
+    private static void ApplyBenchmarkRecommendation(int quality, int resolution, bool drawnShader)
+    {
+        SetQualityLevel(quality);
+        SetResolutionLevel(resolution);
+        SetDrawnShaderEnabled(drawnShader);
+
+        PlayerPrefs.SetInt(AutoBenchmarkVersionPrefKey, CurrentAutoBenchmarkVersion);
+        PlayerPrefs.Save();
+    }
+
+    private static void EvaluateHardwareCeilings(out bool isSoftwareOrNoGpu, out int maxQuality, out int maxResolution, out bool recommendDrawn)
+    {
+        string gpuName = (SystemInfo.graphicsDeviceName ?? string.Empty).ToLowerInvariant();
+        string gpuVendor = (SystemInfo.graphicsDeviceVendor ?? string.Empty).ToLowerInvariant();
+        int cpuThreads = SystemInfo.processorCount;
+        int vramMB = SystemInfo.graphicsMemorySize;
+
+        isSoftwareOrNoGpu =
+            SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null ||
+            gpuName.Contains("swiftshader") ||
+            gpuName.Contains("llvmpipe") ||
+            gpuName.Contains("softpipe") ||
+            gpuName.Contains("microsoft basic render") ||
+            gpuName.Contains("basic render driver") ||
+            gpuName.Contains("gdi generic") ||
+            gpuName.Contains("warp") ||
+            gpuName.Contains("mesa offscreen") ||
+            gpuVendor.Contains("swiftshader") ||
+            (gpuName.Contains("software") && !gpuName.Contains("nvidia") && !gpuName.Contains("radeon") && !gpuName.Contains("geforce"));
+
+        if (isSoftwareOrNoGpu)
+        {
+            maxQuality = 0;
+            maxResolution = 0;
+            recommendDrawn = false;
+            return;
+        }
+
+        bool isLowEndOrIntegrated =
+            Application.isMobilePlatform ||
+            gpuName.Contains("intel(r) uhd") ||
+            gpuName.Contains("intel uhd") ||
+            gpuName.Contains("intel(r) hd") ||
+            gpuName.Contains("intel hd") ||
+            gpuName.Contains("hd graphics") ||
+            gpuName.Contains("uhd graphics") ||
+            gpuName.Contains("iris") ||
+            gpuName.Contains("mali") ||
+            gpuName.Contains("adreno") ||
+            gpuName.Contains("powervr") ||
+            gpuName.Contains("apple gpu") ||
+            gpuName.Contains("apple a") ||
+            gpuName.Contains("radeon(tm) vega") ||
+            gpuName.Contains("radeon graphics") ||
+            gpuName.Contains("vega ") ||
+            gpuName.Contains("mx1") ||
+            gpuName.Contains("mx2") ||
+            gpuName.Contains("virgl") ||
+            gpuName.Contains("vmware") ||
+            cpuThreads <= 4 ||
+            (vramMB > 0 && vramMB <= 512);
+
+        if (isLowEndOrIntegrated)
+        {
+            maxQuality = 2;
+            maxResolution = (Screen.width * Screen.height > 2500000 || Application.isMobilePlatform) ? 2 : 3;
+            recommendDrawn = true;
+            return;
+        }
+
+        maxQuality = MaxQualityLevel;
+        maxResolution = MaxResolutionLevel;
+        recommendDrawn = true;
     }
 
     private static void ProtectBakedLightmapsFromMipmapLimit()
