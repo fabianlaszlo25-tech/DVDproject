@@ -2290,6 +2290,13 @@ MonoBehaviour:
   caffeinatedConsumedCount: 0
   highConsumedCount: 0
   nicotinedConsumedCount: 0
+  currentDreamGenerationData:
+    trashCleaned: 0
+    drunkConsumed: 0
+    caffeinatedConsumed: 0
+    highConsumed: 0
+    nicotinedConsumed: 0
+    depressionLevel: 0
   extraBeerUsesPerSleep: 0
   extraNicotineUsesPerSleep: 0
   scorePerDollarEarned: 10
