@@ -482,7 +482,7 @@ public static class SetupDvdAndBoosters
 
         // 3. Setup New 9 Cubes (Items 11 through 19)
         SetupCubePermanentItem(pbo, "Cube_Shelf_11", new Vector3(-0.02f, 1.322f, -3.87f),
-            "Expired Xanax in a Pez Dispenser", 220f,
+            "Expired Pill Dispenser", 220f,
             "-60% Depression Fill Rate\n+70% Toilet Dirtiness",
             BoosterStat.BaseDepressionFillRate, ModifierMode.PercentageChange, -60f,
             BoosterStat.ToiletDirtinessIncrease, ModifierMode.PercentageChange, 70f,

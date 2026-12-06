@@ -44,6 +44,7 @@ public class SmoothCameraFollow : MonoBehaviour
     private float focusTargetFOV = 36f;
 
     private bool isExitingFocusTransition = false;
+    private bool exitNeedsCursorSeed = false;
     private float exitTransitionElapsed = 0f;
     private float exitTransitionDuration = 0f;
     private Vector3 exitStartPos;
@@ -82,6 +83,10 @@ public class SmoothCameraFollow : MonoBehaviour
     void Awake()
     {
         cam = GetComponent<Camera>();
+        if (controller == null && target != null)
+        {
+            controller = target.GetComponent<GridCrawlerController>();
+        }
         if (cam != null && cam.fieldOfView > 1f)
         {
             defaultFOV = cam.fieldOfView;
@@ -141,6 +146,22 @@ public class SmoothCameraFollow : MonoBehaviour
         }
     }
 
+    private void ComputeDesiredCursorLook(out float desiredX, out float desiredY)
+    {
+        if (isAutoCentering || lockCameraLook || GridCrawlerController.InputFrozen || controller == null)
+        {
+            desiredX = 0f;
+            desiredY = 0f;
+            return;
+        }
+
+        Vector2 mousePos = controller.virtualMousePos;
+        float screenX = Mathf.Clamp((mousePos.x / Mathf.Max(1f, Screen.width)) * 2f - 1f, -1f, 1f);
+        float screenY = Mathf.Clamp((mousePos.y / Mathf.Max(1f, Screen.height)) * 2f - 1f, -1f, 1f);
+        desiredX = screenX * maxHorizontalLook;
+        desiredY = screenY * maxVerticalLook;
+    }
+
     /// <summary>
     /// Enters TV Focus Mode, locking camera rotation and smoothly zooming/positioning
     /// the camera so the TV screen fills ~85-90% of the viewport.
@@ -150,6 +171,7 @@ public class SmoothCameraFollow : MonoBehaviour
         if (cam == null) cam = GetComponent<Camera>();
         isFocusMode = true;
         isExitingFocusTransition = false;
+        exitNeedsCursorSeed = false;
         focusWorldPos = worldPos;
         focusWorldRot = worldRot;
         focusTargetFOV = targetFOV;
@@ -166,6 +188,7 @@ public class SmoothCameraFollow : MonoBehaviour
         if (cam == null) cam = GetComponent<Camera>();
         isFocusMode = true;
         isExitingFocusTransition = false;
+        exitNeedsCursorSeed = false;
         focusWorldPos = worldPos;
         focusWorldRot = worldRot;
         focusTargetFOV = targetFOV;
@@ -188,12 +211,23 @@ public class SmoothCameraFollow : MonoBehaviour
     {
         if (cam == null) cam = GetComponent<Camera>();
         isFocusMode = false;
-        mouseX = 0f;
-        mouseY = 0f;
+
+        if (!staticRestingPose)
+        {
+            if (controller == null)
+            {
+                controller = target != null ? target.GetComponent<GridCrawlerController>() : GridCrawlerController.Instance;
+            }
+            if (controller != null)
+            {
+                controller.RecenterVirtualCursor();
+            }
+        }
 
         if (smoothDuration > 0.01f)
         {
             isExitingFocusTransition = true;
+            exitNeedsCursorSeed = true;
             exitTransitionElapsed = 0f;
             exitTransitionDuration = smoothDuration;
             exitStartPos = transform.position;
@@ -203,6 +237,12 @@ public class SmoothCameraFollow : MonoBehaviour
         else
         {
             isExitingFocusTransition = false;
+            exitNeedsCursorSeed = false;
+            ComputeDesiredCursorLook(out mouseX, out mouseY);
+            if (!staticRestingPose && target != null)
+            {
+                currentBodyRotation = target.rotation;
+            }
         }
     }
 
@@ -313,14 +353,31 @@ public class SmoothCameraFollow : MonoBehaviour
             float t = Mathf.Clamp01(exitTransitionElapsed / Mathf.Max(0.01f, exitTransitionDuration));
             float smoothT = Mathf.SmoothStep(0f, 1f, t);
 
+            ComputeDesiredCursorLook(out float desiredX, out float desiredY);
+            if (exitNeedsCursorSeed)
+            {
+                mouseX = desiredX;
+                mouseY = desiredY;
+                exitNeedsCursorSeed = false;
+            }
+            else if (isAutoCentering || lockCameraLook || GridCrawlerController.InputFrozen)
+            {
+                mouseX = Mathf.Lerp(mouseX, 0f, Time.deltaTime * recenterSpeed);
+                mouseY = Mathf.Lerp(mouseY, 0f, Time.deltaTime * recenterSpeed);
+            }
+            else
+            {
+                float lerpSpeed = 10f * Mathf.Clamp(mouseSensitivity, 0.2f, 3.0f);
+                mouseX = Mathf.Lerp(mouseX, desiredX, Time.deltaTime * lerpSpeed);
+                mouseY = Mathf.Lerp(mouseY, desiredY, Time.deltaTime * lerpSpeed);
+            }
+
             Vector3 targetPos = target.position + offset;
-            Quaternion targetRot = target.rotation;
+            currentBodyRotation = target.rotation;
+            Quaternion targetRot = currentBodyRotation * Quaternion.Euler(-mouseY, mouseX, 0f);
 
             transform.position = Vector3.Lerp(exitStartPos, targetPos, smoothT);
             transform.rotation = Quaternion.Slerp(exitStartRot, targetRot, smoothT);
-            currentBodyRotation = targetRot;
-            mouseX = 0f;
-            mouseY = 0f;
 
             if (cam != null)
             {
@@ -358,14 +415,7 @@ public class SmoothCameraFollow : MonoBehaviour
         }
         else if (controller != null)
         {
-            // Read the clamped virtual mouse position so camera respects crop bounds
-            Vector2 mousePos = controller.virtualMousePos;
-
-            float screenX = Mathf.Clamp((mousePos.x / Screen.width) * 2f - 1f, -1f, 1f);
-            float screenY = Mathf.Clamp((mousePos.y / Screen.height) * 2f - 1f, -1f, 1f);
-
-            float targetX = screenX * maxHorizontalLook;
-            float targetY = screenY * maxVerticalLook;
+            ComputeDesiredCursorLook(out float targetX, out float targetY);
 
             float lerpSpeed = 10f * Mathf.Clamp(mouseSensitivity, 0.2f, 3.0f);
             mouseX = Mathf.Lerp(mouseX, targetX, Time.deltaTime * lerpSpeed);

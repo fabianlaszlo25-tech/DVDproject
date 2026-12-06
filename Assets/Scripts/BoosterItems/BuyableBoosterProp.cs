@@ -187,6 +187,9 @@ public class BuyableBoosterProp : MonoBehaviour
                 return;
 
             case "Cube_Shelf_11_Buyable":
+                propName = "Expired Pill Dispenser";
+                price = 220f;
+                effectDescription = "-60% Depression Fill Rate\n+70% Toilet Dirtiness";
                 ExcludeFromArcade();
                 return;
 

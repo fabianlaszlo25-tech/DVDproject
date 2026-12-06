@@ -541,8 +541,8 @@ public class UpgradeManager : MonoBehaviour
             remotePath.unlockedIndices.Add(0);
         }
 
-        // Also ensure DVD Player (SpeedMultiplier) and DVD Pile (MoneyMultiplier) have 12 total tiers (6 per column in the 2-column shop grid)!
-        EnsurePlayerAndDvdPathsHave12Tiers();
+        // Also ensure DVD Player (SpeedMultiplier: 11 tiers, 0..10) and DVD Pile (MoneyMultiplier: 12 tiers, 0..11) match target layouts!
+        EnsurePlayerAndDvdPathsHaveTargetTiers();
         ApplyDesignDocNamesAndPrices();
     }
 
@@ -575,10 +575,10 @@ public class UpgradeManager : MonoBehaviour
             0.1, 0.5, 1.0, 5.0, 10.0, 50.0, 100.0, 500.0, 1000.0, 5000.0, 10000.0, 50000.0
         };
 
-        // DVD Player active/global cash multiplier ladder (multiplicative with disc & remote)
+        // DVD Player active/global cash multiplier ladder (multiplicative with disc & remote; 11 tiers 0..10, final T10 gets endgame 1e38 boost)
         double[] playerCashMults = new double[]
         {
-            1.0, 2.0, 5.0, 20.0, 100.0, 1e3, 1e5, 1e8, 1e12, 1e18, 1e26, 1e38
+            1.0, 2.0, 5.0, 20.0, 100.0, 1e3, 1e5, 1e8, 1e12, 1e18, 1e38
         };
 
         // Remote active-play cash multiplier ladder (scales full multiplier while focused in TV, gentle idle decay)
@@ -644,6 +644,13 @@ public class UpgradeManager : MonoBehaviour
                 {
                     if (i < playerNames.Length) t.tierName = playerNames[i];
                     t.exactCashMultiplier = playerCashMults[Mathf.Min(i, playerCashMults.Length - 1)];
+                    if (i == 10)
+                    {
+                        // Final Glitched Player: 50x speed booster and higher cost so the final push takes longer
+                        t.multiplierValue = 50f;
+                        t.exactCost = 5e57;
+                        t.cost = float.MaxValue;
+                    }
                 }
                 else if (path.category == UpgradeCategory.RemoteUpgrade)
                 {
@@ -692,7 +699,7 @@ public class UpgradeManager : MonoBehaviour
         return fallbackChild != null ? fallbackChild.gameObject : null;
     }
 
-    private void EnsurePlayerAndDvdPathsHave12Tiers()
+    private void EnsurePlayerAndDvdPathsHaveTargetTiers()
     {
         for (int p = 0; p < upgradePaths.Count; p++)
         {
@@ -706,9 +713,11 @@ public class UpgradeManager : MonoBehaviour
                     UpgradeTier prev = path.tiers[9];
                     path.tiers.Add(new UpgradeTier
                     {
-                        tierName = "Quantum Singularity Deck",
-                        cost = 15000f,
-                        multiplierValue = 18.50f,
+                        tierName = "hvbsdkafzjcvn;skl\\ajSDNLka",
+                        cost = float.MaxValue,
+                        exactCost = 5e57,
+                        multiplierValue = 50f,
+                        exactCashMultiplier = 1e38,
                         previewPrefab = prev.previewPrefab,
                         previewPositionOffset = prev.previewPositionOffset,
                         previewScale = prev.previewScale,
@@ -719,23 +728,9 @@ public class UpgradeManager : MonoBehaviour
                         initialWorldScale = prev.initialWorldScale
                     });
                 }
-                if (path.tiers.Count == 11)
+                while (path.tiers.Count > 11)
                 {
-                    UpgradeTier prev = path.tiers[10];
-                    path.tiers.Add(new UpgradeTier
-                    {
-                        tierName = "Chrono-Harmonic Overdrive",
-                        cost = 26500f,
-                        multiplierValue = 28.00f,
-                        previewPrefab = prev.previewPrefab,
-                        previewPositionOffset = prev.previewPositionOffset,
-                        previewScale = prev.previewScale,
-                        previewRotation = prev.previewRotation,
-                        worldGameObject = prev.worldGameObject,
-                        logoMaterial = prev.logoMaterial,
-                        booster = prev.booster,
-                        initialWorldScale = prev.initialWorldScale
-                    });
+                    path.tiers.RemoveAt(path.tiers.Count - 1);
                 }
             }
             else if (path.category == UpgradeCategory.MoneyMultiplier)
@@ -1062,11 +1057,26 @@ public class UpgradeManager : MonoBehaviour
             if (tr == null) continue;
             if (!string.IsNullOrEmpty(activeScene) && tr.gameObject.scene.name != activeScene) continue;
             string n = tr.gameObject.name.ToLowerInvariant();
-            if (n.Contains("dvdplayer")) dvdPlayersObj = tr.gameObject;
+            if (n.Contains("dvdplayersandsuch") || n == "dvdplayersand") dvdPlayersObj = tr.gameObject;
+            else if (n.Contains("dvdplayer") && dvdPlayersObj == null) dvdPlayersObj = tr.gameObject;
             else if (n.Contains("dvds")) dvdsObj = tr.gameObject;
             else if (n.Contains("remote")) remoteObj = tr.gameObject;
         }
 
+        if (dvdPlayersObj == null) dvdPlayersObj = GameObject.Find("dvdPlayersandsuch");
+        if (dvdPlayersObj != null && dvdPlayersObj.name.IndexOf("dvdPlayersandsuch", System.StringComparison.OrdinalIgnoreCase) >= 0)
+        {
+            GameObject legacyDvdPlayers = GameObject.Find("dvdplayers");
+            if (legacyDvdPlayers != null && legacyDvdPlayers != dvdPlayersObj)
+            {
+                foreach (Collider lc in legacyDvdPlayers.GetComponentsInChildren<Collider>(true))
+                {
+                    if (lc != null) lc.enabled = false;
+                }
+                InteractableObject lio = legacyDvdPlayers.GetComponent<InteractableObject>();
+                if (lio != null) lio.enabled = false;
+            }
+        }
         if (dvdPlayersObj == null) dvdPlayersObj = GameObject.Find("dvdplayers");
         if (dvdsObj == null) dvdsObj = GameObject.Find("dvds");
         if (dvdsObj == null) dvdsObj = FindRootDvdStackObjectInScene();
@@ -1091,8 +1101,8 @@ public class UpgradeManager : MonoBehaviour
         UpgradePath path = GetPathByCategory(category);
         int pathIdx = GetPathIndexByCategory(category);
 
-        // Respect already-baked Collider & Transform in the scene; only add/fit a BoxCollider if none exists.
-        if (stationObj.GetComponent<Collider>() == null)
+        // Respect already-baked colliders in the scene (on root or children); only add a fallback BoxCollider if none exist.
+        if (stationObj.GetComponentInChildren<Collider>(true) == null)
         {
             if (path != null && TryGetPathVisualBounds(path, out Bounds visualBounds))
             {
@@ -1168,8 +1178,11 @@ public class UpgradeManager : MonoBehaviour
             stationObj.SetActive(true);
         }
         io.enabled = shouldBeEnabled;
-        Collider stationCol = stationObj.GetComponent<Collider>();
-        if (stationCol != null) stationCol.enabled = shouldBeEnabled;
+        Collider[] stationCols = stationObj.GetComponentsInChildren<Collider>(true);
+        for (int i = 0; i < stationCols.Length; i++)
+        {
+            if (stationCols[i] != null) stationCols[i].enabled = shouldBeEnabled;
+        }
     }
 
     private static GameObject FindRootDvdStackObjectInScene()

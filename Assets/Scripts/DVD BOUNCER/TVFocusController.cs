@@ -236,8 +236,8 @@ public class TVFocusController : MonoBehaviour
 
         if (hammerObj == null) return;
 
-        // Respect already-baked colliders in the scene; only add a fallback BoxCollider if missing.
-        if (hammerObj.GetComponent<Collider>() == null)
+        // Respect already-baked colliders in the scene; only add a fallback BoxCollider if no collider exists on root or children.
+        if (hammerObj.GetComponentInChildren<Collider>(true) == null)
         {
             BoxCollider box = hammerObj.AddComponent<BoxCollider>();
             MeshFilter mf = hammerObj.GetComponentInChildren<MeshFilter>(true);
@@ -269,8 +269,11 @@ public class TVFocusController : MonoBehaviour
         bool allowHammer = !(TutorialManager.IsTutorialActive && TutorialManager.Instance != null &&
                              !TutorialManager.Instance.CanUseToolInTutorial(HeldTool.Hammer));
         hammerInteractable.enabled = allowHammer;
-        Collider hammerCol = hammerInteractable.GetComponent<Collider>();
-        if (hammerCol != null) hammerCol.enabled = allowHammer;
+        Collider[] hammerCols = hammerInteractable.GetComponentsInChildren<Collider>(true);
+        for (int i = 0; i < hammerCols.Length; i++)
+        {
+            if (hammerCols[i] != null) hammerCols[i].enabled = allowHammer;
+        }
     }
 
     private void EnsureTVCasingFocusTrigger()
@@ -897,7 +900,7 @@ public class TVFocusController : MonoBehaviour
 
         if (!lockCameraInPlace && smoothCamera != null && smoothCamera.enabled)
         {
-            smoothCamera.ExitFocusMode();
+            smoothCamera.ExitFocusMode(0.28f);
         }
 
         if (playerController != null)

@@ -633,7 +633,9 @@ namespace Story
             }
 
             bool useInteractSprite = isDragging || isDraggingConsequence || isHoveringButton;
-            phoneVirtualCursorRect.pivot = useInteractSprite ? new Vector2(0.5f, 0.5f) : new Vector2(0.28f, 0.82f);
+            phoneVirtualCursorRect.pivot = useInteractSprite
+                ? GridCrawlerController.InteractCursorHotspotPivot
+                : GridCrawlerController.DefaultCursorHotspotPivot;
             if (phoneVirtualCursorRingImg != null)
             {
                 Sprite targetSprite = useInteractSprite && cachedInteractCursorSprite != null

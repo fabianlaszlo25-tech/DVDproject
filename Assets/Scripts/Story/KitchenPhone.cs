@@ -745,7 +745,7 @@ namespace Story
             // Restore camera FOV and position if zoomed
             if (cachedCameraFollow != null && zoomCameraOnCall)
             {
-                cachedCameraFollow.ExitFocusMode();
+                cachedCameraFollow.ExitFocusMode(0.28f);
             }
 
             // Unlock player input

@@ -537,15 +537,15 @@ public class WorldSpaceUpgradeMenu : MonoBehaviour
         focusFOV = Mathf.Clamp(shopZoomTargetFOV, 32f, 46f);
         float dist = Mathf.Clamp(maxExtent * 2.55f, 0.68f, 1.22f);
 
-        // Pitch slightly downward onto floor/desk items so their silhouette reads cleanly
-        float pitchRad = (currentCategory == UpgradeCategory.SpeedMultiplier ? 13f : 16f) * Mathf.Deg2Rad;
+        // Pitch uniformly onto desk/shelf/floor stations so all 3 upgrade menus feel 100% consistent
+        float pitchRad = 14.5f * Mathf.Deg2Rad;
         Vector3 lookDir = (-toCamXZ * Mathf.Cos(pitchRad) - Vector3.up * Mathf.Sin(pitchRad)).normalized;
         focusCamRot = Quaternion.LookRotation(lookDir, Vector3.up);
 
         float frustumH = 2f * dist * Mathf.Tan(focusFOV * 0.5f * Mathf.Deg2Rad);
 
         // Aim camera slightly ABOVE the object center so the physical 3D object sits in the bottom ~28% of the frame,
-        // well above the 13% bottom vignette & stat bars, while the scrollable list fills the upper ~50% safely inside the 87% top crop bar.
+        // well above the 13% bottom vignette & stat bars, while the scrollable list fills the upper ~54% safely inside the 87% top crop bar.
         Vector3 camUp = focusCamRot * Vector3.up;
         Vector3 aimPoint = objCenter + camUp * (frustumH * 0.215f);
         focusCamPos = aimPoint - lookDir * dist;
@@ -556,7 +556,7 @@ public class WorldSpaceUpgradeMenu : MonoBehaviour
         float panelFrustumH = 2f * panelDist * Mathf.Tan(focusFOV * 0.5f * Mathf.Deg2Rad);
         menuWorldPos = focusCamPos + lookDir * panelDist + camUp * (panelFrustumH * 0.105f);
         menuWorldRot = focusCamRot;
-        menuWorldScale = (panelFrustumH * 0.50f) / 520f;
+        menuWorldScale = (panelFrustumH * 0.54f) / 560f;
     }
 
     private Bounds ResolveStationWorldBounds()
@@ -1070,11 +1070,11 @@ public class WorldSpaceUpgradeMenu : MonoBehaviour
             int capturedIdx = i;
             GameObject rowObj = CreateUIPanel($"TierRow_{i}", scrollContentRect, new Color(0.08f, 0.12f, 0.17f, 0.94f));
             RectTransform rowRT = rowObj.GetComponent<RectTransform>();
-            rowRT.sizeDelta = new Vector2(0f, 92f);
+            rowRT.sizeDelta = new Vector2(0f, 128f);
 
             LayoutElement rowLE = rowObj.AddComponent<LayoutElement>();
-            rowLE.preferredHeight = 92f;
-            rowLE.minHeight = 92f;
+            rowLE.preferredHeight = 128f;
+            rowLE.minHeight = 128f;
 
             Image rowBg = rowObj.GetComponent<Image>();
             rowBg.sprite = whiteSpr;
@@ -1087,21 +1087,32 @@ public class WorldSpaceUpgradeMenu : MonoBehaviour
             accentRT.anchorMin = new Vector2(0f, 0f);
             accentRT.anchorMax = new Vector2(0f, 1f);
             accentRT.pivot = new Vector2(0f, 0.5f);
-            accentRT.sizeDelta = new Vector2(5f, 0f);
+            accentRT.sizeDelta = new Vector2(6f, 0f);
             accentRT.anchoredPosition = Vector2.zero;
             Image accentImg = accentObj.GetComponent<Image>();
             accentImg.sprite = whiteSpr;
             accentImg.maskable = true;
             accentImg.raycastTarget = false;
 
-            // Static 3D model preview icon frame (non-animated!)
-            GameObject iconFrameObj = CreateUIPanel("IconFrame", rowObj.transform, new Color(0.04f, 0.06f, 0.09f, 0.96f));
+            // Static 3D model preview icon frame (large, bright studio backdrop for crisp readability!)
+            GameObject iconBorderObj = CreateUIPanel("IconBorder", rowObj.transform, new Color(0.36f, 0.56f, 0.72f, 0.65f));
+            RectTransform iconBorderRT = iconBorderObj.GetComponent<RectTransform>();
+            iconBorderRT.anchorMin = new Vector2(0f, 0.5f);
+            iconBorderRT.anchorMax = new Vector2(0f, 0.5f);
+            iconBorderRT.pivot = new Vector2(0f, 0.5f);
+            iconBorderRT.sizeDelta = new Vector2(114f, 114f);
+            iconBorderRT.anchoredPosition = new Vector2(12f, 0f);
+            Image iconBorderImg = iconBorderObj.GetComponent<Image>();
+            iconBorderImg.sprite = whiteSpr;
+            iconBorderImg.maskable = true;
+            iconBorderImg.raycastTarget = false;
+
+            GameObject iconFrameObj = CreateUIPanel("IconFrame", iconBorderObj.transform, new Color(0.22f, 0.29f, 0.37f, 0.98f));
             RectTransform iconFrameRT = iconFrameObj.GetComponent<RectTransform>();
-            iconFrameRT.anchorMin = new Vector2(0f, 0.5f);
-            iconFrameRT.anchorMax = new Vector2(0f, 0.5f);
-            iconFrameRT.pivot = new Vector2(0f, 0.5f);
-            iconFrameRT.sizeDelta = new Vector2(76f, 76f);
-            iconFrameRT.anchoredPosition = new Vector2(14f, 0f);
+            iconFrameRT.anchorMin = Vector2.zero;
+            iconFrameRT.anchorMax = Vector2.one;
+            iconFrameRT.offsetMin = new Vector2(2f, 2f);
+            iconFrameRT.offsetMax = new Vector2(-2f, -2f);
             Image iconFrameImg = iconFrameObj.GetComponent<Image>();
             iconFrameImg.sprite = whiteSpr;
             iconFrameImg.maskable = true;
@@ -1111,8 +1122,8 @@ public class WorldSpaceUpgradeMenu : MonoBehaviour
             iconImgObj.layer = rowObj.layer;
             iconImgObj.transform.SetParent(iconFrameObj.transform, false);
             RectTransform iconImgRT = iconImgObj.GetComponent<RectTransform>();
-            iconImgRT.anchorMin = new Vector2(0.06f, 0.06f);
-            iconImgRT.anchorMax = new Vector2(0.94f, 0.94f);
+            iconImgRT.anchorMin = new Vector2(0.03f, 0.03f);
+            iconImgRT.anchorMax = new Vector2(0.97f, 0.97f);
             iconImgRT.offsetMin = Vector2.zero;
             iconImgRT.offsetMax = Vector2.zero;
             Image iconImg = iconImgObj.GetComponent<Image>();
@@ -1135,7 +1146,7 @@ public class WorldSpaceUpgradeMenu : MonoBehaviour
                 "TierName",
                 rowObj.transform,
                 tier.tierName.ToUpperInvariant(),
-                23f,
+                24f,
                 FontStyles.Bold,
                 TextAlignmentOptions.Left,
                 Color.white,
@@ -1143,15 +1154,15 @@ public class WorldSpaceUpgradeMenu : MonoBehaviour
             nameTMP.maskable = true;
             RectTransform nameRT = nameTMP.rectTransform;
             nameRT.anchorMin = new Vector2(0f, 0.52f);
-            nameRT.anchorMax = new Vector2(1f, 0.94f);
-            nameRT.offsetMin = new Vector2(104f, 0f);
-            nameRT.offsetMax = new Vector2(-224f, -4f);
+            nameRT.anchorMax = new Vector2(1f, 0.95f);
+            nameRT.offsetMin = new Vector2(138f, 0f);
+            nameRT.offsetMax = new Vector2(-226f, -6f);
 
             TextMeshProUGUI descTMP = CreateUIText(
                 "TierDesc",
                 rowObj.transform,
                 BuildTierStatDescription(currentPath.category, tier),
-                17f,
+                18f,
                 FontStyles.Normal,
                 TextAlignmentOptions.Left,
                 new Color(0.76f, 0.85f, 0.92f, 0.95f),
@@ -1159,20 +1170,20 @@ public class WorldSpaceUpgradeMenu : MonoBehaviour
             descTMP.maskable = true;
             descTMP.textWrappingMode = TextWrappingModes.Normal;
             descTMP.enableAutoSizing = true;
-            descTMP.fontSizeMin = 13f;
-            descTMP.fontSizeMax = 17f;
+            descTMP.fontSizeMin = 14f;
+            descTMP.fontSizeMax = 18f;
             RectTransform descRT = descTMP.rectTransform;
             descRT.anchorMin = new Vector2(0f, 0.06f);
             descRT.anchorMax = new Vector2(1f, 0.52f);
-            descRT.offsetMin = new Vector2(104f, 4f);
-            descRT.offsetMax = new Vector2(-224f, 0f);
+            descRT.offsetMin = new Vector2(138f, 6f);
+            descRT.offsetMax = new Vector2(-226f, 0f);
 
             // Right Action Button ([ BUY & EQUIP ] / [ EQUIP ] / [ EQUIPPED ] / [ LOCKED ])
             Button actionBtn = CreateUIButton(
                 "ActionBtn",
                 rowObj.transform,
                 "LOCKED",
-                17f,
+                18f,
                 new Color(0.20f, 0.24f, 0.28f, 0.9f),
                 Color.white,
                 sharedFont,
@@ -1183,12 +1194,12 @@ public class WorldSpaceUpgradeMenu : MonoBehaviour
             actionBtnLabel.maskable = true;
             actionBtnLabel.enableAutoSizing = true;
             actionBtnLabel.fontSizeMin = 12f;
-            actionBtnLabel.fontSizeMax = 18f;
+            actionBtnLabel.fontSizeMax = 19f;
             RectTransform actionRT = actionBtn.GetComponent<RectTransform>();
             actionRT.anchorMin = new Vector2(1f, 0.5f);
             actionRT.anchorMax = new Vector2(1f, 0.5f);
             actionRT.pivot = new Vector2(1f, 0.5f);
-            actionRT.sizeDelta = new Vector2(204f, 64f);
+            actionRT.sizeDelta = new Vector2(204f, 76f);
             actionRT.anchoredPosition = new Vector2(-12f, 0f);
             actionBtn.onClick.AddListener(() => OnTierRowActionClicked(capturedIdx));
 
@@ -1309,11 +1320,11 @@ public class WorldSpaceUpgradeMenu : MonoBehaviour
 
             if (!isAvailable)
             {
-                // Locked: gray out icon AND redact tier name + description
+                // Locked: dim icon frame AND redact tier name + description
                 row.bgImage.color = new Color(0.06f, 0.08f, 0.11f, 0.86f);
                 row.leftAccentImage.color = new Color(0.28f, 0.30f, 0.33f, 0.55f);
-                row.iconFrameImage.color = new Color(0.05f, 0.06f, 0.08f, 0.85f);
-                row.iconImage.color = new Color(0.16f, 0.18f, 0.21f, 0.45f);
+                row.iconFrameImage.color = new Color(0.11f, 0.14f, 0.18f, 0.92f);
+                row.iconImage.color = new Color(0.24f, 0.27f, 0.32f, 0.65f);
                 row.nameText.color = new Color(0.45f, 0.48f, 0.52f, 0.65f);
                 row.nameText.text = "??????????";
                 row.descText.color = new Color(0.38f, 0.40f, 0.44f, 0.60f);
@@ -1328,7 +1339,7 @@ public class WorldSpaceUpgradeMenu : MonoBehaviour
             {
                 row.bgImage.color = new Color(0.11f, 0.23f, 0.31f, 0.96f);
                 row.leftAccentImage.color = new Color(0.32f, 0.94f, 1.0f, 1.0f);
-                row.iconFrameImage.color = new Color(0.06f, 0.12f, 0.18f, 0.98f);
+                row.iconFrameImage.color = new Color(0.24f, 0.38f, 0.48f, 0.98f);
                 row.iconImage.color = Color.white;
                 row.nameText.color = new Color(0.62f, 0.96f, 1.0f, 1.0f);
                 row.nameText.text = tier.tierName.ToUpperInvariant();
@@ -1344,7 +1355,7 @@ public class WorldSpaceUpgradeMenu : MonoBehaviour
             {
                 row.bgImage.color = new Color(0.09f, 0.15f, 0.22f, 0.95f);
                 row.leftAccentImage.color = new Color(0.32f, 0.86f, 0.54f, 1.0f);
-                row.iconFrameImage.color = new Color(0.05f, 0.08f, 0.12f, 0.96f);
+                row.iconFrameImage.color = new Color(0.22f, 0.29f, 0.37f, 0.98f);
                 row.iconImage.color = Color.white;
                 row.nameText.color = Color.white;
                 row.nameText.text = tier.tierName.ToUpperInvariant();
@@ -1362,7 +1373,7 @@ public class WorldSpaceUpgradeMenu : MonoBehaviour
                 row.leftAccentImage.color = canAfford
                     ? new Color(1.0f, 0.82f, 0.26f, 1.0f)
                     : new Color(0.60f, 0.24f, 0.24f, 0.88f);
-                row.iconFrameImage.color = new Color(0.05f, 0.08f, 0.12f, 0.96f);
+                row.iconFrameImage.color = new Color(0.24f, 0.30f, 0.38f, 0.98f);
                 row.iconImage.color = Color.white;
                 row.nameText.color = Color.white;
                 row.nameText.text = tier.tierName.ToUpperInvariant();
@@ -1389,6 +1400,11 @@ public class WorldSpaceUpgradeMenu : MonoBehaviour
     // =========================================================================
     // STATIC (NON-ANIMATED) 3D MODEL PREVIEW ICON SNAPSHOT RENDERER
     // =========================================================================
+
+    public static void ClearThumbnailCache()
+    {
+        cachedStaticThumbnails.Clear();
+    }
 
     private Sprite GetOrRenderStaticTierThumbnail(UpgradeCategory category, int tierIdx, UpgradeTier tier)
     {
@@ -1436,13 +1452,19 @@ public class WorldSpaceUpgradeMenu : MonoBehaviour
 
     private static Sprite RenderStaticModelThumbnail(UpgradeCategory category, UpgradeTier tier, GameObject sourceObj)
     {
-        const int thumbSize = 128;
+        const int thumbSize = 384;
         const int previewLayer = 31;
 
         GameObject tempRoot = null;
         RenderTexture rt = null;
         Camera cam = null;
         RenderTexture prevActive = RenderTexture.active;
+
+        // Preserve global RenderSettings so studio thumbnail lighting never affects gameplay room
+        UnityEngine.Rendering.AmbientMode prevAmbientMode = RenderSettings.ambientMode;
+        Color prevAmbientLight = RenderSettings.ambientLight;
+        float prevAmbientIntensity = RenderSettings.ambientIntensity;
+        bool prevFog = RenderSettings.fog;
 
         try
         {
@@ -1492,8 +1514,22 @@ public class WorldSpaceUpgradeMenu : MonoBehaviour
                 if (auds[i] != null) DestroyImmediate(auds[i]);
             }
 
-            // If cloned remote parent container has child tier variants, keep only one mesh child
-            if (category == UpgradeCategory.RemoteUpgrade && model.transform.childCount > 1)
+            // ONLY strip siblings when source was the legacy scene container named "remote" with RemoteControlTV_* children!
+            // Never strip sub-meshes of multi-part Remote prefabs!
+            bool isLegacyRemoteContainer = string.Equals(sourceObj.name, "remote", StringComparison.OrdinalIgnoreCase);
+            if (!isLegacyRemoteContainer && category == UpgradeCategory.RemoteUpgrade)
+            {
+                for (int i = 0; i < model.transform.childCount; i++)
+                {
+                    Transform ch = model.transform.GetChild(i);
+                    if (ch != null && ch.name.StartsWith("RemoteControlTV", StringComparison.OrdinalIgnoreCase))
+                    {
+                        isLegacyRemoteContainer = true;
+                        break;
+                    }
+                }
+            }
+            if (isLegacyRemoteContainer && model.transform.childCount > 1)
             {
                 MeshRenderer rootMr = model.GetComponent<MeshRenderer>();
                 if (rootMr != null) rootMr.enabled = false;
@@ -1534,6 +1570,34 @@ public class WorldSpaceUpgradeMenu : MonoBehaviour
                 r.enabled = true;
                 r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 r.receiveShadows = false;
+
+                // Strip Custom/DrawnShader overlay from thumbnail clones for crisp icon rendering
+                Material[] sm = r.sharedMaterials;
+                if (sm != null && sm.Length > 1)
+                {
+                    List<Material> cleanMats = null;
+                    for (int mi = 0; mi < sm.Length; mi++)
+                    {
+                        Material m = sm[mi];
+                        if (m != null && m.shader != null && m.shader.name == "Custom/DrawnShader")
+                        {
+                            if (cleanMats == null)
+                            {
+                                cleanMats = new List<Material>(sm.Length - 1);
+                                for (int k = 0; k < mi; k++) cleanMats.Add(sm[k]);
+                            }
+                        }
+                        else if (cleanMats != null)
+                        {
+                            cleanMats.Add(m);
+                        }
+                    }
+                    if (cleanMats != null && cleanMats.Count > 0)
+                    {
+                        r.sharedMaterials = cleanMats.ToArray();
+                    }
+                }
+
                 validRends.Add(r);
             }
 
@@ -1547,7 +1611,7 @@ public class WorldSpaceUpgradeMenu : MonoBehaviour
             Bounds b = validRends[0].bounds;
             for (int i = 1; i < validRends.Count; i++) b.Encapsulate(validRends[i].bounds);
 
-            // Normalize oversized/tiny prefabs (e.g. remote_tier0 at ~160 scale) to unit size before framing
+            // Normalize oversized/tiny prefabs (e.g. disc/remote scale) to unit size before framing
             float initialMaxDim = Mathf.Max(b.size.x, Mathf.Max(b.size.y, b.size.z));
             if (initialMaxDim > 0.0001f)
             {
@@ -1559,14 +1623,29 @@ public class WorldSpaceUpgradeMenu : MonoBehaviour
             // Center unrotated model bounds onto pivot origin
             model.transform.position += (pivot.transform.position - b.center);
 
-            // Apply clean static 3/4 display rotation
+            // Apply consistent, high-visibility 3/4 hero angles tailored per category (Camera at -Z looking +Z)
             Quaternion staticRot;
             if (category == UpgradeCategory.MoneyMultiplier)
-                staticRot = Quaternion.Euler(46f, -148f, 16f);
+            {
+                // Auto-detect thinnest disc axis so the flat label face always presents cleanly 3/4 to camera
+                Vector3 sz = b.size;
+                if (sz.y <= sz.x && sz.y <= sz.z)
+                    staticRot = Quaternion.Euler(-66f, 0f, -14f);
+                else if (sz.x <= sz.y && sz.x <= sz.z)
+                    staticRot = Quaternion.Euler(-14f, -68f, 0f);
+                else
+                    staticRot = Quaternion.Euler(-18f, 22f, 0f);
+            }
             else if (category == UpgradeCategory.SpeedMultiplier)
-                staticRot = Quaternion.Euler(20f, -145f, 0f);
+            {
+                // DVD Players: front +Z, top +Y -> rotate Y by 150deg so front faces -Z camera, tilt X -22deg to show top controls!
+                staticRot = Quaternion.Euler(-22f, 0f, 0f) * Quaternion.Euler(0f, 150f, 0f);
+            }
             else
-                staticRot = Quaternion.Euler(-24f, 145f, 16f);
+            {
+                // TV Remotes: buttons +Y, IR tip +Z -> tilt X -66deg so button face aims toward camera + diagonal roll -26deg!
+                staticRot = Quaternion.Euler(0f, 0f, -26f) * Quaternion.Euler(-66f, 0f, 0f) * Quaternion.Euler(0f, 16f, 0f);
+            }
 
             pivot.transform.rotation = staticRot;
 
@@ -1584,7 +1663,7 @@ public class WorldSpaceUpgradeMenu : MonoBehaviour
             cam = camObj.AddComponent<Camera>();
             cam.enabled = false;
             cam.orthographic = true;
-            cam.orthographicSize = maxHalfExtent * 1.16f;
+            cam.orthographicSize = maxHalfExtent * 1.04f;
             cam.nearClipPlane = 0.02f;
             cam.farClipPlane = Mathf.Max(20f, camDist * 4f);
             cam.aspect = 1f;
@@ -1596,21 +1675,48 @@ public class WorldSpaceUpgradeMenu : MonoBehaviour
             UniversalAdditionalCameraData uacd = camObj.AddComponent<UniversalAdditionalCameraData>();
             if (uacd != null) uacd.renderPostProcessing = false;
 
-            GameObject lightObj = new GameObject("ThumbnailKeyLight");
-            lightObj.transform.SetParent(tempRoot.transform, false);
-            lightObj.transform.rotation = Quaternion.Euler(34f, -38f, 0f);
-            Light keyLight = lightObj.AddComponent<Light>();
+            // Bright 3-point studio lighting scoped strictly to previewLayer
+            GameObject keyLightObj = new GameObject("ThumbnailKeyLight");
+            keyLightObj.transform.SetParent(tempRoot.transform, false);
+            keyLightObj.transform.rotation = Quaternion.Euler(28f, -32f, 0f);
+            Light keyLight = keyLightObj.AddComponent<Light>();
             keyLight.type = LightType.Directional;
-            keyLight.intensity = 1.45f;
-            keyLight.color = Color.white;
+            keyLight.intensity = 1.85f;
+            keyLight.color = new Color(1.0f, 0.98f, 0.95f, 1f);
             keyLight.shadows = LightShadows.None;
+            keyLight.cullingMask = (1 << previewLayer);
+
+            GameObject fillLightObj = new GameObject("ThumbnailFillLight");
+            fillLightObj.transform.SetParent(tempRoot.transform, false);
+            fillLightObj.transform.rotation = Quaternion.Euler(-12f, 138f, 0f);
+            Light fillLight = fillLightObj.AddComponent<Light>();
+            fillLight.type = LightType.Directional;
+            fillLight.intensity = 1.05f;
+            fillLight.color = new Color(0.88f, 0.94f, 1.0f, 1f);
+            fillLight.shadows = LightShadows.None;
+            fillLight.cullingMask = (1 << previewLayer);
+
+            GameObject frontBounceObj = new GameObject("ThumbnailFrontBounceLight");
+            frontBounceObj.transform.SetParent(tempRoot.transform, false);
+            frontBounceObj.transform.rotation = Quaternion.Euler(8f, 0f, 0f);
+            Light frontBounce = frontBounceObj.AddComponent<Light>();
+            frontBounce.type = LightType.Directional;
+            frontBounce.intensity = 0.95f;
+            frontBounce.color = Color.white;
+            frontBounce.shadows = LightShadows.None;
+            frontBounce.cullingMask = (1 << previewLayer);
 
             rt = RenderTexture.GetTemporary(
                 thumbSize,
                 thumbSize,
-                16,
+                24,
                 RenderTextureFormat.ARGB32,
                 RenderTextureReadWrite.sRGB);
+
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
+            RenderSettings.ambientLight = new Color(0.72f, 0.76f, 0.82f, 1f);
+            RenderSettings.ambientIntensity = 1.45f;
+            RenderSettings.fog = false;
 
             cam.targetTexture = rt;
             cam.Render();
@@ -1631,6 +1737,11 @@ public class WorldSpaceUpgradeMenu : MonoBehaviour
         }
         finally
         {
+            RenderSettings.ambientMode = prevAmbientMode;
+            RenderSettings.ambientLight = prevAmbientLight;
+            RenderSettings.ambientIntensity = prevAmbientIntensity;
+            RenderSettings.fog = prevFog;
+
             if (cam != null) cam.targetTexture = null;
             RenderTexture.active = prevActive;
             if (rt != null) RenderTexture.ReleaseTemporary(rt);
@@ -1663,7 +1774,7 @@ public class WorldSpaceUpgradeMenu : MonoBehaviour
         worldMenuCanvas.worldCamera = ResolveMainPlayerCamera();
 
         worldMenuCanvasRect = canvasObj.GetComponent<RectTransform>();
-        worldMenuCanvasRect.sizeDelta = new Vector2(900f, 520f);
+        worldMenuCanvasRect.sizeDelta = new Vector2(960f, 560f);
         worldMenuCanvasRect.pivot = new Vector2(0.5f, 0.5f);
 
         GraphicRaycaster gr = canvasObj.AddComponent<GraphicRaycaster>();

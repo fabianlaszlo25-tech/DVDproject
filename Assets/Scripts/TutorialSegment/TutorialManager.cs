@@ -733,8 +733,11 @@ public class TutorialManager : MonoBehaviour
             }
             InteractableObject io = triggers[i].GetComponent<InteractableObject>();
             if (io != null) io.enabled = allowThis;
-            Collider col = triggers[i].GetComponent<Collider>();
-            if (col != null) col.enabled = allowThis;
+            Collider[] cols = triggers[i].GetComponentsInChildren<Collider>(true);
+            for (int c = 0; c < cols.Length; c++)
+            {
+                if (cols[c] != null) cols[c].enabled = allowThis;
+            }
         }
     }
 
@@ -750,14 +753,20 @@ public class TutorialManager : MonoBehaviour
             if (tvFocusController.towelInteractable != null)
             {
                 tvFocusController.towelInteractable.enabled = allowHammerAndTowel;
-                Collider c = tvFocusController.towelInteractable.GetComponent<Collider>();
-                if (c != null) c.enabled = allowHammerAndTowel;
+                Collider[] tCols = tvFocusController.towelInteractable.GetComponentsInChildren<Collider>(true);
+                for (int i = 0; i < tCols.Length; i++)
+                {
+                    if (tCols[i] != null) tCols[i].enabled = allowHammerAndTowel;
+                }
             }
             if (tvFocusController.hammerInteractable != null)
             {
                 tvFocusController.hammerInteractable.enabled = allowHammerAndTowel;
-                Collider c = tvFocusController.hammerInteractable.GetComponent<Collider>();
-                if (c != null) c.enabled = allowHammerAndTowel;
+                Collider[] hCols = tvFocusController.hammerInteractable.GetComponentsInChildren<Collider>(true);
+                for (int i = 0; i < hCols.Length; i++)
+                {
+                    if (hCols[i] != null) hCols[i].enabled = allowHammerAndTowel;
+                }
             }
 
             Transform casing = tvFocusController.GetTVCasingTransform();
@@ -2071,7 +2080,9 @@ public class TutorialManager : MonoBehaviour
             Sprite targetSprite = hoveringUnderstand && cachedInteractCursorSprite != null
                 ? cachedInteractCursorSprite
                 : cachedDefaultCursorSprite;
-            tutorialVirtualCursorRect.pivot = hoveringUnderstand ? new Vector2(0.5f, 0.5f) : new Vector2(0.28f, 0.82f);
+            tutorialVirtualCursorRect.pivot = hoveringUnderstand
+                ? GridCrawlerController.InteractCursorHotspotPivot
+                : GridCrawlerController.DefaultCursorHotspotPivot;
             if (targetSprite != null)
             {
                 tutorialVirtualCursorImg.sprite = targetSprite;

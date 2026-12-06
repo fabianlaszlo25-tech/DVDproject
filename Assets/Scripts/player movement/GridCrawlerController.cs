@@ -26,6 +26,9 @@ public class GridCrawlerController : MonoBehaviour
     public Image defaultCrosshairImg;
     public Image interactCrosshairImg;
 
+    public static readonly Vector2 DefaultCursorHotspotPivot = new Vector2(0.03f, 0.975f);
+    public static readonly Vector2 InteractCursorHotspotPivot = new Vector2(0.4285f, 0.850f);
+
     [Header("Interactable Text Settings")]
     public TextMeshProUGUI interactTextUI;
     [Tooltip("Underlay shadow text for crisp readability against any background.")]
@@ -84,6 +87,7 @@ public class GridCrawlerController : MonoBehaviour
 
     private Vector2 virtualCursorLocalPos;
     private bool hasInitializedVirtualMouse = false;
+    private bool wasUsingCropPanel = false;
 
     private enum CrosshairMode { Default, Interact, Hidden }
 
@@ -98,6 +102,7 @@ public class GridCrawlerController : MonoBehaviour
             .With("Right", "<Keyboard>/d").With("Right", "<Keyboard>/rightArrow");
 
         if (interactTextUI != null) interactTextUI.transform.localScale = Vector3.zero;
+        AlignCrosshairHotspots();
         SetCrosshairState(CrosshairMode.Default);
 
         allArrows = FindObjectsOfType<MovementArrowUI>();
@@ -109,6 +114,7 @@ public class GridCrawlerController : MonoBehaviour
 
     void Start()
     {
+        AlignCrosshairHotspots();
         mouseSensitivity = GlobalAudioSettings.MouseSensitivity;
 
         if (disableMovement && allArrows != null)
@@ -306,11 +312,57 @@ public class GridCrawlerController : MonoBehaviour
         return trash;
     }
 
+    private void AlignCrosshairHotspots()
+    {
+        if (defaultCrosshairImg != null)
+        {
+            defaultCrosshairImg.rectTransform.pivot = DefaultCursorHotspotPivot;
+            defaultCrosshairImg.rectTransform.anchoredPosition = Vector2.zero;
+        }
+        if (interactCrosshairImg != null)
+        {
+            interactCrosshairImg.rectTransform.pivot = InteractCursorHotspotPivot;
+            interactCrosshairImg.rectTransform.anchoredPosition = Vector2.zero;
+        }
+    }
+
     public void SetHudCropPanelVisible(bool visible)
     {
         if (cropPanel != null && cropPanel.gameObject.activeSelf != visible)
         {
             cropPanel.gameObject.SetActive(visible);
+        }
+    }
+
+    public void RecenterVirtualCursor()
+    {
+        Vector2 screenCenter = new Vector2(Screen.width * 0.5f, Screen.height * 0.5f);
+        if (cropPanel != null && cropPanel.gameObject.activeInHierarchy)
+        {
+            if (cachedRootCanvas == null) cachedRootCanvas = cropPanel.GetComponentInParent<Canvas>();
+            Camera uiCam = cachedRootCanvas != null ? cachedRootCanvas.worldCamera : null;
+            virtualCursorLocalPos = cropPanel.rect.center;
+            Vector3 centerWorld = cropPanel.TransformPoint(virtualCursorLocalPos);
+            virtualMousePos = RectTransformUtility.WorldToScreenPoint(uiCam, centerWorld);
+            wasUsingCropPanel = true;
+        }
+        else
+        {
+            virtualCursorLocalPos = Vector2.zero;
+            virtualMousePos = screenCenter;
+            wasUsingCropPanel = false;
+        }
+        hasInitializedVirtualMouse = true;
+
+        if (crosshairContainer != null && crosshairContainer.parent != null)
+        {
+            Camera uiCam = GetUiCamera();
+            RectTransformUtility.ScreenPointToLocalPointInRectangle(
+                crosshairContainer.parent as RectTransform,
+                virtualMousePos,
+                uiCam,
+                out Vector2 localPoint);
+            crosshairContainer.localPosition = localPoint;
         }
     }
 
@@ -335,6 +387,13 @@ public class GridCrawlerController : MonoBehaviour
                 virtualCursorLocalPos.y = Mathf.Clamp(virtualCursorLocalPos.y, rect.yMin, rect.yMax);
                 hasInitializedVirtualMouse = true;
             }
+            else if (!wasUsingCropPanel)
+            {
+                RectTransformUtility.ScreenPointToLocalPointInRectangle(cropPanel, virtualMousePos, uiCam, out virtualCursorLocalPos);
+                virtualCursorLocalPos.x = Mathf.Clamp(virtualCursorLocalPos.x, rect.xMin, rect.xMax);
+                virtualCursorLocalPos.y = Mathf.Clamp(virtualCursorLocalPos.y, rect.yMin, rect.yMax);
+            }
+            wasUsingCropPanel = true;
 
             Vector2 delta = Mouse.current != null ? Mouse.current.delta.ReadValue() : new Vector2(Input.GetAxisRaw("Mouse X") * 12f, Input.GetAxisRaw("Mouse Y") * 12f);
             virtualCursorLocalPos += delta * mouseSensitivity;
@@ -347,6 +406,7 @@ public class GridCrawlerController : MonoBehaviour
         }
         else
         {
+            wasUsingCropPanel = false;
             if (!hasInitializedVirtualMouse || virtualMousePos.sqrMagnitude < 1f)
             {
                 virtualMousePos = new Vector2(Screen.width * 0.5f, Screen.height * 0.5f);
