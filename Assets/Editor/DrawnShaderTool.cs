@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Reflection;
 using UnityEditor;
 using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
@@ -52,6 +53,12 @@ public class DrawnShaderTool : EditorWindow, IProcessSceneWithReport
     private static readonly Dictionary<string, TrackedRendererRecord> _excludedByKey = new Dictionary<string, TrackedRendererRecord>();
     private static readonly Dictionary<int, Material[]> _originalBaseMaterialsCache = new Dictionary<int, Material[]>();
     private static readonly HashSet<int> _hadDrawnMaterialSessionCache = new HashSet<int>();
+    private static readonly string[] UrpRendererAssetPaths =
+    {
+        "Assets/Shaders/mainRenderer.asset",
+        "Assets/Shaders/dvdlogorenderer.asset",
+        "Assets/Shaders/menurenderer.asset"
+    };
 
     private static Material _cachedDrawnMaterial;
     private static bool _isPerformingBulkOperation;
@@ -73,58 +80,220 @@ public class DrawnShaderTool : EditorWindow, IProcessSceneWithReport
         EditorSceneManager.sceneOpened += OnSceneOpened;
     }
 
+    private static bool IsPlayingOrTransitioningToPlayMode()
+    {
+        return Application.isPlaying || EditorApplication.isPlayingOrWillChangePlaymode;
+    }
+
     private static void InitializeToolOnLoad()
     {
+        if (IsPlayingOrTransitioningToPlayMode())
+            return;
+
         LoadDatabase();
         EnsureDrawnMaterialExists(logCreation: false);
+        EnsureDepthPrimingDisabledOnRenderers(saveAssets: true);
+        EnsureStandaloneStaticBatchingDisabled();
         Shader.SetGlobalFloat("_DrawnShaderGlobalDisabled", 0.0f);
         CacheOriginalMaterialsInLoadedScenes();
         EnforceExclusionsAndGameplayPrefabs();
         SyncManualChangesInLoadedScenes(logChanges: false);
     }
 
+    private static void EnsureStandaloneStaticBatchingDisabled()
+    {
+        if (IsPlayingOrTransitioningToPlayMode())
+            return;
+
+        UnityEngine.Object[] psAssets = AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/ProjectSettings.asset");
+        if (psAssets == null)
+            return;
+
+        bool changed = false;
+        for (int a = 0; a < psAssets.Length; a++)
+        {
+            UnityEngine.Object psAsset = psAssets[a];
+            if (psAsset == null)
+                continue;
+
+            SerializedObject so = new SerializedObject(psAsset);
+            SerializedProperty batchingArray = so.FindProperty("m_BuildTargetBatching");
+            if (batchingArray == null || !batchingArray.isArray)
+                continue;
+
+            for (int i = 0; i < batchingArray.arraySize; i++)
+            {
+                SerializedProperty elem = batchingArray.GetArrayElementAtIndex(i);
+                if (elem == null)
+                    continue;
+
+                SerializedProperty targetProp = elem.FindPropertyRelative("m_BuildTarget");
+                SerializedProperty staticProp = elem.FindPropertyRelative("m_StaticBatching");
+                if (targetProp != null &&
+                    string.Equals(targetProp.stringValue, "Standalone", StringComparison.Ordinal) &&
+                    staticProp != null)
+                {
+                    bool isEnabled = staticProp.propertyType == SerializedPropertyType.Boolean
+                        ? staticProp.boolValue
+                        : (staticProp.intValue != 0);
+
+                    if (isEnabled)
+                    {
+                        if (staticProp.propertyType == SerializedPropertyType.Boolean)
+                            staticProp.boolValue = false;
+                        else
+                            staticProp.intValue = 0;
+
+                        so.ApplyModifiedPropertiesWithoutUndo();
+                        EditorUtility.SetDirty(psAsset);
+                        changed = true;
+                        break;
+                    }
+                }
+            }
+
+            if (changed)
+                break;
+        }
+
+        if (changed)
+        {
+            try
+            {
+                MethodInfo setBatching = typeof(PlayerSettings).GetMethod(
+                    "SetBatchingForPlatform",
+                    BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public);
+                if (setBatching != null && setBatching.GetParameters().Length == 3)
+                {
+                    setBatching.Invoke(null, new object[] { BuildTarget.StandaloneWindows64, 0, 1 });
+                    setBatching.Invoke(null, new object[] { BuildTarget.StandaloneWindows, 0, 1 });
+                }
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning($"[DrawnShaderTool] SetBatchingForPlatform reflection call skipped: {e.Message}");
+            }
+
+            AssetDatabase.SaveAssets();
+            Debug.Log("[DrawnShaderTool] Disabled Standalone Static Batching (m_StaticBatching = 0) so Unity never strips DrawnShader extra material slots in Windows Play Mode or Builds.");
+        }
+    }
+
+    private static void EnsureDepthPrimingDisabledOnRenderers(bool saveAssets)
+    {
+        if (IsPlayingOrTransitioningToPlayMode())
+            return;
+
+        bool anyChanged = false;
+        for (int i = 0; i < UrpRendererAssetPaths.Length; i++)
+        {
+            UnityEngine.Object asset = AssetDatabase.LoadMainAssetAtPath(UrpRendererAssetPaths[i]);
+            if (asset == null)
+                continue;
+
+            SerializedObject so = new SerializedObject(asset);
+            SerializedProperty dpProp = so.FindProperty("m_DepthPrimingMode");
+            if (dpProp != null &&
+                (dpProp.propertyType == SerializedPropertyType.Enum || dpProp.propertyType == SerializedPropertyType.Integer) &&
+                dpProp.intValue != 0)
+            {
+                dpProp.intValue = 0;
+                so.ApplyModifiedPropertiesWithoutUndo();
+                EditorUtility.SetDirty(asset);
+                anyChanged = true;
+            }
+        }
+
+        if (anyChanged)
+        {
+            if (saveAssets)
+            {
+                AssetDatabase.SaveAssets();
+            }
+            SceneView.RepaintAll();
+            EditorApplication.QueuePlayerLoopUpdate();
+            Debug.Log("[DrawnShaderTool] Set m_DepthPrimingMode = Disabled (0) on URP renderer assets so DrawnShader renders in the opaque queue (before pixelation) on Windows DX11/DX12 and WebGL.");
+        }
+    }
+
     // ========================================================================
-    // WebGL Build Hook (IProcessSceneWithReport)
+    // WebGL & Windows Play Mode / Build Hook (IProcessSceneWithReport)
     // ========================================================================
 
     public void OnProcessScene(Scene scene, BuildReport report)
     {
-        if (report == null)
-            return;
-
         LoadDatabase();
-        if (!_db.disableInWebGLBuild)
-            return;
-
-        if (report.summary.platform != BuildTarget.WebGL)
-            return;
-
-        int strippedCount = 0;
-        GameObject[] roots = scene.GetRootGameObjects();
-        for (int r = 0; r < roots.Length; r++)
+        if (report != null && _db.disableInWebGLBuild && report.summary.platform == BuildTarget.WebGL)
         {
-            Renderer[] renderers = roots[r].GetComponentsInChildren<Renderer>(true);
-            for (int i = 0; i < renderers.Length; i++)
+            int strippedCount = 0;
+            GameObject[] roots = scene.GetRootGameObjects();
+            for (int r = 0; r < roots.Length; r++)
             {
-                Renderer ren = renderers[i];
-                if (ren == null || !RendererHasDrawnMaterial(ren))
+                Renderer[] renderers = roots[r].GetComponentsInChildren<Renderer>(true);
+                for (int i = 0; i < renderers.Length; i++)
+                {
+                    Renderer ren = renderers[i];
+                    if (ren == null || !RendererHasDrawnMaterial(ren))
+                        continue;
+
+                    Material[] mats = ren.sharedMaterials;
+                    List<Material> kept = new List<Material>(mats.Length);
+                    for (int m = 0; m < mats.Length; m++)
+                    {
+                        if (!IsDrawnMaterial(mats[m]))
+                            kept.Add(mats[m]);
+                    }
+                    ren.sharedMaterials = kept.ToArray();
+                    strippedCount++;
+                }
+            }
+
+            if (strippedCount > 0)
+            {
+                Debug.Log($"[DrawnShaderTool] WebGL Build Mode: Stripped DrawnShader from {strippedCount} objects in scene '{scene.name}'.");
+            }
+            return;
+        }
+
+        // For Windows Play Mode (report == null) & Windows/Standalone/active-DrawnShader Builds (report != null):
+        // 1. Ensure Depth Priming stays disabled on URP renderers so opaque-queue DrawnShader passes ZTest LEqual.
+        if (report != null)
+        {
+            EnsureDepthPrimingDisabledOnRenderers(saveAssets: false);
+        }
+
+        // 2. Clear BatchingStatic on meshes using extra overlay material slots (> subMeshCount) because
+        // Unity's Standalone Static Batcher silently drops extra material slots beyond subMeshCount when batching.
+        int unbatchedCount = 0;
+        GameObject[] sceneRoots = scene.GetRootGameObjects();
+        for (int r = 0; r < sceneRoots.Length; r++)
+        {
+            MeshRenderer[] meshRenderers = sceneRoots[r].GetComponentsInChildren<MeshRenderer>(true);
+            for (int i = 0; i < meshRenderers.Length; i++)
+            {
+                MeshRenderer mr = meshRenderers[i];
+                if (mr == null || !RendererHasDrawnMaterial(mr))
                     continue;
 
-                Material[] mats = ren.sharedMaterials;
-                List<Material> kept = new List<Material>(mats.Length);
-                for (int m = 0; m < mats.Length; m++)
+                MeshFilter mf = mr.GetComponent<MeshFilter>();
+                if (mf == null || mf.sharedMesh == null || mr.sharedMaterials == null)
+                    continue;
+
+                if (mr.sharedMaterials.Length > mf.sharedMesh.subMeshCount)
                 {
-                    if (!IsDrawnMaterial(mats[m]))
-                        kept.Add(mats[m]);
+                    StaticEditorFlags flags = GameObjectUtility.GetStaticEditorFlags(mr.gameObject);
+                    if ((flags & StaticEditorFlags.BatchingStatic) != 0)
+                    {
+                        GameObjectUtility.SetStaticEditorFlags(mr.gameObject, flags & ~StaticEditorFlags.BatchingStatic);
+                        unbatchedCount++;
+                    }
                 }
-                ren.sharedMaterials = kept.ToArray();
-                strippedCount++;
             }
         }
 
-        if (strippedCount > 0)
+        if (report != null && unbatchedCount > 0)
         {
-            Debug.Log($"[DrawnShaderTool] WebGL Build Mode: Stripped DrawnShader from {strippedCount} objects in scene '{scene.name}'.");
+            Debug.Log($"[DrawnShaderTool] Build Hook: Cleared BatchingStatic on {unbatchedCount} DrawnShader overlay renderer(s) in '{scene.name}' so Windows Static Batching preserves DrawnShader.");
         }
     }
 
@@ -565,7 +734,7 @@ public class DrawnShaderTool : EditorWindow, IProcessSceneWithReport
 
     private static void EnforceExclusionsAndGameplayPrefabs()
     {
-        if (Application.isPlaying || _isPerformingBulkOperation)
+        if (IsPlayingOrTransitioningToPlayMode() || _isPerformingBulkOperation)
             return;
 
         LoadDatabase();
@@ -771,7 +940,7 @@ public class DrawnShaderTool : EditorWindow, IProcessSceneWithReport
 
     private static void OnObjectChangesPublished(ref ObjectChangeEventStream stream)
     {
-        if (_isPerformingBulkOperation || Application.isPlaying)
+        if (_isPerformingBulkOperation || IsPlayingOrTransitioningToPlayMode())
             return;
 
         LoadDatabase();
@@ -810,14 +979,14 @@ public class DrawnShaderTool : EditorWindow, IProcessSceneWithReport
 
     private static void OnSelectionChanged()
     {
-        if (_isPerformingBulkOperation || Application.isPlaying)
+        if (_isPerformingBulkOperation || IsPlayingOrTransitioningToPlayMode())
             return;
         PollSelectedObjectsForManualChanges();
     }
 
     private static void OnEditorUpdate()
     {
-        if (_isPerformingBulkOperation || Application.isPlaying)
+        if (_isPerformingBulkOperation || IsPlayingOrTransitioningToPlayMode())
             return;
 
         double now = EditorApplication.timeSinceStartup;
@@ -830,7 +999,7 @@ public class DrawnShaderTool : EditorWindow, IProcessSceneWithReport
 
     private static void OnSceneOpened(Scene scene, OpenSceneMode mode)
     {
-        if (_isPerformingBulkOperation || Application.isPlaying)
+        if (_isPerformingBulkOperation || IsPlayingOrTransitioningToPlayMode())
             return;
         CacheOriginalMaterialsInLoadedScenes();
         EnforceExclusionsAndGameplayPrefabs();
@@ -966,6 +1135,9 @@ public class DrawnShaderTool : EditorWindow, IProcessSceneWithReport
 
     public static void SyncManualChangesInLoadedScenes(bool logChanges = true)
     {
+        if (IsPlayingOrTransitioningToPlayMode())
+            return;
+
         LoadDatabase();
         List<Renderer> allRenderers = CollectAllEligibleSceneRenderers();
         allRenderers.AddRange(CollectGameplayPrefabRenderers());
@@ -1028,6 +1200,8 @@ public class DrawnShaderTool : EditorWindow, IProcessSceneWithReport
             return;
         }
 
+        EnsureDepthPrimingDisabledOnRenderers(saveAssets: true);
+        EnsureStandaloneStaticBatchingDisabled();
         Shader.SetGlobalFloat("_DrawnShaderGlobalDisabled", 0.0f);
 
         _isPerformingBulkOperation = true;
