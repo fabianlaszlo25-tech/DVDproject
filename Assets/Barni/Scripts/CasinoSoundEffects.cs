@@ -26,6 +26,7 @@ public class CasinoSoundEffects : MonoBehaviour
     private AudioClip coinJingleClip;
     private AudioClip lossThudClip;
     private AudioClip errorTapClip;
+    private AudioClip plinkoPegClip;
 
     private static CasinoSoundEffects EnsureInstance()
     {
@@ -165,6 +166,15 @@ public class CasinoSoundEffects : MonoBehaviour
         if (sfx != null) sfx.PlayClipWithPitch(sfx.errorTapClip, 0.50f, 1f);
     }
 
+    public static void PlayPlinkoPegHit(int rowIndex, int totalRows)
+    {
+        CasinoSoundEffects sfx = EnsureInstance();
+        if (sfx == null) return;
+        float progress = totalRows > 1 ? Mathf.Clamp01(rowIndex / (float)(totalRows - 1)) : 0.5f;
+        float pitch = Mathf.Lerp(0.90f, 1.28f, progress) + Random.Range(-0.025f, 0.025f);
+        sfx.PlayClipWithPitch(sfx.plinkoPegClip, 0.42f, pitch);
+    }
+
     private void PlayClipWithPitch(AudioClip clip, float volume, float pitch)
     {
         if (sfxSource == null || clip == null) return;
@@ -193,6 +203,7 @@ public class CasinoSoundEffects : MonoBehaviour
         coinJingleClip = SynthesizeCoinJingle();
         lossThudClip = SynthesizeLossThud();
         errorTapClip = SynthesizeErrorTap();
+        plinkoPegClip = SynthesizePlinkoPegHit();
     }
 
     private static AudioClip CreateMonoClip(string clipName, float[] samples)
@@ -512,5 +523,23 @@ public class CasinoSoundEffects : MonoBehaviour
             s[i] = Mathf.Clamp(body * env * 0.60f, -1f, 1f);
         }
         return CreateMonoClip("SFX_ErrorTap", s);
+    }
+
+    private static AudioClip SynthesizePlinkoPegHit()
+    {
+        float duration = 0.055f;
+        int len = Mathf.RoundToInt(SampleRate * duration);
+        float[] s = new float[len];
+
+        for (int i = 0; i < len; i++)
+        {
+            float t = i / (float)SampleRate;
+            float env = Mathf.Exp(-t * 95f);
+            float f1 = Mathf.Sin(2f * Mathf.PI * 1480f * t) * 0.56f;
+            float f2 = Mathf.Sin(2f * Mathf.PI * 2960f * t) * 0.30f;
+            float f3 = Mathf.Sin(2f * Mathf.PI * 4440f * t) * 0.14f;
+            s[i] = Mathf.Clamp((f1 + f2 + f3) * env * 0.65f, -1f, 1f);
+        }
+        return CreateMonoClip("SFX_PlinkoPegHit", s);
     }
 }

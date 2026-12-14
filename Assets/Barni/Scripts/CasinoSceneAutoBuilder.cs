@@ -38,7 +38,7 @@ public static class CasinoSceneAutoBuilder
         EnsureCasinoTablesInActiveScene(saveInEditor: true);
     }
 
-    [MenuItem("Tools/Casino/Setup All Casino Games (Blackjack, Roulette, Slots)")]
+    [MenuItem("Tools/Casino/Setup All Casino Games (Blackjack, Roulette, Slots, Plinko)")]
     public static void MenuSetupCasinoTables()
     {
         EnsureCasinoTablesInActiveScene(saveInEditor: true);
@@ -104,6 +104,23 @@ public static class CasinoSceneAutoBuilder
             }
         }
 
+        GameObject plinkoRoot = GameObject.Find("PlinkoMachineSetup");
+        if (plinkoRoot == null)
+        {
+            plinkoRoot = BuildPlinkoMachineSetup(bjRoot);
+            if (plinkoRoot != null)
+            {
+                sceneModified = true;
+            }
+        }
+        else
+        {
+            if (UpgradeExistingPlinkoMachineSetup(plinkoRoot, bjRoot))
+            {
+                sceneModified = true;
+            }
+        }
+
         if (EnsureCasinoAtmosphereDecor(bjRoot))
         {
             sceneModified = true;
@@ -114,7 +131,7 @@ public static class CasinoSceneAutoBuilder
         {
             EditorSceneManager.MarkSceneDirty(activeScene);
             EditorSceneManager.SaveScene(activeScene);
-            Debug.Log("[CasinoSceneAutoBuilder] Updated BlackjackTableSetup, RouletteTableSetup, and SlotMachineSetup in BarGameBarni.unity.");
+            Debug.Log("[CasinoSceneAutoBuilder] Updated BlackjackTableSetup, RouletteTableSetup, SlotMachineSetup, and PlinkoMachineSetup in BarGameBarni.unity.");
         }
 #endif
     }
@@ -738,7 +755,7 @@ public static class CasinoSceneAutoBuilder
     private static bool UpgradeExistingSlotMachineSetup(GameObject slotRoot, GameObject bjRoot)
     {
         if (slotRoot == null) return false;
-        if (slotRoot.transform.Find("SlotSetup_V6") == null)
+        if (slotRoot.transform.Find("SlotSetup_V7") == null)
         {
             Vector3 savedPos = slotRoot.transform.position;
             Quaternion savedRot = slotRoot.transform.rotation;
@@ -793,13 +810,13 @@ public static class CasinoSceneAutoBuilder
         root.transform.rotation = Quaternion.identity;
         root.transform.localScale = Vector3.one;
 
-        GameObject slotVersionMarker = new GameObject("SlotSetup_V6");
+        GameObject slotVersionMarker = new GameObject("SlotSetup_V7");
         slotVersionMarker.transform.SetParent(root.transform, false);
 
         CreateAtmosphericSpotLight(
             root.transform, "SlotOverheadSpotLight",
             new Vector3(0f, 2.20f, -0.58f), new Vector3(56f, 0f, 0f),
-            new Color(1.0f, 0.82f, 0.56f, 1f), 8.5f, 5.0f, 62f, 28f);
+            new Color(1.0f, 0.82f, 0.56f, 1f), 5.5f, 5.0f, 62f, 28f);
 
         BlackjackBalanceManager sharedBalance = null;
         if (bjRoot != null)
@@ -828,11 +845,14 @@ public static class CasinoSceneAutoBuilder
         visuals.pictBronzeDarkMat = LoadOrCreateColoredMaterial("Pict_BronzeDark", matCardWhite, new Color(0.24f, 0.14f, 0.05f, 1f));
         visuals.pictObsidianMat = matPlaque;
 
-        // 1. Weighted Retro Base Stand, Mahogany Side Panels & Chrome Coin Hopper Tray (Y = 0.00..0.64)
+        // 1. Weighted Retro Base Stand, Mahogany Side Panels, Waist Joinery & Chrome Coin Hopper Tray (Y = 0.00..0.81)
         CreatePrimitiveShape(root.transform, PrimitiveType.Cube, "Slot_PlinthBase", new Vector3(0f, 0.04f, 0f), Vector3.zero, new Vector3(0.86f, 0.08f, 0.64f), matDarkSteel, true);
-        CreatePrimitiveShape(root.transform, PrimitiveType.Cube, "Slot_LowerPedestal", new Vector3(0f, 0.34f, 0.02f), Vector3.zero, new Vector3(0.78f, 0.52f, 0.54f), matCabRed, true);
-        CreatePrimitiveShape(root.transform, PrimitiveType.Cube, "Slot_LowerWoodSideL", new Vector3(-0.398f, 0.34f, 0.02f), Vector3.zero, new Vector3(0.022f, 0.48f, 0.48f), matWood, false);
-        CreatePrimitiveShape(root.transform, PrimitiveType.Cube, "Slot_LowerWoodSideR", new Vector3(0.398f, 0.34f, 0.02f), Vector3.zero, new Vector3(0.022f, 0.48f, 0.48f), matWood, false);
+        CreatePrimitiveShape(root.transform, PrimitiveType.Cube, "Slot_LowerPedestal", new Vector3(0f, 0.42f, 0.02f), Vector3.zero, new Vector3(0.78f, 0.72f, 0.54f), matCabRed, true);
+        CreatePrimitiveShape(root.transform, PrimitiveType.Cube, "Slot_LowerWoodSideL", new Vector3(-0.398f, 0.42f, 0.02f), Vector3.zero, new Vector3(0.022f, 0.68f, 0.48f), matWood, false);
+        CreatePrimitiveShape(root.transform, PrimitiveType.Cube, "Slot_LowerWoodSideR", new Vector3(0.398f, 0.42f, 0.02f), Vector3.zero, new Vector3(0.022f, 0.68f, 0.48f), matWood, false);
+        CreatePrimitiveShape(root.transform, PrimitiveType.Cube, "Slot_WaistTrim", new Vector3(0f, 0.745f, -0.1625f), Vector3.zero, new Vector3(0.80f, 0.13f, 0.185f), matDarkSteel, false);
+        CreatePrimitiveShape(root.transform, PrimitiveType.Cube, "Slot_DeckSupportL", new Vector3(-0.38f, 0.62f, -0.29f), new Vector3(22f, 0f, 0f), new Vector3(0.048f, 0.22f, 0.16f), matWood, false);
+        CreatePrimitiveShape(root.transform, PrimitiveType.Cube, "Slot_DeckSupportR", new Vector3(0.38f, 0.62f, -0.29f), new Vector3(22f, 0f, 0f), new Vector3(0.048f, 0.22f, 0.16f), matWood, false);
         CreatePrimitiveShape(root.transform, PrimitiveType.Cube, "Slot_FrontKickplate", new Vector3(0f, 0.23f, -0.255f), Vector3.zero, new Vector3(0.66f, 0.32f, 0.025f), matDarkSteel, false);
         CreatePrimitiveShape(root.transform, PrimitiveType.Cube, "Slot_KickplateTrim", new Vector3(0f, 0.23f, -0.273f), Vector3.zero, new Vector3(0.68f, 0.02f, 0.008f), matGold, false);
 
@@ -884,19 +904,19 @@ public static class CasinoSceneAutoBuilder
             matCabRed, new Color(0.18f, 0.80f, 0.36f, 1f),
             SlotMachineInteractiveElement.SlotActionType.SpinButton, "Spin Reels", "SPIN", 0.30f, font, controller);
 
-        // 3. Eye-Level 3-Reel Housing, Mahogany Inlays & Polished Chrome Window Bezel (Y = 0.78..1.28)
-        CreatePrimitiveShape(root.transform, PrimitiveType.Cube, "Slot_UpperCabinetBack", new Vector3(0f, 1.15f, 0.04f), Vector3.zero, new Vector3(0.80f, 0.84f, 0.44f), matCabRed, true);
+        // 3. Eye-Level 3-Reel Housing, Mahogany Inlays & Polished Chrome Window Bezel (Y = 0.72..1.61)
+        CreatePrimitiveShape(root.transform, PrimitiveType.Cube, "Slot_UpperCabinetBack", new Vector3(0f, 1.165f, 0.04f), Vector3.zero, new Vector3(0.80f, 0.89f, 0.44f), matCabRed, true);
         CreatePrimitiveShape(root.transform, PrimitiveType.Cube, "Slot_UpperWoodInlayL", new Vector3(-0.408f, 1.15f, 0.02f), Vector3.zero, new Vector3(0.014f, 0.78f, 0.38f), matWood, false);
         CreatePrimitiveShape(root.transform, PrimitiveType.Cube, "Slot_UpperWoodInlayR", new Vector3(0.408f, 1.15f, 0.02f), Vector3.zero, new Vector3(0.014f, 0.78f, 0.38f), matWood, false);
         CreatePrimitiveShape(root.transform, PrimitiveType.Cube, "Slot_SideTrimL", new Vector3(-0.419f, 1.15f, -0.02f), Vector3.zero, new Vector3(0.012f, 0.82f, 0.24f), matGold, false);
         CreatePrimitiveShape(root.transform, PrimitiveType.Cube, "Slot_SideTrimR", new Vector3(0.419f, 1.15f, -0.02f), Vector3.zero, new Vector3(0.012f, 0.82f, 0.24f), matGold, false);
         CreatePrimitiveShape(root.transform, PrimitiveType.Cube, "Slot_ReelBayRecess", new Vector3(0f, 1.075f, -0.175f), Vector3.zero, new Vector3(0.66f, 0.32f, 0.08f), matDarkSteel, false);
 
-        // Chrome Bezel Frame around the 3 Reels (side columns fit strictly between top and bottom bars)
-        CreatePrimitiveShape(root.transform, PrimitiveType.Cube, "Slot_WindowBezel_Top", new Vector3(0f, 1.245f, -0.255f), Vector3.zero, new Vector3(0.72f, 0.036f, 0.07f), matChrome, false);
-        CreatePrimitiveShape(root.transform, PrimitiveType.Cube, "Slot_WindowBezel_Bot", new Vector3(0f, 0.905f, -0.255f), Vector3.zero, new Vector3(0.72f, 0.036f, 0.07f), matChrome, false);
-        CreatePrimitiveShape(root.transform, PrimitiveType.Cube, "Slot_WindowBezel_L", new Vector3(-0.342f, 1.075f, -0.255f), Vector3.zero, new Vector3(0.038f, 0.304f, 0.07f), matChrome, false);
-        CreatePrimitiveShape(root.transform, PrimitiveType.Cube, "Slot_WindowBezel_R", new Vector3(0.342f, 1.075f, -0.255f), Vector3.zero, new Vector3(0.038f, 0.304f, 0.07f), matChrome, false);
+        // Chrome Bezel Frame around the 3 Reels (extended back to -0.175 so frame meets upper cabinet flush)
+        CreatePrimitiveShape(root.transform, PrimitiveType.Cube, "Slot_WindowBezel_Top", new Vector3(0f, 1.245f, -0.2325f), Vector3.zero, new Vector3(0.72f, 0.036f, 0.115f), matChrome, false);
+        CreatePrimitiveShape(root.transform, PrimitiveType.Cube, "Slot_WindowBezel_Bot", new Vector3(0f, 0.905f, -0.2325f), Vector3.zero, new Vector3(0.72f, 0.036f, 0.115f), matChrome, false);
+        CreatePrimitiveShape(root.transform, PrimitiveType.Cube, "Slot_WindowBezel_L", new Vector3(-0.342f, 1.075f, -0.2325f), Vector3.zero, new Vector3(0.038f, 0.304f, 0.115f), matChrome, false);
+        CreatePrimitiveShape(root.transform, PrimitiveType.Cube, "Slot_WindowBezel_R", new Vector3(0.342f, 1.075f, -0.2325f), Vector3.zero, new Vector3(0.038f, 0.304f, 0.115f), matChrome, false);
         CreatePrimitiveShape(root.transform, PrimitiveType.Cube, "Slot_ReelDivider_1", new Vector3(-0.105f, 1.075f, -0.255f), Vector3.zero, new Vector3(0.014f, 0.300f, 0.025f), matChrome, false);
         CreatePrimitiveShape(root.transform, PrimitiveType.Cube, "Slot_ReelDivider_2", new Vector3(0.105f, 1.075f, -0.255f), Vector3.zero, new Vector3(0.014f, 0.300f, 0.025f), matChrome, false);
 
@@ -931,8 +951,8 @@ public static class CasinoSceneAutoBuilder
             CreatePrimitiveShape(pivotGo.transform, PrimitiveType.Cylinder, $"ReelRimR_{r}", new Vector3(0.079f, 0f, 0f), new Vector3(0f, 0f, 90f), new Vector3(0.236f, 0.005f, 0.236f), matGold, false);
         }
 
-        // Digital LED Counter Strip right below Reel Window (Y = 0.845, 12mm clearance to texts)
-        CreatePrimitiveShape(root.transform, PrimitiveType.Cube, "Slot_DigitalDisplayPanel", new Vector3(0f, 0.845f, -0.248f), Vector3.zero, new Vector3(0.70f, 0.082f, 0.024f), matPlaque, false);
+        // Digital LED Counter Strip right below Reel Window (Y = 0.845, seated back into cabinet at -0.175, 12mm clearance to texts)
+        CreatePrimitiveShape(root.transform, PrimitiveType.Cube, "Slot_DigitalDisplayPanel", new Vector3(0f, 0.845f, -0.2175f), Vector3.zero, new Vector3(0.70f, 0.082f, 0.085f), matPlaque, false);
         visuals.balanceText = CreateTableTmpText(
             root.transform, "Text_SlotBalance", new Vector3(-0.225f, 0.845f, -0.272f), Vector3.zero,
             "BAL: $100", 0.27f, new Color(0.45f, 1.0f, 0.58f, 1f), new Vector2(0.24f, 0.07f), font);
@@ -944,7 +964,7 @@ public static class CasinoSceneAutoBuilder
             "WIN: $0", 0.27f, new Color(1.0f, 0.86f, 0.36f, 1f), new Vector2(0.24f, 0.07f), font);
 
         // 4. Upper Retro 3D Pictogram Paytable Lightbox, Marquee Bulbs & Crown Beacon (Y = 1.28..1.78)
-        CreatePrimitiveShape(root.transform, PrimitiveType.Cube, "Slot_MarqueeFrame", new Vector3(0f, 1.44f, -0.215f), Vector3.zero, new Vector3(0.76f, 0.33f, 0.050f), matGold, false);
+        CreatePrimitiveShape(root.transform, PrimitiveType.Cube, "Slot_MarqueeFrame", new Vector3(0f, 1.44f, -0.2075f), Vector3.zero, new Vector3(0.76f, 0.33f, 0.065f), matGold, false);
         CreatePrimitiveShape(root.transform, PrimitiveType.Cube, "Slot_MarqueeBacking", new Vector3(0f, 1.44f, -0.246f), Vector3.zero, new Vector3(0.71f, 0.28f, 0.010f), matPlaque, false);
 
         visuals.marqueeTitleText = CreateTableTmpText(
@@ -993,8 +1013,8 @@ public static class CasinoSceneAutoBuilder
             root.transform, "Text_SlotStatus", new Vector3(0f, 1.326f, -0.262f), Vector3.zero,
             "PULL LEVER OR PRESS SPIN!", 0.21f, new Color(0.45f, 1.0f, 0.62f, 1f), new Vector2(0.68f, 0.055f), font);
 
-        // Arched Chrome Crown Topper + 7 Marquee Bulbs + Central Jackpot Beacon Dome
-        CreatePrimitiveShape(root.transform, PrimitiveType.Cube, "Slot_CrownBase", new Vector3(0f, 1.62f, -0.10f), Vector3.zero, new Vector3(0.82f, 0.055f, 0.34f), matChrome, false);
+        // Arched Chrome Crown Topper + 7 Marquee Bulbs + Central Jackpot Beacon Dome (extended back flush to +0.26)
+        CreatePrimitiveShape(root.transform, PrimitiveType.Cube, "Slot_CrownBase", new Vector3(0f, 1.62f, -0.005f), Vector3.zero, new Vector3(0.82f, 0.055f, 0.53f), matChrome, false);
         CreatePrimitiveShape(root.transform, PrimitiveType.Cube, "Slot_CrownArch", new Vector3(0f, 1.662f, -0.12f), Vector3.zero, new Vector3(0.56f, 0.042f, 0.28f), matGold, false);
 
         visuals.marqueeBulbRenderers = new List<MeshRenderer>();
@@ -1044,6 +1064,213 @@ public static class CasinoSceneAutoBuilder
         controller.leverElement = leverElem;
 
         visuals.BuildReelDrumSymbolsIfNeeded();
+
+        return root;
+    }
+
+    // =========================================================================
+    // VINTAGE 3D PLINKO CABINET BUILDER (East Wall Beside Cube (5))
+    // =========================================================================
+
+    private static bool UpgradeExistingPlinkoMachineSetup(GameObject plinkoRoot, GameObject bjRoot)
+    {
+        if (plinkoRoot == null) return false;
+        if (plinkoRoot.transform.Find("PlinkoSetup_V3") == null)
+        {
+            Vector3 savedPos = plinkoRoot.transform.position;
+            Quaternion savedRot = plinkoRoot.transform.rotation;
+            Object.DestroyImmediate(plinkoRoot);
+            GameObject rebuilt = BuildPlinkoMachineSetup(bjRoot);
+            if (rebuilt != null)
+            {
+                rebuilt.transform.position = savedPos;
+                rebuilt.transform.rotation = savedRot;
+            }
+            return true;
+        }
+
+        PlinkoVisuals visuals = plinkoRoot.GetComponent<PlinkoVisuals>();
+        if (visuals != null)
+        {
+            visuals.BuildBoardElementsIfNeeded();
+        }
+        return false;
+    }
+
+    private static GameObject BuildPlinkoMachineSetup(GameObject bjRoot)
+    {
+        TMP_FontAsset font = GetReadableCasinoFont(bjRoot);
+        Material matCardWhite = LoadOrFindMaterial("BJ_CardBaseMat", bjRoot, null);
+        Material matWood = LoadOrFindMaterial("BJ_TableWood", bjRoot, "TablePedestal");
+        Material matGold = LoadOrCreateColoredMaterial("Slot_GoldBrass", matCardWhite, new Color(0.82f, 0.62f, 0.20f, 1f));
+        Material matDarkSteel = LoadOrCreateColoredMaterial("Slot_DarkSteel", matCardWhite, new Color(0.10f, 0.11f, 0.14f, 1f));
+        Material matLeather = LoadOrCreateColoredMaterial("Casino_LeatherBurgundy", matWood, new Color(0.26f, 0.055f, 0.065f, 1f));
+        Material matPlaque = LoadOrCreateColoredMaterial("Casino_PlaqueDark", matWood, new Color(0.05f, 0.06f, 0.08f, 1f));
+        Material matBoardFelt = LoadOrCreateColoredMaterial("Plinko_BoardFelt", matPlaque, new Color(0.06f, 0.08f, 0.11f, 1f));
+        Material matCabRed = LoadOrCreateColoredMaterial("Slot_CabinetRed", matCardWhite, new Color(0.48f, 0.06f, 0.08f, 1f));
+        Material matBtnMatte = LoadOrCreateColoredMaterial("Plinko_BtnMatte", matPlaque, new Color(0.22f, 0.24f, 0.28f, 1f));
+        Material matBinMatte = LoadOrCreateColoredMaterial("Plinko_BinMatte", matPlaque, new Color(0.20f, 0.22f, 0.26f, 1f));
+
+        EnforceMatteReadableMaterial(matPlaque);
+        EnforceMatteReadableMaterial(matBoardFelt);
+        EnforceMatteReadableMaterial(matBtnMatte);
+        EnforceMatteReadableMaterial(matBinMatte);
+
+        // Flush against East wall fixture (X = 5.49) to the right of Cube (5) (2nd grid from entrance at Z = 7.25)
+        GameObject root = new GameObject("PlinkoMachineSetup");
+        root.transform.position = new Vector3(5.30f, 4.52f, 7.25f);
+        root.transform.rotation = Quaternion.Euler(0f, 90f, 0f);
+        root.transform.localScale = Vector3.one;
+
+        GameObject plinkoVersionMarker = new GameObject("PlinkoSetup_V3");
+        plinkoVersionMarker.transform.SetParent(root.transform, false);
+
+        CreateAtmosphericSpotLight(
+            root.transform, "PlinkoOverheadSpotLight",
+            new Vector3(0f, 2.32f, -0.58f), new Vector3(56f, 0f, 0f),
+            new Color(1.0f, 0.85f, 0.60f, 1f), 4.6f, 4.2f, 62f, 28f);
+
+        BlackjackBalanceManager sharedBalance = null;
+        if (bjRoot != null)
+        {
+            sharedBalance = bjRoot.GetComponent<BlackjackBalanceManager>();
+        }
+        if (sharedBalance == null)
+        {
+            sharedBalance = Object.FindFirstObjectByType<BlackjackBalanceManager>();
+        }
+        if (sharedBalance == null)
+        {
+            sharedBalance = root.AddComponent<BlackjackBalanceManager>();
+        }
+
+        PlinkoVisuals visuals = root.AddComponent<PlinkoVisuals>();
+        PlinkoGameController controller = root.AddComponent<PlinkoGameController>();
+        visuals.optionalFontAsset = font;
+        visuals.pegBaseMaterial = matGold;
+        visuals.binBaseMaterial = matBinMatte;
+        visuals.ballMaterial = matGold;
+
+        // 1. Continuous Floor-to-Crown Cabinet Chassis + Lower Pedestal & Ball Return Hopper (Y = 0.00..2.12, maxZ <= 0.18)
+        CreatePrimitiveShape(root.transform, PrimitiveType.Cube, "Plinko_PlinthBase", new Vector3(0f, 0.04f, 0.00f), Vector3.zero, new Vector3(0.88f, 0.08f, 0.36f), matDarkSteel, true);
+        CreatePrimitiveShape(root.transform, PrimitiveType.Cube, "Plinko_LowerCabinet", new Vector3(0f, 0.48f, 0.02f), Vector3.zero, new Vector3(0.84f, 0.84f, 0.32f), matWood, true);
+        CreatePrimitiveShape(root.transform, PrimitiveType.Cube, "Plinko_SideWallL", new Vector3(-0.422f, 1.465f, 0.070f), Vector3.zero, new Vector3(0.044f, 1.21f, 0.220f), matWood, false);
+        CreatePrimitiveShape(root.transform, PrimitiveType.Cube, "Plinko_SideWallR", new Vector3(0.422f, 1.465f, 0.070f), Vector3.zero, new Vector3(0.044f, 1.21f, 0.220f), matWood, false);
+        CreatePrimitiveShape(root.transform, PrimitiveType.Cube, "Plinko_FullBackPanel", new Vector3(0f, 1.075f, 0.165f), Vector3.zero, new Vector3(0.86f, 1.99f, 0.030f), matWood, true);
+
+        CreatePrimitiveShape(root.transform, PrimitiveType.Cube, "Plinko_FrontKickplate", new Vector3(0f, 0.24f, -0.145f), Vector3.zero, new Vector3(0.64f, 0.34f, 0.020f), matDarkSteel, false);
+        CreatePrimitiveShape(root.transform, PrimitiveType.Cube, "Plinko_KickplateTrim", new Vector3(0f, 0.24f, -0.158f), Vector3.zero, new Vector3(0.66f, 0.020f, 0.008f), matGold, false);
+        CreatePrimitiveShape(root.transform, PrimitiveType.Cube, "Plinko_CornerPilasterL", new Vector3(-0.375f, 0.47f, -0.146f), Vector3.zero, new Vector3(0.032f, 0.78f, 0.026f), matGold, false);
+        CreatePrimitiveShape(root.transform, PrimitiveType.Cube, "Plinko_CornerPilasterR", new Vector3(0.375f, 0.47f, -0.146f), Vector3.zero, new Vector3(0.032f, 0.78f, 0.026f), matGold, false);
+
+        // Front Corbel Support Brackets & Apron tying Control Deck into Lower Cabinet & Pegboard
+        CreatePrimitiveShape(root.transform, PrimitiveType.Cube, "Plinko_DeckSupportL", new Vector3(-0.36f, 0.66f, -0.18f), new Vector3(26f, 0f, 0f), new Vector3(0.045f, 0.18f, 0.16f), matWood, false);
+        CreatePrimitiveShape(root.transform, PrimitiveType.Cube, "Plinko_DeckSupportR", new Vector3(0.36f, 0.66f, -0.18f), new Vector3(26f, 0f, 0f), new Vector3(0.045f, 0.18f, 0.16f), matWood, false);
+        CreatePrimitiveShape(root.transform, PrimitiveType.Cube, "Plinko_DeckApron", new Vector3(0f, 0.66f, -0.145f), Vector3.zero, new Vector3(0.76f, 0.18f, 0.04f), matDarkSteel, false);
+
+        // Decorative Lower Ball Catch Hopper Tray
+        CreatePrimitiveShape(root.transform, PrimitiveType.Cube, "Plinko_ReturnTrayFloor", new Vector3(0f, 0.45f, -0.20f), Vector3.zero, new Vector3(0.46f, 0.024f, 0.11f), matDarkSteel, false);
+        CreatePrimitiveShape(root.transform, PrimitiveType.Cube, "Plinko_ReturnTrayFront", new Vector3(0f, 0.482f, -0.248f), Vector3.zero, new Vector3(0.46f, 0.042f, 0.018f), matGold, false);
+        CreatePrimitiveShape(root.transform, PrimitiveType.Cube, "Plinko_ReturnTraySideL", new Vector3(-0.221f, 0.482f, -0.195f), Vector3.zero, new Vector3(0.018f, 0.042f, 0.092f), matGold, false);
+        CreatePrimitiveShape(root.transform, PrimitiveType.Cube, "Plinko_ReturnTraySideR", new Vector3(0.221f, 0.482f, -0.195f), Vector3.zero, new Vector3(0.018f, 0.042f, 0.092f), matGold, false);
+        CreatePrimitiveShape(root.transform, PrimitiveType.Cube, "Plinko_ReturnChuteArch", new Vector3(0f, 0.525f, -0.148f), Vector3.zero, new Vector3(0.18f, 0.075f, 0.024f), matDarkSteel, false);
+
+        // 2. Forward-Tilted Ergonomic Control Deck (-22 deg) with 6 Interactive Push-Buttons (Y = 0.75)
+        GameObject controlDeck = new GameObject("Plinko_ControlDeckPivot");
+        controlDeck.transform.SetParent(root.transform, false);
+        controlDeck.transform.localPosition = new Vector3(0f, 0.745f, -0.21f);
+        controlDeck.transform.localRotation = Quaternion.Euler(-22f, 0f, 0f);
+
+        CreatePrimitiveShape(controlDeck.transform, PrimitiveType.Cube, "Plinko_ControlHousing", new Vector3(0f, -0.046f, 0.03f), Vector3.zero, new Vector3(0.86f, 0.082f, 0.28f), matDarkSteel, true);
+        CreatePrimitiveShape(controlDeck.transform, PrimitiveType.Cube, "Plinko_ControlDeckPlate", new Vector3(0f, -0.003f, 0f), Vector3.zero, new Vector3(0.82f, 0.008f, 0.175f), matPlaque, false);
+        CreatePrimitiveShape(controlDeck.transform, PrimitiveType.Cylinder, "Plinko_FrontBolster", new Vector3(0f, -0.010f, -0.102f), new Vector3(0f, 0f, 90f), new Vector3(0.042f, 0.42f, 0.042f), matLeather, false);
+
+        controller.betMinButton = CreatePlinkoButtonCube(
+            controlDeck.transform, "Btn_PlinkoMin", new Vector3(-0.325f, 0.025f, 0f), new Vector3(0.092f, 0.040f, 0.095f),
+            matBtnMatte, new Color(0.24f, 0.38f, 0.62f, 1f),
+            PlinkoInteractiveElement.PlinkoActionType.BetMin, "Set Min Bet ($1)", "MIN\n$1", 0.22f, font, controller);
+
+        controller.betDecreaseButton = CreatePlinkoButtonCube(
+            controlDeck.transform, "Btn_PlinkoBetDown", new Vector3(-0.215f, 0.025f, 0f), new Vector3(0.096f, 0.040f, 0.095f),
+            matBtnMatte, new Color(0.82f, 0.42f, 0.12f, 1f),
+            PlinkoInteractiveElement.PlinkoActionType.BetDecrease, "Decrease Bet (-)", "- BET", 0.22f, font, controller);
+
+        controller.betIncreaseButton = CreatePlinkoButtonCube(
+            controlDeck.transform, "Btn_PlinkoBetUp", new Vector3(-0.102f, 0.025f, 0f), new Vector3(0.096f, 0.040f, 0.095f),
+            matBtnMatte, new Color(0.90f, 0.70f, 0.16f, 1f),
+            PlinkoInteractiveElement.PlinkoActionType.BetIncrease, "Increase Bet (+)", "+ BET", 0.22f, font, controller);
+
+        controller.betMaxButton = CreatePlinkoButtonCube(
+            controlDeck.transform, "Btn_PlinkoMax", new Vector3(0.008f, 0.025f, 0f), new Vector3(0.092f, 0.040f, 0.095f),
+            matBtnMatte, new Color(0.56f, 0.24f, 0.74f, 1f),
+            PlinkoInteractiveElement.PlinkoActionType.BetMax, "Set Max Bet ($10,000 cap)", "MAX", 0.23f, font, controller);
+
+        controller.riskButton = CreatePlinkoButtonCube(
+            controlDeck.transform, "Btn_PlinkoRisk", new Vector3(0.138f, 0.025f, 0f), new Vector3(0.118f, 0.040f, 0.095f),
+            matBtnMatte, new Color(0.76f, 0.24f, 0.14f, 1f),
+            PlinkoInteractiveElement.PlinkoActionType.CycleRisk, "Cycle Plinko Risk (LOW / MED / HIGH)", "RISK\nMED", 0.21f, font, controller);
+
+        controller.dropButton = CreatePlinkoButtonCube(
+            controlDeck.transform, "Btn_PlinkoDrop", new Vector3(0.298f, 0.027f, 0f), new Vector3(0.156f, 0.044f, 0.105f),
+            matBtnMatte, new Color(0.14f, 0.72f, 0.34f, 1f),
+            PlinkoInteractiveElement.PlinkoActionType.DropBall, "Drop Plinko Ball ($5)", "DROP", 0.27f, font, controller);
+
+        // 3. Walnut & Dark Velvet Peg Board Housing + Top Dispenser Funnel (Y = 0.86..1.74)
+        CreatePrimitiveShape(root.transform, PrimitiveType.Cube, "Plinko_BoardCabinetBack", new Vector3(0f, 1.30f, 0.115f), Vector3.zero, new Vector3(0.84f, 0.88f, 0.130f), matWood, true);
+        CreatePrimitiveShape(root.transform, PrimitiveType.Cube, "Plinko_BoardFeltBack", new Vector3(0f, 1.30f, 0.042f), Vector3.zero, new Vector3(0.74f, 0.78f, 0.014f), matBoardFelt, false);
+
+        CreatePrimitiveShape(root.transform, PrimitiveType.Cube, "Plinko_FrameLeft", new Vector3(-0.395f, 1.30f, 0.020f), Vector3.zero, new Vector3(0.050f, 0.86f, 0.064f), matWood, false);
+        CreatePrimitiveShape(root.transform, PrimitiveType.Cube, "Plinko_FrameRight", new Vector3(0.395f, 1.30f, 0.020f), Vector3.zero, new Vector3(0.050f, 0.86f, 0.064f), matWood, false);
+        CreatePrimitiveShape(root.transform, PrimitiveType.Cube, "Plinko_FrameBottom", new Vector3(0f, 0.892f, 0.020f), Vector3.zero, new Vector3(0.84f, 0.046f, 0.064f), matWood, false);
+        CreatePrimitiveShape(root.transform, PrimitiveType.Cube, "Plinko_FrameTop", new Vector3(0f, 1.708f, 0.020f), Vector3.zero, new Vector3(0.84f, 0.046f, 0.064f), matWood, false);
+
+        CreatePrimitiveShape(root.transform, PrimitiveType.Cube, "Plinko_BrassTrimLeft", new Vector3(-0.366f, 1.30f, 0.014f), Vector3.zero, new Vector3(0.008f, 0.77f, 0.028f), matGold, false);
+        CreatePrimitiveShape(root.transform, PrimitiveType.Cube, "Plinko_BrassTrimRight", new Vector3(0.366f, 1.30f, 0.014f), Vector3.zero, new Vector3(0.008f, 0.77f, 0.028f), matGold, false);
+
+        // Angled Top Guide Rails Funneling Toward Row 0 Peg
+        CreatePrimitiveShape(root.transform, PrimitiveType.Cube, "Plinko_GuideRailL", new Vector3(-0.225f, 1.545f, 0.024f), new Vector3(0f, 0f, -44f), new Vector3(0.30f, 0.020f, 0.036f), matWood, false);
+        CreatePrimitiveShape(root.transform, PrimitiveType.Cube, "Plinko_GuideRailR", new Vector3(0.225f, 1.545f, 0.024f), new Vector3(0f, 0f, 44f), new Vector3(0.30f, 0.020f, 0.036f), matWood, false);
+
+        // Top Brass Dispenser Hopper over Center Peg (0,0)
+        CreatePrimitiveShape(root.transform, PrimitiveType.Cube, "Plinko_DispenserHood", new Vector3(0f, 1.668f, 0.016f), Vector3.zero, new Vector3(0.115f, 0.038f, 0.044f), matGold, false);
+        CreatePrimitiveShape(root.transform, PrimitiveType.Cylinder, "Plinko_DispenserNozzle", new Vector3(0f, 1.644f, 0.018f), Vector3.zero, new Vector3(0.056f, 0.014f, 0.056f), matDarkSteel, false);
+
+        // 4. Stepped Walnut & Brass Crown Marquee Header + Crisp HUD Display Plaque (Y = 1.72..2.12, maxZ <= 0.18)
+        CreatePrimitiveShape(root.transform, PrimitiveType.Cube, "Plinko_MarqueeHousing", new Vector3(0f, 1.895f, 0.072f), Vector3.zero, new Vector3(0.86f, 0.35f, 0.216f), matWood, false);
+        CreatePrimitiveShape(root.transform, PrimitiveType.Cube, "Plinko_MarqueeGoldBorder", new Vector3(0f, 1.895f, -0.044f), Vector3.zero, new Vector3(0.82f, 0.29f, 0.016f), matGold, false);
+        CreatePrimitiveShape(root.transform, PrimitiveType.Cube, "Plinko_MarqueeBacking", new Vector3(0f, 1.895f, -0.056f), Vector3.zero, new Vector3(0.77f, 0.24f, 0.008f), matPlaque, false);
+        CreatePrimitiveShape(root.transform, PrimitiveType.Cube, "Plinko_CrownCornice", new Vector3(0f, 2.078f, 0.060f), Vector3.zero, new Vector3(0.90f, 0.038f, 0.24f), matGold, false);
+        CreatePrimitiveShape(root.transform, PrimitiveType.Cube, "Plinko_CrownPeak", new Vector3(0f, 2.110f, 0.060f), Vector3.zero, new Vector3(0.56f, 0.028f, 0.18f), matCabRed, false);
+
+        visuals.marqueeTitleText = CreateTableTmpText(
+            root.transform, "Text_PlinkoTitle", new Vector3(0f, 1.972f, -0.070f), Vector3.zero,
+            "PLINKO", 0.42f, new Color(1.0f, 0.88f, 0.24f, 1f), new Vector2(0.72f, 0.08f), font);
+
+        visuals.statusText = CreateTableTmpText(
+            root.transform, "Text_PlinkoStatus", new Vector3(0f, 1.912f, -0.070f), Vector3.zero,
+            "SET BET & RISK - CLICK DROP BALL", 0.18f, new Color(0.48f, 1.0f, 0.64f, 1f), new Vector2(0.74f, 0.05f), font);
+
+        visuals.balanceText = CreateTableTmpText(
+            root.transform, "Text_PlinkoBalance", new Vector3(-0.245f, 1.848f, -0.070f), Vector3.zero,
+            "BAL: $0.00", 0.21f, new Color(0.45f, 1.0f, 0.58f, 1f), new Vector2(0.24f, 0.055f), font);
+
+        visuals.betText = CreateTableTmpText(
+            root.transform, "Text_PlinkoBet", new Vector3(0.0f, 1.848f, -0.070f), Vector3.zero,
+            "BET: $5", 0.21f, new Color(1.0f, 0.90f, 0.35f, 1f), new Vector2(0.22f, 0.055f), font);
+
+        visuals.riskText = CreateTableTmpText(
+            root.transform, "Text_PlinkoRisk", new Vector3(0.245f, 1.848f, -0.070f), Vector3.zero,
+            "RISK: MED", 0.21f, new Color(0.84f, 0.92f, 1.0f, 1f), new Vector2(0.24f, 0.055f), font);
+
+        visuals.lastPayoutText = CreateTableTmpText(
+            root.transform, "Text_PlinkoLast", new Vector3(0f, 1.795f, -0.070f), Vector3.zero,
+            "LAST: --", 0.18f, new Color(0.82f, 0.84f, 0.88f, 1f), new Vector2(0.72f, 0.045f), font);
+
+        controller.balanceManager = sharedBalance;
+        controller.visuals = visuals;
+
+        visuals.BuildBoardElementsIfNeeded();
+        visuals.RefreshRiskMultipliers(PlinkoRiskLevel.Medium);
 
         return root;
     }
@@ -1176,6 +1403,38 @@ public static class CasinoSceneAutoBuilder
         sie.activeColor = activeColor;
         sie.EnsureUniformLabelHierarchyAndCaptureState();
         return sie;
+    }
+
+    private static PlinkoInteractiveElement CreatePlinkoButtonCube(
+        Transform deckParent, string name, Vector3 localPos, Vector3 localScale,
+        Material mat, Color activeColor, PlinkoInteractiveElement.PlinkoActionType actionType,
+        string hoverPrompt, string labelStr, float fontSize, TMP_FontAsset font, PlinkoGameController controller)
+    {
+        CreatePrimitiveShape(deckParent, PrimitiveType.Cube, $"{name}_Bezel",
+            new Vector3(localPos.x, 0.007f, localPos.z), Vector3.zero,
+            new Vector3(localScale.x + 0.014f, 0.010f, localScale.z + 0.014f),
+            LoadOrCreateColoredMaterial("Slot_DarkSteel", mat, new Color(0.10f, 0.11f, 0.14f, 1f)), false);
+
+        GameObject go = CreatePrimitiveShape(deckParent, PrimitiveType.Cube, name, localPos, Vector3.zero, localScale, mat, true);
+
+        InteractableObject io = go.AddComponent<InteractableObject>();
+        io.hoverText = hoverPrompt;
+
+        TMP_Text labelTmp = CreateTableTmpText(
+            deckParent, $"{name}_Label",
+            new Vector3(localPos.x, localPos.y + localScale.y * 0.5f + 0.006f, localPos.z),
+            new Vector3(90f, 0f, 0f),
+            labelStr, fontSize, Color.white, new Vector2(0.22f, 0.15f), font);
+
+        PlinkoInteractiveElement pie = go.AddComponent<PlinkoInteractiveElement>();
+        pie.gameController = controller;
+        pie.actionType = actionType;
+        pie.activeHoverPrompt = hoverPrompt;
+        pie.labelText = labelTmp;
+        pie.primaryRenderer = go.GetComponent<MeshRenderer>();
+        pie.activeColor = activeColor;
+        pie.EnsureUniformLabelHierarchyAndCaptureState();
+        return pie;
     }
 
     private static GameObject CreatePrimitiveShape(
