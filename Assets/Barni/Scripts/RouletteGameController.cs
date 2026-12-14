@@ -19,6 +19,7 @@ public class RouletteGameController : MonoBehaviour
     [Header("Bar Scene Integration")]
     public GridCrawlerController playerController;
     public SmoothCameraFollow smoothCamera;
+    public bool hideTurnArrowsWhileSeated = true;
     public bool runLogicSelfTestsOnAwake = true;
 
     public RouletteLogicEngine Engine { get; private set; }
@@ -36,6 +37,14 @@ public class RouletteGameController : MonoBehaviour
     private readonly Dictionary<RouletteBetKey, RouletteInteractiveElement> boardSpotLookup =
         new Dictionary<RouletteBetKey, RouletteInteractiveElement>();
 
+    private class SavedArrowState
+    {
+        public MovementArrowUI arrow;
+        public Vector2 originalPadding;
+        public bool wasActive;
+    }
+
+    private readonly List<SavedArrowState> suppressedArrows = new List<SavedArrowState>();
     private Vector3 seatedPlayerForward;
     private bool hasRecordedSeatedForward;
     private bool lastZoomedState;
@@ -76,7 +85,7 @@ public class RouletteGameController : MonoBehaviour
             {
                 RouletteGameState st = Engine.State;
                 bool canLeaveNow = (IsTableSessionActive || currentlyZoomed) && st != RouletteGameState.Spinning;
-                leaveTableButton.SetElementEnabled(canLeaveNow, "Leave Roulette Table (Zoom Out)", "LEAVE\nTABLE");
+                leaveTableButton.SetElementEnabled(canLeaveNow, "Leave Roulette Table", "LEAVE\nTABLE");
             }
         }
 
@@ -112,6 +121,7 @@ public class RouletteGameController : MonoBehaviour
             balanceManager.RefundStagedBet(refunded);
         }
 
+        RestoreBarNavigationArrows();
         IsTableSessionActive = false;
         isBusyAnimating = false;
     }
@@ -242,6 +252,7 @@ public class RouletteGameController : MonoBehaviour
         }
 
         selectedChipDenomination = denom;
+        CasinoSoundEffects.PlayChipClick();
         currentStatusBanner = $"SELECTED ${selectedChipDenomination:0} CHIP";
         currentActionPrompt = "CLICK ANY NUMBER (0-36) OR OUTSIDE BET SPOT TO PLACE CHIP";
         RefreshAllVisualsAndButtons();
@@ -268,9 +279,19 @@ public class RouletteGameController : MonoBehaviour
         decimal balance = balanceManager != null ? balanceManager.CurrentBalance : 0m;
         if (balance < 1m && Engine.TotalStagedBet <= 0m)
         {
-            balanceManager.RefundStagedBet(50m);
-            balance = balanceManager.CurrentBalance;
-            currentStatusBanner = "OUT OF FUNDS - HOUSE GRANT +$50";
+            if (balanceManager != null && balanceManager.TryApplyDevHouseGrant(out decimal granted))
+            {
+                balance = balanceManager.CurrentBalance;
+                currentStatusBanner = $"[DEV] OUT OF FUNDS - GRANT +${granted:0}";
+            }
+            else
+            {
+                CasinoSoundEffects.PlayErrorTap();
+                currentStatusBanner = "OUT OF FUNDS - EARN MORE MONEY FIRST";
+                currentActionPrompt = "CLICK LEAVE TABLE TO EXIT";
+                RefreshAllVisualsAndButtons();
+                return;
+            }
         }
 
         // Auto-adjust chip denomination downward if current selection exceeds remaining balance
@@ -289,10 +310,11 @@ public class RouletteGameController : MonoBehaviour
 
         if (selectedChipDenomination > balance || balance <= 0m)
         {
+            CasinoSoundEffects.PlayErrorTap();
             currentStatusBanner = $"INSUFFICIENT FUNDS FOR ${selectedChipDenomination:0} CHIP";
             currentActionPrompt = Engine.TotalStagedBet > 0m
                 ? "CLICK SPIN WHEEL OR CLEAR BETS"
-                : "SELECT A SMALLER CHIP";
+                : (balance >= 1m ? "SELECT A SMALLER CHIP" : "CLICK LEAVE TABLE TO EXIT");
             RefreshAllVisualsAndButtons();
             return;
         }
@@ -300,6 +322,7 @@ public class RouletteGameController : MonoBehaviour
         RouletteBetKey betKey = spotElement.GetBetKey();
         if (balanceManager != null && balanceManager.TryDeductForBet(selectedChipDenomination))
         {
+            CasinoSoundEffects.PlayChipClick();
             Engine.TryPlaceBet(betKey, selectedChipDenomination, balance);
             if (tableVisuals != null)
             {
@@ -328,6 +351,7 @@ public class RouletteGameController : MonoBehaviour
         {
             tableVisuals.ClearBoardChipStacks();
         }
+        CasinoSoundEffects.PlayButtonClick();
 
         currentStatusBanner = "ALL STAGED BETS CLEARED";
         currentActionPrompt = "CLICK ANY BOARD SPOT TO PLACE NEW BETS";
@@ -342,6 +366,7 @@ public class RouletteGameController : MonoBehaviour
 
         if (Engine.State == RouletteGameState.Idle || Engine.State == RouletteGameState.RoundOver)
         {
+            CasinoSoundEffects.PlayButtonClick();
             ClearWinningHighlights();
             if (tableVisuals != null)
             {
@@ -359,12 +384,14 @@ public class RouletteGameController : MonoBehaviour
         {
             if (!Engine.CanSpin())
             {
+                CasinoSoundEffects.PlayErrorTap();
                 currentStatusBanner = "PLACE A BET ON THE BOARD FIRST!";
                 currentActionPrompt = "CLICK ANY NUMBER (0-36), DOZEN, OR RED/BLACK BEFORE SPINNING";
                 RefreshAllVisualsAndButtons();
                 return;
             }
 
+            CasinoSoundEffects.PlayButtonClick();
             StartCoroutine(SpinWheelRoutine());
         }
     }
@@ -411,14 +438,18 @@ public class RouletteGameController : MonoBehaviour
 
         if (totalReturn > Engine.LastCommittedBet)
         {
+            CasinoSoundEffects.PlayWinChime();
+            CasinoSoundEffects.PlayCoinJingle();
             currentStatusBanner = $"WINNING NUMBER: {winningNumber} {colorStr}! YOU WIN +${Engine.LastNetDelta:0.00} (PAYOUT ${totalReturn:0.00})";
         }
         else if (totalReturn == Engine.LastCommittedBet && totalReturn > 0m)
         {
+            CasinoSoundEffects.PlayButtonClick();
             currentStatusBanner = $"WINNING NUMBER: {winningNumber} {colorStr} - PUSH (RETURNED ${totalReturn:0.00})";
         }
         else
         {
+            CasinoSoundEffects.PlayLossThud();
             currentStatusBanner = $"WINNING NUMBER: {winningNumber} {colorStr} - NO WIN (-${Engine.LastCommittedBet:0.00})";
         }
 
@@ -435,6 +466,7 @@ public class RouletteGameController : MonoBehaviour
         {
             cameraZoomController.RequestSessionZoomOutAndSuppressAuto();
         }
+        CasinoSoundEffects.PlayButtonClick();
 
         EnterIdleBarState(refundStagedBets: true);
     }
@@ -450,6 +482,7 @@ public class RouletteGameController : MonoBehaviour
         Engine.ReturnToIdleState();
         IsTableSessionActive = false;
         hasRecordedSeatedForward = false;
+        RestoreBarNavigationArrows();
         ClearWinningHighlights();
 
         if (tableVisuals != null)
@@ -588,7 +621,7 @@ public class RouletteGameController : MonoBehaviour
         {
             bool isZoomed = cameraZoomController != null && cameraZoomController.IsZoomedIn;
             bool canLeave = (IsTableSessionActive || isZoomed) && state != RouletteGameState.Spinning;
-            leaveTableButton.SetElementEnabled(canLeave, "Leave Roulette Table (Zoom Out)", "LEAVE\nTABLE");
+            leaveTableButton.SetElementEnabled(canLeave, "Leave Roulette Table", "LEAVE\nTABLE");
         }
     }
 
@@ -607,5 +640,41 @@ public class RouletteGameController : MonoBehaviour
             seatedPlayerForward = playerController.transform.forward;
             hasRecordedSeatedForward = true;
         }
+
+        if (!hideTurnArrowsWhileSeated) return;
+
+        suppressedArrows.Clear();
+        MovementArrowUI[] arrows = FindObjectsByType<MovementArrowUI>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        for (int i = 0; i < arrows.Length; i++)
+        {
+            MovementArrowUI arrow = arrows[i];
+            if (arrow == null) continue;
+
+            suppressedArrows.Add(new SavedArrowState
+            {
+                arrow = arrow,
+                originalPadding = arrow.hitboxPadding,
+                wasActive = arrow.gameObject.activeSelf
+            });
+
+            arrow.hitboxPadding = new Vector2(-10000f, -10000f);
+            arrow.SetHoverState(false);
+            arrow.gameObject.SetActive(false);
+        }
+    }
+
+    private void RestoreBarNavigationArrows()
+    {
+        for (int i = 0; i < suppressedArrows.Count; i++)
+        {
+            SavedArrowState saved = suppressedArrows[i];
+            if (saved != null && saved.arrow != null)
+            {
+                saved.arrow.hitboxPadding = saved.originalPadding;
+                saved.arrow.gameObject.SetActive(saved.wasActive);
+                saved.arrow.SetHoverState(false);
+            }
+        }
+        suppressedArrows.Clear();
     }
 }

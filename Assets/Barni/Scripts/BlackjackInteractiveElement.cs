@@ -46,6 +46,8 @@ public class BlackjackInteractiveElement : MonoBehaviour
     private Vector3 initialLocalPos;
     private Vector3 initialLocalScale;
     private Vector3 initialLabelLocalPos;
+    private Color initialLabelColor = Color.white;
+    private bool hasCapturedInitialLabelColor;
     private bool hasExternalLabel;
     private bool isElementEnabled = true;
     private bool isPressAnimating;
@@ -134,19 +136,26 @@ public class BlackjackInteractiveElement : MonoBehaviour
             if (labelText.transform.parent != transform)
             {
                 hasExternalLabel = true;
+                TMP_FontAsset crispFont = Resources.Load<TMP_FontAsset>("Fonts & Materials/LiberationSans SDF");
+                if (crispFont != null) labelText.font = crispFont;
+
                 labelText.transform.localScale = Vector3.one;
-                labelText.transform.localPosition = initialLocalPos + new Vector3(0f, initialLocalScale.y * 0.5f + 0.008f, 0f);
-                labelText.transform.localRotation = Quaternion.Euler(75f, 0f, 0f);
+                labelText.transform.localPosition = initialLocalPos + new Vector3(0f, initialLocalScale.y * 0.5f + 0.009f, 0f);
+                labelText.transform.localRotation = Quaternion.Euler(86f, 0f, 0f);
                 initialLabelLocalPos = labelText.transform.localPosition;
 
-                float targetFontSize = actionType == ElementActionType.BetChip ? 0.23f : 0.21f;
-                if (labelText.fontSize < targetFontSize || labelText.fontSize > 1.0f)
-                {
-                    labelText.fontSize = targetFontSize;
-                }
+                float targetFontSize = actionType == ElementActionType.BetChip ? 0.30f : 0.25f;
+                labelText.fontSize = targetFontSize;
                 labelText.fontStyle = FontStyles.Bold;
+                labelText.characterSpacing = 1.2f;
                 labelText.textWrappingMode = TextWrappingModes.NoWrap;
                 labelText.overflowMode = TextOverflowModes.Overflow;
+                float lum = activeColor.r * 0.299f + activeColor.g * 0.587f + activeColor.b * 0.114f;
+                initialLabelColor = lum > 0.62f
+                    ? new Color(0.06f, 0.06f, 0.08f, 1f)
+                    : Color.white;
+                labelText.color = initialLabelColor;
+                hasCapturedInitialLabelColor = true;
                 RectTransform rt = labelText.GetComponent<RectTransform>();
                 if (rt != null)
                 {
@@ -161,7 +170,8 @@ public class BlackjackInteractiveElement : MonoBehaviour
         if (hasExternalLabel && labelText != null)
         {
             Vector3 delta = transform.localPosition - initialLocalPos;
-            labelText.transform.localPosition = initialLabelLocalPos + delta;
+            float extraHalfY = (transform.localScale.y - initialLocalScale.y) * 0.5f;
+            labelText.transform.localPosition = initialLabelLocalPos + delta + new Vector3(0f, extraHalfY, 0f);
         }
     }
 
@@ -285,18 +295,24 @@ public class BlackjackInteractiveElement : MonoBehaviour
         if (primaryRenderer == null) return;
         if (propBlock == null) propBlock = new MaterialPropertyBlock();
 
-        Color baseCol = isElementEnabled ? activeColor : disabledColor;
-        if (isPressed)
+        Color baseCol = isElementEnabled
+            ? activeColor
+            : Color.Lerp(activeColor, new Color(0.24f, 0.24f, 0.27f, 1f), 0.52f);
+
+        if (isElementEnabled)
         {
-            baseCol = Color.Lerp(baseCol, Color.white, 0.55f);
-        }
-        else if (isHovered)
-        {
-            baseCol = Color.Lerp(baseCol, Color.white, 0.28f);
+            if (isPressed)
+            {
+                baseCol = Color.Lerp(baseCol, Color.white, 0.25f);
+            }
+            else if (isHovered)
+            {
+                baseCol = Color.Lerp(baseCol, new Color(0.95f, 0.88f, 0.65f, 1f), 0.15f);
+            }
         }
 
         Color emission = isElementEnabled
-            ? (isPressed ? baseCol * 0.65f : (isHovered ? baseCol * 0.35f : baseCol * 0.08f))
+            ? (isPressed ? baseCol * 0.25f : (isHovered ? baseCol * 0.14f : Color.black))
             : Color.black;
 
         primaryRenderer.GetPropertyBlock(propBlock);
@@ -307,7 +323,23 @@ public class BlackjackInteractiveElement : MonoBehaviour
 
         if (labelText != null)
         {
-            labelText.alpha = isElementEnabled ? 1f : 0.4f;
+            if (!hasCapturedInitialLabelColor)
+            {
+                initialLabelColor = labelText.color;
+                hasCapturedInitialLabelColor = true;
+            }
+            if (isElementEnabled)
+            {
+                labelText.color = new Color(initialLabelColor.r, initialLabelColor.g, initialLabelColor.b, 1f);
+            }
+            else
+            {
+                float bgLum = baseCol.r * 0.299f + baseCol.g * 0.587f + baseCol.b * 0.114f;
+                float inkLum = initialLabelColor.r * 0.299f + initialLabelColor.g * 0.587f + initialLabelColor.b * 0.114f;
+                labelText.color = (inkLum < 0.25f && bgLum < 0.44f)
+                    ? new Color(0.84f, 0.84f, 0.86f, 0.76f)
+                    : new Color(initialLabelColor.r, initialLabelColor.g, initialLabelColor.b, 0.72f);
+            }
         }
     }
 }

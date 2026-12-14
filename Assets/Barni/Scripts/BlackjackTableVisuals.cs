@@ -10,6 +10,7 @@ public class BlackjackTableVisuals : MonoBehaviour
     public Transform dealerCardsAnchor;
     public Transform playerCardsAnchor;
     public Transform betStackAnchor;
+    public Transform discardTrayAnchor;
 
     [Header("3D Text Displays")]
     public TMP_Text statusBannerText;
@@ -44,7 +45,7 @@ public class BlackjackTableVisuals : MonoBehaviour
         public GameObject rootObject;
         public MeshRenderer cardBodyRenderer;
         public MeshRenderer suitStripeRenderer;
-        public MeshRenderer suitPipRenderer;
+        public GameObject suitPictogramRoot;
         public TMP_Text topCornerText;
         public TMP_Text centerSuitText;
         public BlackjackCard cardData;
@@ -54,16 +55,21 @@ public class BlackjackTableVisuals : MonoBehaviour
     private readonly List<SpawnedCardVisual> playerCardVisuals = new List<SpawnedCardVisual>();
     private readonly List<SpawnedCardVisual> dealerCardVisuals = new List<SpawnedCardVisual>();
     private readonly List<GameObject> spawnedPotChips = new List<GameObject>();
+    private readonly List<GameObject> discardedCardVisuals = new List<GameObject>();
+    private readonly Dictionary<Color32, Material> cachedColorMaterials = new Dictionary<Color32, Material>();
     private Material runtimeSharedMat;
-    private MaterialPropertyBlock propBlock;
 
     private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
     private static readonly int LegacyColorId = Shader.PropertyToID("_Color");
 
     private void Awake()
     {
-        propBlock = new MaterialPropertyBlock();
-        if (optionalFontAsset == null && statusBannerText != null && statusBannerText.font != null)
+        TMP_FontAsset crispFont = Resources.Load<TMP_FontAsset>("Fonts & Materials/LiberationSans SDF");
+        if (crispFont != null)
+        {
+            optionalFontAsset = crispFont;
+        }
+        else if (optionalFontAsset == null && statusBannerText != null && statusBannerText.font != null)
         {
             optionalFontAsset = statusBannerText.font;
         }
@@ -73,22 +79,33 @@ public class BlackjackTableVisuals : MonoBehaviour
 
     public void EnsureReadableTextDisplayTransforms()
     {
-        ConfigureTableText(statusBannerText, new Vector3(0f, 1.112f, 0.412f), new Vector3(12f, 0f, 0f), 0.45f, new Vector2(1.24f, 0.14f));
-        ConfigureTableText(actionPromptText, new Vector3(0f, 1.028f, 0.416f), new Vector3(12f, 0f, 0f), 0.31f, new Vector2(1.24f, 0.12f));
-        ConfigureTableText(balanceText, new Vector3(-0.52f, 0.905f, 0.20f), new Vector3(50f, 8f, 0f), 0.34f, new Vector2(0.44f, 0.18f));
-        ConfigureTableText(currentBetText, new Vector3(-0.52f, 0.855f, -0.215f), new Vector3(62f, 0f, 0f), 0.33f, new Vector2(0.40f, 0.16f));
-        ConfigureTableText(dealerScoreText, new Vector3(0f, 0.826f, 0.33f), new Vector3(72f, 0f, 0f), 0.34f, new Vector2(0.82f, 0.12f));
-        ConfigureTableText(playerScoreText, new Vector3(0f, 0.826f, -0.235f), new Vector3(72f, 0f, 0f), 0.34f, new Vector2(0.82f, 0.12f));
+        Vector3 balPlaquePos = new Vector3(-0.52f, 0.900f, 0.185f);
+        Vector3 balEuler = new Vector3(34f, 6f, 0f);
+        Vector3 betPlaquePos = new Vector3(-0.52f, 0.892f, -0.215f);
+        Vector3 betEuler = new Vector3(36f, 6f, 0f);
+        Vector3 dealerPlaquePos = new Vector3(0f, 0.884f, 0.340f);
+        Vector3 dealerEuler = new Vector3(36f, 0f, 0f);
+        Vector3 playerPlaquePos = new Vector3(0f, 0.884f, -0.228f);
+        Vector3 playerEuler = new Vector3(36f, 0f, 0f);
+
+        ConfigureTableText(statusBannerText, new Vector3(0f, 1.120f, 0.383f), Vector3.zero, 0.44f, new Vector2(1.22f, 0.13f));
+        ConfigureTableText(actionPromptText, new Vector3(0f, 1.028f, 0.383f), Vector3.zero, 0.30f, new Vector2(1.22f, 0.11f));
+        ConfigureTableText(balanceText, balPlaquePos + Quaternion.Euler(balEuler) * new Vector3(0f, 0f, -0.004f), balEuler, 0.36f, new Vector2(0.38f, 0.14f));
+        ConfigureTableText(currentBetText, betPlaquePos + Quaternion.Euler(betEuler) * new Vector3(0f, 0f, -0.004f), betEuler, 0.34f, new Vector2(0.36f, 0.13f));
+        ConfigureTableText(dealerScoreText, dealerPlaquePos + Quaternion.Euler(dealerEuler) * new Vector3(0f, 0f, -0.004f), dealerEuler, 0.35f, new Vector2(0.68f, 0.10f));
+        ConfigureTableText(playerScoreText, playerPlaquePos + Quaternion.Euler(playerEuler) * new Vector3(0f, 0f, -0.004f), playerEuler, 0.35f, new Vector2(0.68f, 0.10f));
     }
 
     private void ConfigureTableText(TMP_Text tmp, Vector3 localPos, Vector3 eulerDeg, float fontSize, Vector2 rectSize)
     {
         if (tmp == null) return;
+        if (optionalFontAsset != null) tmp.font = optionalFontAsset;
         tmp.transform.localScale = Vector3.one;
         tmp.transform.localPosition = localPos;
         tmp.transform.localRotation = Quaternion.Euler(eulerDeg);
         tmp.fontSize = fontSize;
         tmp.fontStyle = FontStyles.Bold;
+        tmp.characterSpacing = 1.5f;
         tmp.textWrappingMode = TextWrappingModes.NoWrap;
         tmp.overflowMode = TextOverflowModes.Overflow;
         RectTransform rt = tmp.GetComponent<RectTransform>();
@@ -139,6 +156,53 @@ public class BlackjackTableVisuals : MonoBehaviour
         dealerCardVisuals.Clear();
     }
 
+    public void ArchiveCurrentHandToDiscardTray()
+    {
+        int cardCount = playerCardVisuals.Count + dealerCardVisuals.Count;
+        ClearTableCards();
+
+        if (discardTrayAnchor == null || cardCount <= 0) return;
+        EnsureRuntimeMaterial();
+
+        const int maxDiscardStack = 24;
+        for (int i = 0; i < cardCount; i++)
+        {
+            if (discardedCardVisuals.Count >= maxDiscardStack)
+            {
+                ClearDiscardTray();
+            }
+
+            int idx = discardedCardVisuals.Count;
+            GameObject discarded = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            discarded.name = $"DiscardedCard_{idx}";
+            Collider col = discarded.GetComponent<Collider>();
+            if (col != null) Destroy(col);
+
+            discarded.transform.SetParent(discardTrayAnchor, false);
+            discarded.transform.localPosition = new Vector3(
+                Random.Range(-0.002f, 0.002f),
+                idx * 0.009f + cardCubeScale.y * 0.5f,
+                Random.Range(-0.002f, 0.002f));
+            discarded.transform.localRotation = Quaternion.Euler(0f, Random.Range(-3.5f, 3.5f), 0f);
+            discarded.transform.localScale = cardCubeScale;
+
+            ApplyColorToRenderer(discarded.GetComponent<MeshRenderer>(), cardBackColor);
+            discardedCardVisuals.Add(discarded);
+        }
+    }
+
+    public void ClearDiscardTray()
+    {
+        for (int i = 0; i < discardedCardVisuals.Count; i++)
+        {
+            if (discardedCardVisuals[i] != null)
+            {
+                Destroy(discardedCardVisuals[i]);
+            }
+        }
+        discardedCardVisuals.Clear();
+    }
+
     public void UpdateBetPotChips(decimal totalBet)
     {
         for (int i = 0; i < spawnedPotChips.Count; i++)
@@ -178,21 +242,21 @@ public class BlackjackTableVisuals : MonoBehaviour
 
     private void SpawnSinglePotChipCube(int denomination, int stackIndex)
     {
-        GameObject chipCube = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        chipCube.name = $"PotChip_${denomination}_{stackIndex}";
-        Collider col = chipCube.GetComponent<Collider>();
+        GameObject chipDisc = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        chipDisc.name = $"PotChip_${denomination}_{stackIndex}";
+        Collider col = chipDisc.GetComponent<Collider>();
         if (col != null) Destroy(col);
 
-        chipCube.transform.SetParent(betStackAnchor, false);
+        chipDisc.transform.SetParent(betStackAnchor, false);
         float jitterX = ((stackIndex % 3) - 1) * 0.004f;
         float jitterZ = (((stackIndex / 3) % 3) - 1) * 0.004f;
-        chipCube.transform.localPosition = new Vector3(jitterX, 0.008f + stackIndex * 0.014f, jitterZ);
-        chipCube.transform.localRotation = Quaternion.Euler(0f, stackIndex * 22f, 0f);
-        chipCube.transform.localScale = new Vector3(0.082f, 0.013f, 0.082f);
+        chipDisc.transform.localPosition = new Vector3(jitterX, 0.008f + stackIndex * 0.015f, jitterZ);
+        chipDisc.transform.localRotation = Quaternion.Euler(0f, stackIndex * 22f, 0f);
+        chipDisc.transform.localScale = new Vector3(0.068f, 0.007f, 0.068f);
 
-        MeshRenderer mr = chipCube.GetComponent<MeshRenderer>();
+        MeshRenderer mr = chipDisc.GetComponent<MeshRenderer>();
         ApplyColorToRenderer(mr, GetChipDenominationColor(denomination));
-        spawnedPotChips.Add(chipCube);
+        spawnedPotChips.Add(chipDisc);
     }
 
     public static Color GetChipDenominationColor(int denomination)
@@ -222,7 +286,7 @@ public class BlackjackTableVisuals : MonoBehaviour
         for (int i = 0; i < count; i++)
         {
             float offsetX = (i - (count - 1) * 0.5f) * cardHorizontalSpacing;
-            float offsetY = i * 0.0015f; // tiny step to prevent z-fighting
+            float offsetY = i * 0.004f; // clear step to prevent z-fighting
             targetLocalPositions[i] = new Vector3(offsetX, offsetY, 0f);
         }
 
@@ -235,7 +299,7 @@ public class BlackjackTableVisuals : MonoBehaviour
 
         Vector3 startLocalPos = targetAnchor.InverseTransformPoint(startWorldPos);
         Quaternion startLocalRot = Quaternion.Inverse(targetAnchor.rotation) * startWorldRot;
-        Quaternion endLocalRot = Quaternion.Euler(0f, Random.Range(-2.5f, 2.5f), 0f);
+        Quaternion endLocalRot = Quaternion.Euler(-12f, Random.Range(-2.5f, 2.5f), 0f);
 
         Vector3[] existingStartPositions = new Vector3[count - 1];
         for (int i = 0; i < count - 1; i++)
@@ -248,6 +312,7 @@ public class BlackjackTableVisuals : MonoBehaviour
 
         cardVis.rootObject.transform.localPosition = startLocalPos;
         cardVis.rootObject.transform.localRotation = startLocalRot;
+        CasinoSoundEffects.PlayCardSlide();
 
         float elapsed = 0f;
         float duration = Mathf.Max(0.05f, cardDealDuration);
@@ -326,6 +391,7 @@ public class BlackjackTableVisuals : MonoBehaviour
 
         hiddenCard.isFaceDown = false;
         ConfigureCardVisualFace(hiddenCard, hiddenCard.cardData, false);
+        CasinoSoundEffects.PlayCardFlip();
 
         elapsed = 0f;
         while (elapsed < halfDuration)
@@ -365,39 +431,31 @@ public class BlackjackTableVisuals : MonoBehaviour
         Collider stripeCol = stripeCube.GetComponent<Collider>();
         if (stripeCol != null) Destroy(stripeCol);
         stripeCube.transform.SetParent(cardRoot.transform, false);
-        stripeCube.transform.localPosition = new Vector3(0f, cardCubeScale.y * 0.55f, -cardCubeScale.z * 0.30f);
+        stripeCube.transform.localPosition = new Vector3(0f, cardCubeScale.y * 0.5f + 0.0025f, -cardCubeScale.z * 0.30f);
         stripeCube.transform.localRotation = Quaternion.identity;
         stripeCube.transform.localScale = new Vector3(cardCubeScale.x * 0.86f, 0.003f, cardCubeScale.z * 0.16f);
         MeshRenderer stripeRenderer = stripeCube.GetComponent<MeshRenderer>();
 
-        // 3. Center suit emblem cube (rotated 45 deg for Diamonds/Hearts)
-        GameObject pipCube = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        pipCube.name = "CardSuitPipCube";
-        Collider pipCol = pipCube.GetComponent<Collider>();
-        if (pipCol != null) Destroy(pipCol);
-        pipCube.transform.SetParent(cardRoot.transform, false);
-        pipCube.transform.localPosition = new Vector3(0.024f, cardCubeScale.y * 0.60f, 0.015f);
-        pipCube.transform.localRotation = Quaternion.Euler(0f, card.IsRedSuit ? 45f : 0f, 0f);
-        pipCube.transform.localScale = new Vector3(0.024f, 0.004f, 0.024f);
-        MeshRenderer pipRenderer = pipCube.GetComponent<MeshRenderer>();
+        // 3. 3D Miniature Suit Pictogram (Hearts, Diamonds, Spades, or Clubs)
+        GameObject suitPicRoot = CreateCardSuitPictogram3D(card.Suit, cardRoot.transform, GetSuitColor(card.Suit));
 
-        // 4. 3D TextMeshPro for Rank value
+        // 4. 3D TextMeshPro for Rank value (large and readable)
         GameObject rankTextObj = new GameObject("CardRankText");
         rankTextObj.transform.SetParent(cardRoot.transform, false);
-        rankTextObj.transform.localPosition = new Vector3(-0.010f, cardCubeScale.y * 0.65f, 0.022f);
+        rankTextObj.transform.localPosition = new Vector3(0f, cardCubeScale.y * 0.5f + 0.0045f, 0.032f);
         rankTextObj.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
         TextMeshPro rankTmp = rankTextObj.AddComponent<TextMeshPro>();
         if (optionalFontAsset != null) rankTmp.font = optionalFontAsset;
         rankTmp.alignment = TextAlignmentOptions.Center;
-        rankTmp.fontSize = 0.66f;
+        rankTmp.fontSize = 0.72f;
         rankTmp.fontStyle = FontStyles.Bold;
         rankTmp.textWrappingMode = TextWrappingModes.NoWrap;
         rankTmp.rectTransform.sizeDelta = new Vector2(0.115f, 0.095f);
 
-        // 5. 3D TextMeshPro for Suit label on stripe
+        // 5. 3D TextMeshPro for Suit stripe label (shown when face down as CARD BACK / HIDDEN)
         GameObject suitTextObj = new GameObject("CardSuitText");
         suitTextObj.transform.SetParent(cardRoot.transform, false);
-        suitTextObj.transform.localPosition = new Vector3(0f, cardCubeScale.y * 0.80f, -cardCubeScale.z * 0.30f);
+        suitTextObj.transform.localPosition = new Vector3(0f, cardCubeScale.y * 0.5f + 0.0065f, -cardCubeScale.z * 0.30f);
         suitTextObj.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
         TextMeshPro suitTmp = suitTextObj.AddComponent<TextMeshPro>();
         if (optionalFontAsset != null) suitTmp.font = optionalFontAsset;
@@ -412,7 +470,7 @@ public class BlackjackTableVisuals : MonoBehaviour
             rootObject = cardRoot,
             cardBodyRenderer = bodyRenderer,
             suitStripeRenderer = stripeRenderer,
-            suitPipRenderer = pipRenderer,
+            suitPictogramRoot = suitPicRoot,
             topCornerText = rankTmp,
             centerSuitText = suitTmp,
             cardData = card,
@@ -423,6 +481,57 @@ public class BlackjackTableVisuals : MonoBehaviour
         return visual;
     }
 
+    private GameObject CreateCardSuitPictogram3D(CardSuit suit, Transform cardRoot, Color suitColor)
+    {
+        GameObject root = new GameObject("CardSuitPictogram");
+        root.transform.SetParent(cardRoot, false);
+        root.transform.localPosition = new Vector3(0f, cardCubeScale.y * 0.5f + 0.0025f, -cardCubeScale.z * 0.12f);
+        root.transform.localRotation = Quaternion.identity;
+
+        void AddPart(PrimitiveType shape, string partName, Vector3 pos, Vector3 euler, Vector3 scale)
+        {
+            GameObject go = GameObject.CreatePrimitive(shape);
+            go.name = partName;
+            Collider col = go.GetComponent<Collider>();
+            if (col != null) Destroy(col);
+            go.transform.SetParent(root.transform, false);
+            go.transform.localPosition = pos;
+            go.transform.localRotation = Quaternion.Euler(euler);
+            go.transform.localScale = scale;
+            ApplyColorToRenderer(go.GetComponent<MeshRenderer>(), suitColor);
+        }
+
+        switch (suit)
+        {
+            case CardSuit.Hearts:
+                AddPart(PrimitiveType.Sphere, "HeartLobeL", new Vector3(-0.0085f, 0.002f, 0.008f), Vector3.zero, new Vector3(0.019f, 0.006f, 0.019f));
+                AddPart(PrimitiveType.Sphere, "HeartLobeR", new Vector3(0.0085f, 0.002f, 0.008f), Vector3.zero, new Vector3(0.019f, 0.006f, 0.019f));
+                AddPart(PrimitiveType.Cube, "HeartPoint", new Vector3(0f, 0.002f, -0.003f), new Vector3(0f, 45f, 0f), new Vector3(0.023f, 0.0048f, 0.023f));
+                break;
+
+            case CardSuit.Diamonds:
+                AddPart(PrimitiveType.Cube, "DiamondBody", new Vector3(0f, 0.002f, 0f), new Vector3(0f, 45f, 0f), new Vector3(0.026f, 0.006f, 0.026f));
+                break;
+
+            case CardSuit.Spades:
+                AddPart(PrimitiveType.Sphere, "SpadeLobeL", new Vector3(-0.008f, 0.002f, -0.005f), Vector3.zero, new Vector3(0.018f, 0.006f, 0.018f));
+                AddPart(PrimitiveType.Sphere, "SpadeLobeR", new Vector3(0.008f, 0.002f, -0.005f), Vector3.zero, new Vector3(0.018f, 0.006f, 0.018f));
+                AddPart(PrimitiveType.Cube, "SpadeTip", new Vector3(0f, 0.002f, 0.006f), new Vector3(0f, 45f, 0f), new Vector3(0.021f, 0.0048f, 0.021f));
+                AddPart(PrimitiveType.Cube, "SpadeStem", new Vector3(0f, 0.002f, -0.018f), Vector3.zero, new Vector3(0.007f, 0.0044f, 0.016f));
+                break;
+
+            case CardSuit.Clubs:
+            default:
+                AddPart(PrimitiveType.Sphere, "ClubTop", new Vector3(0f, 0.002f, 0.010f), Vector3.zero, new Vector3(0.017f, 0.006f, 0.017f));
+                AddPart(PrimitiveType.Sphere, "ClubL", new Vector3(-0.009f, 0.002f, -0.004f), Vector3.zero, new Vector3(0.017f, 0.006f, 0.017f));
+                AddPart(PrimitiveType.Sphere, "ClubR", new Vector3(0.009f, 0.002f, -0.004f), Vector3.zero, new Vector3(0.017f, 0.006f, 0.017f));
+                AddPart(PrimitiveType.Cube, "ClubStem", new Vector3(0f, 0.002f, -0.018f), Vector3.zero, new Vector3(0.007f, 0.0044f, 0.016f));
+                break;
+        }
+
+        return root;
+    }
+
     private void ConfigureCardVisualFace(SpawnedCardVisual visual, BlackjackCard card, bool faceDown)
     {
         if (visual == null) return;
@@ -431,7 +540,7 @@ public class BlackjackTableVisuals : MonoBehaviour
         {
             ApplyColorToRenderer(visual.cardBodyRenderer, cardBackColor);
             ApplyColorToRenderer(visual.suitStripeRenderer, new Color(0.85f, 0.68f, 0.22f, 1f));
-            if (visual.suitPipRenderer != null) visual.suitPipRenderer.gameObject.SetActive(false);
+            if (visual.suitPictogramRoot != null) visual.suitPictogramRoot.SetActive(false);
 
             if (visual.topCornerText != null)
             {
@@ -449,11 +558,7 @@ public class BlackjackTableVisuals : MonoBehaviour
             Color suitCol = GetSuitColor(card.Suit);
             ApplyColorToRenderer(visual.cardBodyRenderer, cardFrontColor);
             ApplyColorToRenderer(visual.suitStripeRenderer, suitCol);
-            if (visual.suitPipRenderer != null)
-            {
-                visual.suitPipRenderer.gameObject.SetActive(true);
-                ApplyColorToRenderer(visual.suitPipRenderer, suitCol);
-            }
+            if (visual.suitPictogramRoot != null) visual.suitPictogramRoot.SetActive(true);
 
             if (visual.topCornerText != null)
             {
@@ -485,16 +590,31 @@ public class BlackjackTableVisuals : MonoBehaviour
         if (renderer == null) return;
         EnsureRuntimeMaterial();
 
-        if (runtimeSharedMat != null)
+        Color32 key = (Color32)color;
+        if (!cachedColorMaterials.TryGetValue(key, out Material colorMat) || colorMat == null)
         {
-            renderer.sharedMaterial = runtimeSharedMat;
+            colorMat = runtimeSharedMat != null ? new Material(runtimeSharedMat) : null;
+            if (colorMat == null)
+            {
+                Shader sh = Shader.Find("Universal Render Pipeline/Lit");
+                if (sh == null) sh = Shader.Find("Universal Render Pipeline/Simple Lit");
+                if (sh == null) sh = Shader.Find("Standard");
+                if (sh != null) colorMat = new Material(sh);
+            }
+
+            if (colorMat != null)
+            {
+                colorMat.color = color;
+                if (colorMat.HasProperty(BaseColorId)) colorMat.SetColor(BaseColorId, color);
+                if (colorMat.HasProperty(LegacyColorId)) colorMat.SetColor(LegacyColorId, color);
+                cachedColorMaterials[key] = colorMat;
+            }
         }
 
-        if (propBlock == null) propBlock = new MaterialPropertyBlock();
-        renderer.GetPropertyBlock(propBlock);
-        propBlock.SetColor(BaseColorId, color);
-        propBlock.SetColor(LegacyColorId, color);
-        renderer.SetPropertyBlock(propBlock);
+        if (colorMat != null)
+        {
+            renderer.sharedMaterial = colorMat;
+        }
     }
 
     public void RefreshTextDisplays(

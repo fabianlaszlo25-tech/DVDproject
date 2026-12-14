@@ -1,5 +1,8 @@
 using System;
 using UnityEngine;
+#if ENABLE_INPUT_SYSTEM
+using UnityEngine.InputSystem;
+#endif
 
 public class BlackjackBalanceManager : MonoBehaviour
 {
@@ -9,12 +12,18 @@ public class BlackjackBalanceManager : MonoBehaviour
     [Tooltip("Optional reference to BarManager. Auto-found if left empty.")]
     public BarManager barManager;
 
-    [Header("Fallback / Direct Scene Start Balance")]
-    [Tooltip("Used if no DVDLogoBouncer exists in the scene, or when starting BarGameBarni directly with $0.")]
+    [Header("Developer Cheat / Direct Scene Testing (Disabled By Default)")]
+    [Tooltip("Amount seeded/granted when developer testing options are explicitly enabled.")]
     public float initialStartingBalance = 100f;
-    public bool seedBalanceWhenZeroOnStart = true;
+    [Tooltip("DEV ONLY: Seeds balance on start when $0. Keep false in normal gameplay so money must be earned elsewhere.")]
+    public bool seedBalanceWhenZeroOnStart = false;
+    [Tooltip("DEV ONLY: Grants emergency bailout chips when broke ($0). Keep false in normal gameplay.")]
+    public bool enableDevHouseGrantOnBroke = false;
+    public float devHouseGrantAmount = 50f;
+    [Tooltip("DEV ONLY: Enables Ctrl+Shift+F9 hotkey in Play mode to grant test money.")]
+    public bool enableDevSecretMoneyHotkey = false;
 
-    private decimal selfContainedBalance = 100m;
+    private decimal selfContainedBalance = 0m;
     private int lastPayoutRoundId = -1;
     private bool initialized;
 
@@ -33,12 +42,45 @@ public class BlackjackBalanceManager : MonoBehaviour
 
     private void Awake()
     {
-        selfContainedBalance = (decimal)Mathf.Max(1f, initialStartingBalance);
+        selfContainedBalance = seedBalanceWhenZeroOnStart
+            ? (decimal)Mathf.Max(1f, initialStartingBalance)
+            : 0m;
     }
 
     private void Start()
     {
         EnsureInitialized();
+    }
+
+    private void Update()
+    {
+        if (!enableDevSecretMoneyHotkey) return;
+
+        bool triggered = false;
+#if ENABLE_INPUT_SYSTEM
+        Keyboard kb = Keyboard.current;
+        if (kb != null)
+        {
+            bool ctrl = kb.leftCtrlKey.isPressed || kb.rightCtrlKey.isPressed;
+            bool shift = kb.leftShiftKey.isPressed || kb.rightShiftKey.isPressed;
+            if (ctrl && shift && kb.f9Key.wasPressedThisFrame)
+            {
+                triggered = true;
+            }
+        }
+#else
+        bool ctrl = Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl);
+        bool shift = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
+        if (ctrl && shift && Input.GetKeyDown(KeyCode.F9))
+        {
+            triggered = true;
+        }
+#endif
+
+        if (triggered)
+        {
+            DevGrantTestMoney();
+        }
     }
 
     public void EnsureInitialized()
@@ -61,7 +103,9 @@ public class BlackjackBalanceManager : MonoBehaviour
             economyBouncer = FindFirstObjectByType<DVDLogoBouncer>();
         }
 
-        selfContainedBalance = (decimal)Mathf.Max(1f, initialStartingBalance);
+        selfContainedBalance = seedBalanceWhenZeroOnStart
+            ? (decimal)Mathf.Max(1f, initialStartingBalance)
+            : 0m;
 
         if (economyBouncer != null && seedBalanceWhenZeroOnStart)
         {
@@ -75,6 +119,29 @@ public class BlackjackBalanceManager : MonoBehaviour
                 economyBouncer.RefreshMoneyUIFromSave();
             }
         }
+    }
+
+    public bool TryApplyDevHouseGrant(out decimal grantedAmount)
+    {
+        EnsureInitialized();
+        if (!enableDevHouseGrantOnBroke)
+        {
+            grantedAmount = 0m;
+            return false;
+        }
+
+        grantedAmount = Math.Round((decimal)Mathf.Max(1f, devHouseGrantAmount), 2);
+        AddFundsInternal(grantedAmount);
+        return true;
+    }
+
+    [ContextMenu("Dev: Grant Test Money")]
+    public void DevGrantTestMoney()
+    {
+        EnsureInitialized();
+        decimal grant = Math.Round((decimal)Mathf.Max(1f, initialStartingBalance), 2);
+        AddFundsInternal(grant);
+        Debug.Log($"[DEV] Granted +${grant:0.00} test balance. Current balance: ${CurrentBalance:0.00}");
     }
 
     public bool CanAfford(decimal amount)

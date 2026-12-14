@@ -47,6 +47,8 @@ public class RouletteInteractiveElement : MonoBehaviour
     private Vector3 initialLocalPos;
     private Vector3 initialLocalScale;
     private Vector3 initialLabelLocalPos;
+    private Color initialLabelColor = Color.white;
+    private bool hasCapturedInitialLabelColor;
     private bool hasExternalLabel;
     private bool isElementEnabled = true;
     private bool isSelectedHighlight;
@@ -73,6 +75,15 @@ public class RouletteInteractiveElement : MonoBehaviour
 
         initialLocalPos = transform.localPosition;
         initialLocalScale = transform.localScale;
+        if (labelText != null)
+        {
+            TMP_FontAsset crispFont = Resources.Load<TMP_FontAsset>("Fonts & Materials/LiberationSans SDF");
+            if (crispFont != null) labelText.font = crispFont;
+            labelText.fontStyle = FontStyles.Bold;
+            labelText.characterSpacing = 1.0f;
+            initialLabelColor = labelText.color;
+            hasCapturedInitialLabelColor = true;
+        }
         if (labelText != null && labelText.transform.parent != transform)
         {
             hasExternalLabel = true;
@@ -139,7 +150,9 @@ public class RouletteInteractiveElement : MonoBehaviour
         if (hasExternalLabel && labelText != null)
         {
             Vector3 delta = transform.localPosition - initialLocalPos;
-            labelText.transform.localPosition = initialLabelLocalPos + delta;
+            float heightFactor = actionType == RouletteActionType.SelectChipDenomination ? 1f : 0.5f;
+            float extraHalfY = (transform.localScale.y - initialLocalScale.y) * heightFactor;
+            labelText.transform.localPosition = initialLabelLocalPos + delta + new Vector3(0f, extraHalfY, 0f);
         }
     }
 
@@ -275,32 +288,37 @@ public class RouletteInteractiveElement : MonoBehaviour
         if (primaryRenderer == null) return;
         if (propBlock == null) propBlock = new MaterialPropertyBlock();
 
-        Color baseCol = isElementEnabled ? activeColor : disabledColor;
-        if (isPressed)
+        Color baseCol = isElementEnabled
+            ? activeColor
+            : Color.Lerp(activeColor, new Color(0.24f, 0.24f, 0.27f, 1f), 0.50f);
+
+        if (isElementEnabled)
         {
-            baseCol = Color.Lerp(baseCol, Color.white, 0.55f);
-        }
-        else if (isHovered)
-        {
-            baseCol = Color.Lerp(baseCol, Color.white, 0.30f);
-        }
-        else if (isWinningSpotHighlight)
-        {
-            baseCol = Color.Lerp(baseCol, new Color(1f, 0.88f, 0.25f, 1f), 0.50f);
-        }
-        else if (isSelectedHighlight)
-        {
-            baseCol = Color.Lerp(baseCol, Color.white, 0.22f);
+            if (isPressed)
+            {
+                baseCol = Color.Lerp(baseCol, Color.white, 0.25f);
+            }
+            else if (isHovered)
+            {
+                baseCol = Color.Lerp(baseCol, new Color(0.95f, 0.88f, 0.65f, 1f), 0.16f);
+            }
+            else if (isWinningSpotHighlight)
+            {
+                baseCol = Color.Lerp(baseCol, new Color(1f, 0.84f, 0.22f, 1f), 0.35f);
+            }
+            else if (isSelectedHighlight)
+            {
+                baseCol = Color.Lerp(baseCol, new Color(1f, 0.94f, 0.72f, 1f), 0.10f);
+            }
         }
 
         Color emission = Color.black;
         if (isElementEnabled)
         {
-            if (isPressed) emission = baseCol * 0.70f;
-            else if (isHovered) emission = baseCol * 0.38f;
-            else if (isWinningSpotHighlight) emission = new Color(0.75f, 0.62f, 0.12f, 1f);
-            else if (isSelectedHighlight) emission = baseCol * 0.42f;
-            else emission = baseCol * 0.08f;
+            if (isPressed) emission = baseCol * 0.25f;
+            else if (isHovered) emission = baseCol * 0.14f;
+            else if (isWinningSpotHighlight) emission = new Color(0.45f, 0.36f, 0.06f, 1f);
+            else if (isSelectedHighlight) emission = baseCol * 0.16f;
         }
 
         primaryRenderer.GetPropertyBlock(propBlock);
@@ -311,7 +329,23 @@ public class RouletteInteractiveElement : MonoBehaviour
 
         if (labelText != null)
         {
-            labelText.alpha = isElementEnabled ? 1f : 0.42f;
+            if (!hasCapturedInitialLabelColor)
+            {
+                initialLabelColor = labelText.color;
+                hasCapturedInitialLabelColor = true;
+            }
+            if (isElementEnabled)
+            {
+                labelText.color = new Color(initialLabelColor.r, initialLabelColor.g, initialLabelColor.b, 1f);
+            }
+            else
+            {
+                float bgLum = baseCol.r * 0.299f + baseCol.g * 0.587f + baseCol.b * 0.114f;
+                float inkLum = initialLabelColor.r * 0.299f + initialLabelColor.g * 0.587f + initialLabelColor.b * 0.114f;
+                labelText.color = (inkLum < 0.25f && bgLum < 0.44f)
+                    ? new Color(0.84f, 0.84f, 0.86f, 0.76f)
+                    : new Color(initialLabelColor.r, initialLabelColor.g, initialLabelColor.b, 0.72f);
+            }
         }
     }
 }

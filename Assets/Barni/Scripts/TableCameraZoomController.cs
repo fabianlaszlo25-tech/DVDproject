@@ -1,5 +1,12 @@
 using System.Collections.Generic;
+using System.Reflection;
 using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
+using UnityEngine.SceneManagement;
+#if UNITY_EDITOR
+using UnityEditor;
+#endif
 #if ENABLE_INPUT_SYSTEM
 using UnityEngine.InputSystem;
 #endif
@@ -19,32 +26,36 @@ public class TableCameraZoomController : MonoBehaviour
     public Transform zoomAnchor;
 
     [Header("Zoom Framing Settings (Table-Local Space)")]
-    [Tooltip("Local position relative to the table root where the camera target moves when zoomed in.")]
-    public Vector3 localZoomPosition = new Vector3(0f, 1.24f, -1.08f);
-    [Tooltip("Downward pitch angle (degrees) looking at the tabletop when zoomed in.")]
-    public float zoomPitchAngle = 18f;
-    [Tooltip("Camera Field of View while zoomed in on the table (default 65 in bar, 59 for full-table view).")]
-    public float zoomedFieldOfView = 59f;
+    [Tooltip("Desired actual camera eye position in table-local space when seated at the table.")]
+    public Vector3 localZoomPosition = new Vector3(0f, 1.70f, -1.06f);
+    [Tooltip("Downward pitch angle (degrees) looking over the tabletop when seated.")]
+    public float zoomPitchAngle = 36f;
+    [Tooltip("Camera Field of View while seated at the table.")]
+    public float zoomedFieldOfView = 60f;
     [Tooltip("Allow mouse scroll wheel to fine-tune zoom FOV while seated at the table.")]
-    public bool allowScrollWheelZoom = true;
-    public float minScrollFieldOfView = 46f;
-    public float maxScrollFieldOfView = 65f;
-    [Tooltip("Reduced horizontal mouse-edge look angle while zoomed so the table stays framed.")]
-    public float zoomedMaxHorizontalLook = 18f;
-    [Tooltip("Reduced vertical mouse-edge look angle while zoomed so the table stays framed.")]
-    public float zoomedMaxVerticalLook = 12f;
+    public bool allowScrollWheelZoom = false;
+    public float minScrollFieldOfView = 48f;
+    public float maxScrollFieldOfView = 68f;
+    [Tooltip("Horizontal mouse-edge look angle while seated so the full table stays comfortably in view.")]
+    public float zoomedMaxHorizontalLook = 8f;
+    [Tooltip("Vertical mouse-edge look angle while seated so the full table stays comfortably in view.")]
+    public float zoomedMaxVerticalLook = 7f;
     [Tooltip("Interpolation speed for FOV and look-limit transitions.")]
     public float fovTransitionSpeed = 7.5f;
 
     [Header("Auto-Zoom Behavior")]
-    [Tooltip("Automatically tilts/frames the table when the player stands on the tile directly in front of the table and faces it.")]
-    public bool enableAutoZoomOnApproach = true;
+    [Tooltip("Enables elevated tabletop view when seated at Blackjack or Roulette.")]
+    public bool enableTableZoom = true;
+    [Tooltip("If true, zooms automatically on approach; keep false so only clicking the table elevates the camera.")]
+    public bool enableAutoZoomOnApproach = false;
     public float triggerHorizontalDistance = 1.42f;
     public float triggerFacingAngle = 35f;
-    [Tooltip("If true, hides screen-edge MovementArrowUI hitboxes while zoomed in so edge clicks hit table buttons.")]
+    [Tooltip("If true, hides screen-edge MovementArrowUI hitboxes while seated so edge clicks hit table buttons.")]
     public bool suppressTurnArrowsWhileZoomed = true;
-    [Tooltip("Distance threshold beyond which the camera automatically zooms back out.")]
-    public float maxSessionDistance = 2.85f;
+    [Tooltip("Distance threshold beyond which the camera automatically returns to standing view.")]
+    public float maxSessionDistance = 3.2f;
+    [Tooltip("Disables noisy retro pixelation/dithering/grain post-processing while seated at the table so 3D text stays crisp.")]
+    public bool disableNoisePostProcessWhileSeated = true;
 
     public bool IsZoomedIn { get; private set; }
 
@@ -73,18 +84,16 @@ public class TableCameraZoomController : MonoBehaviour
 
     private void Awake()
     {
-        // Enforce comfortable full-table framing if an older serialized instance had aggressive zoom values
-        if (zoomedFieldOfView < 52f)
+        // Upgrade older scene settings to proper eye-compensated tabletop framing
+        if (zoomPitchAngle < 32f || zoomedMaxHorizontalLook > 15f || localZoomPosition.z < -1.15f || zoomedFieldOfView > 62f)
         {
-            zoomedFieldOfView = 59f;
-        }
-        if (localZoomPosition.z > -0.95f)
-        {
-            localZoomPosition = new Vector3(0f, 1.24f, -1.08f);
-        }
-        if (zoomPitchAngle > 22f)
-        {
-            zoomPitchAngle = 18f;
+            localZoomPosition = new Vector3(0f, 1.70f, -1.06f);
+            zoomPitchAngle = 36f;
+            zoomedFieldOfView = 60f;
+            zoomedMaxHorizontalLook = 8f;
+            zoomedMaxVerticalLook = 7f;
+            allowScrollWheelZoom = false;
+            maxSessionDistance = 3.2f;
         }
 
         currentTargetZoomFov = zoomedFieldOfView;
@@ -146,8 +155,16 @@ public class TableCameraZoomController : MonoBehaviour
             }
         }
 
-        zoomAnchor.localPosition = localZoomPosition;
-        zoomAnchor.localRotation = Quaternion.Euler(zoomPitchAngle, 0f, 0f);
+        UpdateZoomAnchorTransform();
+    }
+
+    private void UpdateZoomAnchorTransform()
+    {
+        if (zoomAnchor == null) return;
+        Vector3 followOffset = smoothCamera != null ? smoothCamera.offset : Vector3.zero;
+        Vector3 desiredWorldEyePos = transform.TransformPoint(localZoomPosition);
+        zoomAnchor.position = desiredWorldEyePos - followOffset;
+        zoomAnchor.rotation = transform.rotation * Quaternion.Euler(zoomPitchAngle, 0f, 0f);
         zoomAnchor.localScale = Vector3.one;
     }
 
@@ -173,6 +190,7 @@ public class TableCameraZoomController : MonoBehaviour
 
     public void RequestSessionZoomIn()
     {
+        if (!enableTableZoom) return;
         suppressAutoZoomUntilPlayerMoves = false;
         ZoomIn();
     }
@@ -191,6 +209,7 @@ public class TableCameraZoomController : MonoBehaviour
 
     public void ZoomIn()
     {
+        if (!enableTableZoom) return;
         EnsureReferences();
         EnsureZoomAnchor();
 
@@ -201,8 +220,7 @@ public class TableCameraZoomController : MonoBehaviour
 
         CaptureOriginalCameraSettingsIfNeeded();
 
-        zoomAnchor.localPosition = localZoomPosition;
-        zoomAnchor.localRotation = Quaternion.Euler(zoomPitchAngle, 0f, 0f);
+        UpdateZoomAnchorTransform();
         currentTargetZoomFov = zoomedFieldOfView;
 
         if (smoothCamera != null && zoomAnchor != null)
@@ -228,6 +246,10 @@ public class TableCameraZoomController : MonoBehaviour
             {
                 SuppressNavigationArrows();
             }
+            if (disableNoisePostProcessWhileSeated)
+            {
+                CasinoReadabilityPostProcessOverride.RequestCleanView(this);
+            }
         }
     }
 
@@ -243,6 +265,7 @@ public class TableCameraZoomController : MonoBehaviour
 
         RestoreOriginalCameraTarget();
         RestoreNavigationArrows();
+        CasinoReadabilityPostProcessOverride.ReleaseCleanView(this);
     }
 
     private void RestoreOriginalCameraTarget()
@@ -260,15 +283,12 @@ public class TableCameraZoomController : MonoBehaviour
 
     private void Update()
     {
+        if (!enableTableZoom) return;
         EnsureReferences();
 
         if (IsZoomedIn)
         {
-            if (zoomAnchor != null)
-            {
-                zoomAnchor.localPosition = localZoomPosition;
-                zoomAnchor.localRotation = Quaternion.Euler(zoomPitchAngle, 0f, 0f);
-            }
+            UpdateZoomAnchorTransform();
 
             if (allowScrollWheelZoom)
             {
@@ -390,6 +410,12 @@ public class TableCameraZoomController : MonoBehaviour
             }
             RestoreNavigationArrows();
         }
+        CasinoReadabilityPostProcessOverride.ReleaseCleanView(this);
+    }
+
+    private void OnDestroy()
+    {
+        CasinoReadabilityPostProcessOverride.ReleaseCleanView(this);
     }
 
     private void SuppressNavigationArrows()
@@ -427,5 +453,248 @@ public class TableCameraZoomController : MonoBehaviour
             }
         }
         suppressedArrows.Clear();
+    }
+}
+
+/// <summary>
+/// Ref-counted runtime-only clarity override that disables heavy pixelation/dithering renderer features
+/// and dampens FilmGrain / ChromaticAberration / excessive Bloom only while the player is seated at
+/// Blackjack/Roulette or standing directly in front of the Slot Machine. Never modifies disk assets.
+/// </summary>
+public static class CasinoReadabilityPostProcessOverride
+{
+    private static readonly HashSet<UnityEngine.Object> activeRequesters = new HashSet<UnityEngine.Object>();
+    private static readonly Dictionary<ScriptableRendererFeature, bool> savedFeatureStates = new Dictionary<ScriptableRendererFeature, bool>();
+
+    private static GameObject clarityVolumeGo;
+    private static Volume clarityVolume;
+    private static VolumeProfile clarityProfile;
+    private static bool hooksRegistered;
+
+    public static void RequestCleanView(UnityEngine.Object requester)
+    {
+        if (requester == null) return;
+        EnsureLifecycleHooks();
+        PruneDestroyedRequesters();
+        activeRequesters.Add(requester);
+        ApplyCleanViewState(true);
+    }
+
+    public static void ReleaseCleanView(UnityEngine.Object requester)
+    {
+        if (requester != null)
+        {
+            activeRequesters.Remove(requester);
+        }
+        PruneDestroyedRequesters();
+        if (activeRequesters.Count == 0)
+        {
+            ApplyCleanViewState(false);
+        }
+    }
+
+    public static void ForceRestoreAll()
+    {
+        activeRequesters.Clear();
+
+        foreach (KeyValuePair<ScriptableRendererFeature, bool> kvp in savedFeatureStates)
+        {
+            if (kvp.Key != null)
+            {
+                kvp.Key.SetActive(kvp.Value);
+            }
+        }
+        savedFeatureStates.Clear();
+
+        if (clarityVolumeGo != null)
+        {
+            DestroyObjectSafe(clarityVolumeGo);
+            clarityVolumeGo = null;
+            clarityVolume = null;
+        }
+        if (clarityProfile != null)
+        {
+            DestroyObjectSafe(clarityProfile);
+            clarityProfile = null;
+        }
+    }
+
+    private static void PruneDestroyedRequesters()
+    {
+        if (activeRequesters.Count == 0) return;
+        activeRequesters.RemoveWhere(r => r == null);
+    }
+
+    private static void EnsureLifecycleHooks()
+    {
+        if (hooksRegistered) return;
+        hooksRegistered = true;
+
+        Application.quitting += ForceRestoreAll;
+        SceneManager.sceneUnloaded += _ => ForceRestoreAll();
+#if UNITY_EDITOR
+        EditorApplication.playModeStateChanged += OnPlayModeStateChanged;
+#endif
+    }
+
+#if UNITY_EDITOR
+    private static void OnPlayModeStateChanged(PlayModeStateChange state)
+    {
+        if (state == PlayModeStateChange.ExitingPlayMode || state == PlayModeStateChange.EnteredEditMode)
+        {
+            ForceRestoreAll();
+        }
+    }
+#endif
+
+    private static void ApplyCleanViewState(bool cleanActive)
+    {
+        if (cleanActive)
+        {
+            List<ScriptableRendererFeature> features = CollectNoiseRendererFeatures();
+            for (int i = 0; i < features.Count; i++)
+            {
+                ScriptableRendererFeature f = features[i];
+                if (f == null) continue;
+                if (!savedFeatureStates.ContainsKey(f))
+                {
+                    savedFeatureStates[f] = f.isActive;
+                }
+                if (f.isActive)
+                {
+                    f.SetActive(false);
+                }
+            }
+
+            EnsureRuntimeClarityVolume();
+            if (clarityVolume != null)
+            {
+                clarityVolume.weight = 1f;
+            }
+        }
+        else
+        {
+            foreach (KeyValuePair<ScriptableRendererFeature, bool> kvp in savedFeatureStates)
+            {
+                if (kvp.Key != null)
+                {
+                    kvp.Key.SetActive(kvp.Value);
+                }
+            }
+            savedFeatureStates.Clear();
+
+            if (clarityVolume != null)
+            {
+                clarityVolume.weight = 0f;
+            }
+        }
+    }
+
+    private static List<ScriptableRendererFeature> CollectNoiseRendererFeatures()
+    {
+        List<ScriptableRendererFeature> result = new List<ScriptableRendererFeature>();
+        HashSet<ScriptableRendererFeature> seen = new HashSet<ScriptableRendererFeature>();
+
+        RenderPipelineAsset pipeline = QualitySettings.renderPipeline != null
+            ? QualitySettings.renderPipeline
+            : GraphicsSettings.currentRenderPipeline;
+
+        if (pipeline != null)
+        {
+            FieldInfo listField = pipeline.GetType().GetField("m_RendererDataList", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
+            if (listField != null && listField.GetValue(pipeline) is ScriptableRendererData[] dataList)
+            {
+                for (int i = 0; i < dataList.Length; i++)
+                {
+                    ScriptableRendererData data = dataList[i];
+                    if (data == null || data.rendererFeatures == null) continue;
+                    for (int j = 0; j < data.rendererFeatures.Count; j++)
+                    {
+                        ScriptableRendererFeature f = data.rendererFeatures[j];
+                        if (f != null && IsNoiseOrPixelationFeature(f) && seen.Add(f))
+                        {
+                            result.Add(f);
+                        }
+                    }
+                }
+            }
+        }
+
+        ScriptableRendererFeature[] loadedFeatures = Resources.FindObjectsOfTypeAll<ScriptableRendererFeature>();
+        for (int i = 0; i < loadedFeatures.Length; i++)
+        {
+            ScriptableRendererFeature f = loadedFeatures[i];
+            if (f != null && IsNoiseOrPixelationFeature(f) && seen.Add(f))
+            {
+                result.Add(f);
+            }
+        }
+
+        return result;
+    }
+
+    private static bool IsNoiseOrPixelationFeature(ScriptableRendererFeature feature)
+    {
+        if (feature == null) return false;
+        string objName = string.IsNullOrEmpty(feature.name) ? string.Empty : feature.name.ToLowerInvariant();
+        string typeName = feature.GetType().Name.ToLowerInvariant();
+        return objName.Contains("pixelation") || typeName.Contains("pixelation") ||
+               objName.Contains("dither") || typeName.Contains("dither");
+    }
+
+    private static void EnsureRuntimeClarityVolume()
+    {
+        if (clarityVolumeGo == null)
+        {
+            clarityVolumeGo = new GameObject("CasinoReadabilityVolume_Runtime");
+            clarityVolumeGo.hideFlags = HideFlags.DontSave;
+            if (Application.isPlaying)
+            {
+                UnityEngine.Object.DontDestroyOnLoad(clarityVolumeGo);
+            }
+
+            clarityVolume = clarityVolumeGo.AddComponent<Volume>();
+            clarityVolume.isGlobal = true;
+            clarityVolume.priority = 500f;
+            clarityVolume.weight = 1f;
+        }
+
+        if (clarityProfile == null)
+        {
+            clarityProfile = ScriptableObject.CreateInstance<VolumeProfile>();
+            clarityProfile.name = "CasinoReadabilityProfile_Runtime";
+            clarityProfile.hideFlags = HideFlags.DontSave;
+
+            FilmGrain grain = clarityProfile.Add<FilmGrain>(false);
+            grain.active = true;
+            grain.intensity.Override(0f);
+
+            ChromaticAberration chromatic = clarityProfile.Add<ChromaticAberration>(false);
+            chromatic.active = true;
+            chromatic.intensity.Override(0f);
+
+            Bloom bloom = clarityProfile.Add<Bloom>(false);
+            bloom.active = true;
+            bloom.intensity.Override(0.22f);
+            bloom.threshold.Override(1.15f);
+
+            if (clarityVolume != null)
+            {
+                clarityVolume.sharedProfile = clarityProfile;
+            }
+        }
+    }
+
+    private static void DestroyObjectSafe(UnityEngine.Object obj)
+    {
+        if (obj == null) return;
+        if (Application.isPlaying)
+        {
+            UnityEngine.Object.Destroy(obj);
+        }
+        else
+        {
+            UnityEngine.Object.DestroyImmediate(obj);
+        }
     }
 }

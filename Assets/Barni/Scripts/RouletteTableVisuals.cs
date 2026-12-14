@@ -37,6 +37,8 @@ public class RouletteTableVisuals : MonoBehaviour
 
     private Transform ballCubeTransform;
     private GameObject winningDollyMarker;
+    private Light winningSpotLight;
+    private Coroutine dollyAnimCoroutine;
     private readonly List<GameObject> spawnedBetChipObjects = new List<GameObject>();
     private Material runtimeSharedMat;
     private MaterialPropertyBlock propBlock;
@@ -50,7 +52,12 @@ public class RouletteTableVisuals : MonoBehaviour
     private void Awake()
     {
         propBlock = new MaterialPropertyBlock();
-        if (optionalFontAsset == null && statusBannerText != null && statusBannerText.font != null)
+        TMP_FontAsset crispFont = Resources.Load<TMP_FontAsset>("Fonts & Materials/LiberationSans SDF");
+        if (crispFont != null)
+        {
+            optionalFontAsset = crispFont;
+        }
+        else if (optionalFontAsset == null && statusBannerText != null && statusBannerText.font != null)
         {
             optionalFontAsset = statusBannerText.font;
         }
@@ -128,7 +135,7 @@ public class RouletteTableVisuals : MonoBehaviour
             Vector3 radialDir = new Vector3(Mathf.Sin(angleRad), 0f, Mathf.Cos(angleRad));
             pocketCube.transform.localPosition = radialDir * wheelOuterPocketRadius + new Vector3(0f, 0.012f, 0f);
             pocketCube.transform.localRotation = Quaternion.Euler(0f, angleDeg, 0f);
-            pocketCube.transform.localScale = new Vector3(0.021f, 0.014f, 0.046f);
+            pocketCube.transform.localScale = new Vector3(0.0185f, 0.014f, 0.044f);
 
             RoulettePocketColor pCol = RouletteLogicEngine.GetPocketColor(number);
             Color c = pCol == RoulettePocketColor.Green
@@ -137,39 +144,60 @@ public class RouletteTableVisuals : MonoBehaviour
             ApplyColorToRenderer(pocketCube.GetComponent<MeshRenderer>(), c, c * 0.12f);
         }
 
-        // Central turret spindle cubes on the rotor
-        GameObject turretBase = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        turretBase.name = "WheelTurretBaseCube";
+        // Circular brass rotor hub + finial cap + 4 brass spoke arms on the rotor
+        GameObject rotorMarker = new GameObject("WheelRotorV4");
+        rotorMarker.transform.SetParent(wheelRotorPivot, false);
+
+        GameObject innerCone = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        innerCone.name = "WheelInnerConeCylinder";
+        if (innerCone.GetComponent<Collider>() != null) DestroySafe(innerCone.GetComponent<Collider>());
+        innerCone.transform.SetParent(wheelRotorPivot, false);
+        innerCone.transform.localPosition = new Vector3(0f, 0.012f, 0f);
+        innerCone.transform.localScale = new Vector3(0.215f, 0.008f, 0.215f);
+        ApplyColorToRenderer(innerCone.GetComponent<MeshRenderer>(), new Color(0.18f, 0.08f, 0.04f, 1f), Color.black);
+
+        GameObject turretBase = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        turretBase.name = "WheelTurretHub";
         if (turretBase.GetComponent<Collider>() != null) DestroySafe(turretBase.GetComponent<Collider>());
         turretBase.transform.SetParent(wheelRotorPivot, false);
-        turretBase.transform.localPosition = new Vector3(0f, 0.025f, 0f);
-        turretBase.transform.localScale = new Vector3(0.075f, 0.036f, 0.075f);
-        ApplyColorToRenderer(turretBase.GetComponent<MeshRenderer>(), goldAccentColor, goldAccentColor * 0.15f);
+        turretBase.transform.localPosition = new Vector3(0f, 0.032f, 0f);
+        turretBase.transform.localScale = new Vector3(0.068f, 0.018f, 0.068f);
+        ApplyColorToRenderer(turretBase.GetComponent<MeshRenderer>(), goldAccentColor, goldAccentColor * 0.18f);
 
-        GameObject turretCrossA = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        turretCrossA.name = "WheelTurretArmA";
+        GameObject turretCap = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+        turretCap.name = "WheelTurretFinial";
+        if (turretCap.GetComponent<Collider>() != null) DestroySafe(turretCap.GetComponent<Collider>());
+        turretCap.transform.SetParent(wheelRotorPivot, false);
+        turretCap.transform.localPosition = new Vector3(0f, 0.056f, 0f);
+        turretCap.transform.localScale = new Vector3(0.036f, 0.030f, 0.036f);
+        ApplyColorToRenderer(turretCap.GetComponent<MeshRenderer>(), goldAccentColor, goldAccentColor * 0.22f);
+
+        GameObject turretCrossA = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        turretCrossA.name = "WheelTurretSpokeA";
         if (turretCrossA.GetComponent<Collider>() != null) DestroySafe(turretCrossA.GetComponent<Collider>());
         turretCrossA.transform.SetParent(wheelRotorPivot, false);
-        turretCrossA.transform.localPosition = new Vector3(0f, 0.048f, 0f);
-        turretCrossA.transform.localScale = new Vector3(0.12f, 0.012f, 0.018f);
-        ApplyColorToRenderer(turretCrossA.GetComponent<MeshRenderer>(), goldAccentColor, goldAccentColor * 0.15f);
+        turretCrossA.transform.localPosition = new Vector3(0f, 0.044f, 0f);
+        turretCrossA.transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
+        turretCrossA.transform.localScale = new Vector3(0.014f, 0.068f, 0.014f);
+        ApplyColorToRenderer(turretCrossA.GetComponent<MeshRenderer>(), goldAccentColor, goldAccentColor * 0.18f);
 
-        GameObject turretCrossB = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        turretCrossB.name = "WheelTurretArmB";
+        GameObject turretCrossB = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        turretCrossB.name = "WheelTurretSpokeB";
         if (turretCrossB.GetComponent<Collider>() != null) DestroySafe(turretCrossB.GetComponent<Collider>());
         turretCrossB.transform.SetParent(wheelRotorPivot, false);
-        turretCrossB.transform.localPosition = new Vector3(0f, 0.048f, 0f);
-        turretCrossB.transform.localScale = new Vector3(0.018f, 0.012f, 0.12f);
-        ApplyColorToRenderer(turretCrossB.GetComponent<MeshRenderer>(), goldAccentColor, goldAccentColor * 0.15f);
+        turretCrossB.transform.localPosition = new Vector3(0f, 0.044f, 0f);
+        turretCrossB.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+        turretCrossB.transform.localScale = new Vector3(0.014f, 0.068f, 0.014f);
+        ApplyColorToRenderer(turretCrossB.GetComponent<MeshRenderer>(), goldAccentColor, goldAccentColor * 0.18f);
 
-        // Create the 3D Roulette Ball Cube
+        // Create the glossy ivory 3D Sphere Roulette Ball
         Transform ballParent = ballOrbitPivot != null ? ballOrbitPivot : wheelRotorPivot;
-        GameObject ballObj = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        ballObj.name = "RouletteBallCube";
+        GameObject ballObj = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+        ballObj.name = "RouletteBallSphere";
         if (ballObj.GetComponent<Collider>() != null) DestroySafe(ballObj.GetComponent<Collider>());
         ballObj.transform.SetParent(ballParent, false);
-        ballObj.transform.localScale = new Vector3(0.020f, 0.020f, 0.020f);
-        ballObj.transform.localPosition = new Vector3(0f, 0.026f, ballPocketRadius);
+        ballObj.transform.localScale = new Vector3(0.021f, 0.021f, 0.021f);
+        ballObj.transform.localPosition = new Vector3(0f, 0.022f, ballPocketRadius);
         ApplyColorToRenderer(ballObj.GetComponent<MeshRenderer>(), ballColor, ballColor * 0.35f);
         ballCubeTransform = ballObj.transform;
     }
@@ -194,6 +222,8 @@ public class RouletteTableVisuals : MonoBehaviour
 
         float duration = Mathf.Max(0.5f, spinDuration);
         float elapsed = 0f;
+        float lastTickSoundTime = -1f;
+        int lastBallStep = Mathf.FloorToInt(startBallAngle / stepDeg);
 
         while (elapsed < duration)
         {
@@ -211,6 +241,13 @@ public class RouletteTableVisuals : MonoBehaviour
             if (ballCubeTransform != null)
             {
                 float currentBallAngle = Mathf.Lerp(startBallAngle, finalPocketAngle, easeOut);
+                int currentBallStep = Mathf.FloorToInt((currentBallAngle - currentRotorAngle) / stepDeg);
+                if (currentBallStep != lastBallStep && Time.time - lastTickSoundTime >= 0.045f)
+                {
+                    lastBallStep = currentBallStep;
+                    lastTickSoundTime = Time.time;
+                    CasinoSoundEffects.PlayWheelTick(1f - t);
+                }
                 // Ball stays on outer rim for first 55% of spin, then drops into the pocket ring with a small bounce
                 float dropT = Mathf.Clamp01((t - 0.55f) / 0.45f);
                 float radius = Mathf.Lerp(ballRimRadius, ballPocketRadius, dropT * dropT);
@@ -221,7 +258,7 @@ public class RouletteTableVisuals : MonoBehaviour
                 }
 
                 float rad = currentBallAngle * Mathf.Deg2Rad;
-                Vector3 localPos = new Vector3(Mathf.Sin(rad) * radius, 0.025f + bounceY, Mathf.Cos(rad) * radius);
+                Vector3 localPos = new Vector3(Mathf.Sin(rad) * radius, 0.022f + bounceY, Mathf.Cos(rad) * radius);
 
                 if (ballOrbitPivot != null)
                 {
@@ -242,8 +279,9 @@ public class RouletteTableVisuals : MonoBehaviour
         if (ballCubeTransform != null)
         {
             float rad = finalPocketAngle * Mathf.Deg2Rad;
-            ballCubeTransform.localPosition = new Vector3(Mathf.Sin(rad) * ballPocketRadius, 0.024f, Mathf.Cos(rad) * ballPocketRadius);
+            ballCubeTransform.localPosition = new Vector3(Mathf.Sin(rad) * ballPocketRadius, 0.022f, Mathf.Cos(rad) * ballPocketRadius);
         }
+        CasinoSoundEffects.PlayBallDrop();
     }
 
     public void ClearBoardChipStacks()
@@ -260,9 +298,18 @@ public class RouletteTableVisuals : MonoBehaviour
 
     public void HideWinningDollyMarker()
     {
+        if (dollyAnimCoroutine != null)
+        {
+            StopCoroutine(dollyAnimCoroutine);
+            dollyAnimCoroutine = null;
+        }
         if (winningDollyMarker != null)
         {
             winningDollyMarker.SetActive(false);
+        }
+        if (winningSpotLight != null)
+        {
+            winningSpotLight.enabled = false;
         }
     }
 
@@ -276,24 +323,87 @@ public class RouletteTableVisuals : MonoBehaviour
             winningDollyMarker = new GameObject("WinningDollyMarker");
             winningDollyMarker.transform.SetParent(transform, false);
 
-            GameObject baseCube = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            if (baseCube.GetComponent<Collider>() != null) Destroy(baseCube.GetComponent<Collider>());
-            baseCube.transform.SetParent(winningDollyMarker.transform, false);
-            baseCube.transform.localPosition = new Vector3(0f, 0.018f, 0f);
-            baseCube.transform.localScale = new Vector3(0.028f, 0.032f, 0.028f);
-            ApplyColorToRenderer(baseCube.GetComponent<MeshRenderer>(), goldAccentColor, goldAccentColor * 0.55f);
+            GameObject baseCyl = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            if (baseCyl.GetComponent<Collider>() != null) Destroy(baseCyl.GetComponent<Collider>());
+            baseCyl.transform.SetParent(winningDollyMarker.transform, false);
+            baseCyl.transform.localPosition = new Vector3(0f, 0.016f, 0f);
+            baseCyl.transform.localScale = new Vector3(0.026f, 0.016f, 0.026f);
+            ApplyColorToRenderer(baseCyl.GetComponent<MeshRenderer>(), goldAccentColor, goldAccentColor * 0.55f);
 
-            GameObject topCube = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            if (topCube.GetComponent<Collider>() != null) Destroy(topCube.GetComponent<Collider>());
-            topCube.transform.SetParent(winningDollyMarker.transform, false);
-            topCube.transform.localPosition = new Vector3(0f, 0.042f, 0f);
-            topCube.transform.localScale = new Vector3(0.018f, 0.018f, 0.018f);
-            ApplyColorToRenderer(topCube.GetComponent<MeshRenderer>(), Color.white, goldAccentColor * 0.65f);
+            GameObject topKnob = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            if (topKnob.GetComponent<Collider>() != null) Destroy(topKnob.GetComponent<Collider>());
+            topKnob.transform.SetParent(winningDollyMarker.transform, false);
+            topKnob.transform.localPosition = new Vector3(0f, 0.038f, 0f);
+            topKnob.transform.localScale = new Vector3(0.018f, 0.018f, 0.018f);
+            ApplyColorToRenderer(topKnob.GetComponent<MeshRenderer>(), Color.white, goldAccentColor * 0.70f);
         }
 
-        winningDollyMarker.SetActive(true);
         Vector3 localSpotPos = transform.InverseTransformPoint(winningSpotTransform.position);
-        winningDollyMarker.transform.localPosition = localSpotPos + new Vector3(0f, 0.010f, 0f);
+        Vector3 targetDollyPos = localSpotPos + new Vector3(0f, 0.014f, 0f);
+
+        if (winningSpotLight == null)
+        {
+            GameObject lightGo = new GameObject("WinningSpotSpotlight");
+            lightGo.transform.SetParent(transform, false);
+            winningSpotLight = lightGo.AddComponent<Light>();
+            winningSpotLight.type = LightType.Spot;
+            winningSpotLight.color = new Color(1f, 0.84f, 0.36f, 1f);
+            winningSpotLight.intensity = 3.6f;
+            winningSpotLight.range = 1.5f;
+            winningSpotLight.spotAngle = 22f;
+            winningSpotLight.innerSpotAngle = 10f;
+            winningSpotLight.shadows = LightShadows.None;
+        }
+        winningSpotLight.transform.localPosition = localSpotPos + new Vector3(0f, 0.44f, 0f);
+        winningSpotLight.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+        winningSpotLight.enabled = true;
+
+        winningDollyMarker.SetActive(true);
+        if (dollyAnimCoroutine != null)
+        {
+            StopCoroutine(dollyAnimCoroutine);
+        }
+        if (gameObject.activeInHierarchy)
+        {
+            dollyAnimCoroutine = StartCoroutine(AnimateDollyDropRoutine(targetDollyPos));
+        }
+        else
+        {
+            winningDollyMarker.transform.localPosition = targetDollyPos;
+        }
+    }
+
+    private IEnumerator AnimateDollyDropRoutine(Vector3 targetLocalPos)
+    {
+        if (winningDollyMarker == null) yield break;
+
+        Vector3 startPos = targetLocalPos + new Vector3(0f, 0.16f, 0f);
+        float dropDur = 0.28f;
+        float elapsed = 0f;
+
+        while (elapsed < dropDur && winningDollyMarker != null && winningDollyMarker.activeSelf)
+        {
+            elapsed += Time.deltaTime;
+            float t = Mathf.Clamp01(elapsed / dropDur);
+            float easeOut = 1f - Mathf.Pow(1f - t, 3f);
+            float bounce = t > 0.7f ? Mathf.Sin((t - 0.7f) / 0.3f * Mathf.PI) * 0.012f : 0f;
+            winningDollyMarker.transform.localPosition = Vector3.Lerp(startPos, targetLocalPos, easeOut) + new Vector3(0f, bounce, 0f);
+            winningDollyMarker.transform.localRotation = Quaternion.Euler(0f, easeOut * 180f, 0f);
+            yield return null;
+        }
+
+        if (winningDollyMarker != null)
+        {
+            winningDollyMarker.transform.localPosition = targetLocalPos;
+        }
+
+        // Subtle golden pulse/rotation while RoundOver
+        while (winningDollyMarker != null && winningDollyMarker.activeSelf)
+        {
+            winningDollyMarker.transform.Rotate(0f, 36f * Time.deltaTime, 0f, Space.Self);
+            yield return null;
+        }
+        dollyAnimCoroutine = null;
     }
 
     public void RefreshBoardChipStacks(
@@ -315,7 +425,7 @@ public class RouletteTableVisuals : MonoBehaviour
 
             Vector3 spotLocalPos = transform.InverseTransformPoint(spotElem.transform.position);
             // Offset chip stack slightly toward lower-right of the bet spot so number text remains visible
-            Vector3 stackBasePos = spotLocalPos + new Vector3(0.014f, 0.010f, -0.012f);
+            Vector3 stackBasePos = spotLocalPos + new Vector3(0.014f, 0.014f, -0.012f);
 
             decimal remaining = kvp.Value;
             int[] denoms = { 50, 25, 10, 5, 1 };
@@ -342,33 +452,34 @@ public class RouletteTableVisuals : MonoBehaviour
             // Floating 3D text badge on top of the chip stack showing exact dollar amount on this spot
             GameObject badgeObj = new GameObject($"BetBadge_{kvp.Key.GetDisplayLabel()}");
             badgeObj.transform.SetParent(transform, false);
-            badgeObj.transform.localPosition = stackBasePos + new Vector3(0f, 0.008f + spawned * 0.0065f, 0f);
-            badgeObj.transform.localRotation = Quaternion.Euler(75f, 0f, 0f);
+            badgeObj.transform.localPosition = stackBasePos + new Vector3(0f, 0.018f + spawned * 0.007f, 0f);
+            badgeObj.transform.localRotation = Quaternion.Euler(60f, 0f, 0f);
             TextMeshPro tmp = badgeObj.AddComponent<TextMeshPro>();
             if (optionalFontAsset != null) tmp.font = optionalFontAsset;
             tmp.text = $"${kvp.Value:0}";
-            tmp.fontSize = 0.16f;
+            tmp.fontSize = 0.18f;
             tmp.fontStyle = FontStyles.Bold;
+            tmp.characterSpacing = 1.0f;
             tmp.alignment = TextAlignmentOptions.Center;
             tmp.textWrappingMode = TextWrappingModes.NoWrap;
             tmp.color = new Color(1f, 0.96f, 0.55f, 1f);
-            tmp.rectTransform.sizeDelta = new Vector2(0.08f, 0.04f);
+            tmp.rectTransform.sizeDelta = new Vector2(0.09f, 0.045f);
             spawnedBetChipObjects.Add(badgeObj);
         }
     }
 
     private void SpawnChipCubeOnSpot(Vector3 baseLocalPos, int denom, int stackIdx)
     {
-        GameObject chip = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        GameObject chip = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
         chip.name = $"SpotChip_${denom}_{stackIdx}";
         if (chip.GetComponent<Collider>() != null) Destroy(chip.GetComponent<Collider>());
         chip.transform.SetParent(transform, false);
-        chip.transform.localPosition = baseLocalPos + new Vector3(0f, stackIdx * 0.006f, 0f);
+        chip.transform.localPosition = baseLocalPos + new Vector3(0f, stackIdx * 0.007f, 0f);
         chip.transform.localRotation = Quaternion.Euler(0f, stackIdx * 25f, 0f);
-        chip.transform.localScale = new Vector3(0.028f, 0.0055f, 0.028f);
+        chip.transform.localScale = new Vector3(0.034f, 0.003f, 0.034f);
 
         Color col = BlackjackTableVisuals.GetChipDenominationColor(denom);
-        ApplyColorToRenderer(chip.GetComponent<MeshRenderer>(), col, col * 0.20f);
+        ApplyColorToRenderer(chip.GetComponent<MeshRenderer>(), col, col * 0.22f);
         spawnedBetChipObjects.Add(chip);
     }
 

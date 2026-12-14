@@ -93,7 +93,7 @@ public class BlackjackGameController : MonoBehaviour
                 BlackjackGameState st = Engine.State;
                 bool canLeaveNow = (IsTableSessionActive || currentlyZoomed) &&
                                    (st == BlackjackGameState.Betting || st == BlackjackGameState.RoundOver || st == BlackjackGameState.Idle);
-                leaveTableButton.SetElementEnabled(canLeaveNow, "Leave Blackjack Table (Zoom Out)", "LEAVE\nTABLE");
+                leaveTableButton.SetElementEnabled(canLeaveNow, "Leave Blackjack Table", "LEAVE\nTABLE");
             }
         }
 
@@ -254,17 +254,26 @@ public class BlackjackGameController : MonoBehaviour
         {
             if (tableVisuals != null)
             {
-                tableVisuals.ClearTableCards();
+                tableVisuals.ArchiveCurrentHandToDiscardTray();
                 tableVisuals.UpdateBetPotChips(0m);
             }
             Engine.EnterBettingState();
         }
+        CasinoSoundEffects.PlayButtonClick();
 
         if (balanceManager.CurrentBalance < 1m && Engine.CurrentBet <= 0m)
         {
-            currentStatusBanner = "OUT OF FUNDS - HOUSE GRANT +$50";
-            balanceManager.RefundStagedBet(50m);
-            currentActionPrompt = "PLACE YOUR BET WITH CHIPS, THEN CLICK DEAL";
+            if (balanceManager.TryApplyDevHouseGrant(out decimal granted))
+            {
+                currentStatusBanner = $"[DEV] OUT OF FUNDS - GRANT +${granted:0}";
+                currentActionPrompt = "PLACE YOUR BET WITH CHIPS, THEN CLICK DEAL";
+            }
+            else
+            {
+                CasinoSoundEffects.PlayErrorTap();
+                currentStatusBanner = "OUT OF FUNDS - EARN MORE MONEY FIRST";
+                currentActionPrompt = "CLICK LEAVE TABLE TO EXIT";
+            }
         }
         else
         {
@@ -290,6 +299,7 @@ public class BlackjackGameController : MonoBehaviour
         {
             cameraZoomController.RequestSessionZoomOutAndSuppressAuto();
         }
+        CasinoSoundEffects.PlayButtonClick();
 
         EnterIdleBarState(refundStagedBet: true);
     }
@@ -310,6 +320,7 @@ public class BlackjackGameController : MonoBehaviour
         if (tableVisuals != null)
         {
             tableVisuals.ClearTableCards();
+            tableVisuals.ClearDiscardTray();
             tableVisuals.UpdateBetPotChips(0m);
         }
 
@@ -336,7 +347,7 @@ public class BlackjackGameController : MonoBehaviour
         {
             if (tableVisuals != null)
             {
-                tableVisuals.ClearTableCards();
+                tableVisuals.ArchiveCurrentHandToDiscardTray();
                 tableVisuals.UpdateBetPotChips(0m);
             }
             Engine.EnterBettingState();
@@ -345,6 +356,7 @@ public class BlackjackGameController : MonoBehaviour
         decimal availableBalance = balanceManager != null ? balanceManager.CurrentBalance : 0m;
         if (chipAmount > availableBalance)
         {
+            CasinoSoundEffects.PlayErrorTap();
             currentStatusBanner = $"INSUFFICIENT BALANCE FOR ${chipAmount:0}";
             currentActionPrompt = availableBalance >= 1m
                 ? "CHOOSE A SMALLER CHIP OR CLICK DEAL"
@@ -355,6 +367,7 @@ public class BlackjackGameController : MonoBehaviour
 
         if (balanceManager != null && balanceManager.TryDeductForBet(chipAmount))
         {
+            CasinoSoundEffects.PlayChipClick();
             Engine.TryAddBet(chipAmount, availableBalance);
             if (tableVisuals != null)
             {
@@ -382,6 +395,7 @@ public class BlackjackGameController : MonoBehaviour
         {
             tableVisuals.UpdateBetPotChips(0m);
         }
+        CasinoSoundEffects.PlayButtonClick();
 
         currentStatusBanner = "BET CLEARED";
         currentActionPrompt = "SELECT CHIPS TO PLACE A NEW BET";
@@ -402,12 +416,14 @@ public class BlackjackGameController : MonoBehaviour
         {
             if (!Engine.CanDealRound())
             {
+                CasinoSoundEffects.PlayErrorTap();
                 currentStatusBanner = "PLACE A BET FIRST!";
                 currentActionPrompt = "CLICK A CHIP ($1, $5, $10, $25, $50) BEFORE DEALING";
                 RefreshAllVisualsAndButtons();
                 return;
             }
 
+            CasinoSoundEffects.PlayButtonClick();
             StartCoroutine(DealInitialHandRoutine());
         }
     }
@@ -417,6 +433,7 @@ public class BlackjackGameController : MonoBehaviour
         if (isBusyAnimating) return;
         if (!Engine.CanPlayerHit()) return;
 
+        CasinoSoundEffects.PlayButtonClick();
         StartCoroutine(PlayerHitRoutine());
     }
 
@@ -425,6 +442,7 @@ public class BlackjackGameController : MonoBehaviour
         if (isBusyAnimating) return;
         if (!Engine.CanPlayerStand()) return;
 
+        CasinoSoundEffects.PlayButtonClick();
         StartCoroutine(DealerTurnRoutine());
     }
 
@@ -614,24 +632,33 @@ public class BlackjackGameController : MonoBehaviour
         switch (Engine.LastOutcome)
         {
             case BlackjackRoundOutcome.PlayerBlackjack:
+                CasinoSoundEffects.PlayJackpotFanfare();
                 currentStatusBanner = $"BLACKJACK! YOU WIN +${Engine.LastNetDelta:0.00} (PAYOUT ${Engine.LastPayout:0.00})";
                 break;
             case BlackjackRoundOutcome.DealerBust:
+                CasinoSoundEffects.PlayWinChime();
+                CasinoSoundEffects.PlayCoinJingle();
                 currentStatusBanner = $"DEALER BUSTS ({dealerVal})! YOU WIN +${Engine.LastNetDelta:0.00}";
                 break;
             case BlackjackRoundOutcome.PlayerWin:
+                CasinoSoundEffects.PlayWinChime();
+                CasinoSoundEffects.PlayCoinJingle();
                 currentStatusBanner = $"YOU WIN ({playerVal} VS {dealerVal})! +${Engine.LastNetDelta:0.00}";
                 break;
             case BlackjackRoundOutcome.Push:
+                CasinoSoundEffects.PlayButtonClick();
                 currentStatusBanner = $"PUSH ({playerVal} TIED {dealerVal}) - BET RETURNED (${Engine.LastPayout:0.00})";
                 break;
             case BlackjackRoundOutcome.PlayerBust:
+                CasinoSoundEffects.PlayLossThud();
                 currentStatusBanner = $"BUST ({playerVal})! YOU LOSE ${committedRoundBet:0.00}";
                 break;
             case BlackjackRoundOutcome.DealerBlackjack:
+                CasinoSoundEffects.PlayLossThud();
                 currentStatusBanner = $"DEALER BLACKJACK! YOU LOSE ${committedRoundBet:0.00}";
                 break;
             case BlackjackRoundOutcome.DealerWin:
+                CasinoSoundEffects.PlayLossThud();
                 currentStatusBanner = $"DEALER WINS ({dealerVal} VS {playerVal}) - LOST ${committedRoundBet:0.00}";
                 break;
             default:
@@ -737,7 +764,7 @@ public class BlackjackGameController : MonoBehaviour
             bool isZoomed = cameraZoomController != null && cameraZoomController.IsZoomedIn;
             bool canLeave = (IsTableSessionActive || isZoomed) &&
                             (state == BlackjackGameState.Betting || state == BlackjackGameState.RoundOver || state == BlackjackGameState.Idle);
-            leaveTableButton.SetElementEnabled(canLeave, "Leave Blackjack Table (Zoom Out)", "LEAVE\nTABLE");
+            leaveTableButton.SetElementEnabled(canLeave, "Leave Blackjack Table", "LEAVE\nTABLE");
         }
     }
 
